@@ -22,6 +22,12 @@ bool pd_nds_open(struct pd_nds* n, pd_nds_read_fn read, void* ctx);
 // A file by path ("/a/0/2/7", "poketool/icongra/x.narc"): its offset and size in the cart.
 bool pd_nds_find(const struct pd_nds* n, const char* path, uint32_t* off, uint32_t* len);
 
+// Backward LZ (the app's Gen5Lz.blz), as the carts pack their code: the footer closes it, unpacked from the end to the front.
+// Frees [d]; NULL when it isn't packed that way.
+uint8_t* pd_nds_unpack(uint8_t* d, uint32_t* len);
+// The cart's ARM9 binary as it sits in RAM, unpacked where it is packed (Gen5Lz.arm9): freed by the caller.
+uint8_t* pd_nds_arm9(const struct pd_nds* n, uint32_t* len);
+
 struct pd_narc {
     const struct pd_nds* nds;
     uint32_t fatOff; // absolute offset of the first BTAF entry

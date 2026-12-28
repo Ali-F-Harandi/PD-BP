@@ -16,6 +16,7 @@ object PerGameSettings {
         SharedSetting.FF_SPEED to listOf("ff_max_speed"),
         SharedSetting.FF_MODE to listOf("ff_mode"),
         SharedSetting.FF_MUSIC to listOf("ff_music_mode", "ff_music_enabled"),
+        SharedSetting.FF_SOUNDS to listOf("ff_sounds"),
         SharedSetting.SCENE_SPEEDS to listOf("scene_speed_battle", "scene_speed_text", "scene_speed_menu", "scene_speed_bike", "scene_speed_surf"),
         SharedSetting.REWIND to listOf("rewind"),
         SharedSetting.ASPECT to listOf("game_aspect", "stretch_game"),

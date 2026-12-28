@@ -46,7 +46,7 @@ BASES = {
                   (0x020542E8, 0x0204D3CC), ("IPK", "IPG")),
 }
 # File names of hacks on a retail header: not these carts.
-HACKS = ("Renegade", "Sacred", "Storm", "Heartfelt", "Following", "Origin")
+HACKS = ("Renegade", "Sacred", "Storm", "Heartfelt", "Following", "Origin", "Redux", "Reforged")
 
 
 def halves(data, o, n):

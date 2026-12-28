@@ -54,6 +54,7 @@ int overlay_side_bars(); // SIDE BARS: the companion's row (0 DEFAULT, 1 BLACK, 
 bool overlay_hunt_load_held();
 void overlay_hunt_loaded();
 void overlay_hunt_close();
+void overlay_areas_close(); // the cart's file, held for its AREA maps
 // The companion's ASPECT / ZOOM (its SETTINGS, the app's SCREEN group): the core lays the wide picture out for them.
 // ZOOM is the app's list step, 0 = 1x (EXPAND as it was).
 bool overlay_wide();

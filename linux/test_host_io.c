@@ -142,6 +142,27 @@ static void expect_save(const char *dir, const char *rom, const char *name) {
     fprintf(stderr, "%s: %s, wanted %s\n", rom, out, want);
   assert(!strcmp(out, want));
 }
+// GBA SLOT: each DS game's own pick, in a list beside SAVE FOLDER's; NONE takes it out, the last one takes the file.
+static void test_gba_slot(void) {
+  char dir[] = "/tmp/pd-linux-gbaslot-XXXXXX", out[4200], list[600];
+  assert(mkdtemp(dir));
+  snprintf(list, sizeof list, "%s/pokedaisy/gba-slot.txt", dir);
+  assert(!pd_game_gba_slot(dir, "HeartGold.nds", out, sizeof out));
+  assert(pd_set_game_gba_slot(dir, "HeartGold.nds", "/roms/my games/FireRed.gba"));
+  assert(pd_set_game_gba_slot(dir, "Platinum.nds", "/roms/Emerald.zip"));
+  assert(pd_game_gba_slot(dir, "HeartGold.nds", out, sizeof out) && !strcmp(out, "/roms/my games/FireRed.gba"));
+  assert(!pd_game_gba_slot(dir, "HeartGold", out, sizeof out));           // a name that only starts the same
+  assert(!pd_game_save_folder(dir, "HeartGold.nds", out, sizeof out)); // not SAVE FOLDER's list
+  assert(pd_set_game_gba_slot(dir, "HeartGold.nds", "/roms/Ruby.gba"));  // another pick replaces it
+  assert(pd_game_gba_slot(dir, "HeartGold.nds", out, sizeof out) && !strcmp(out, "/roms/Ruby.gba"));
+  assert(pd_set_game_gba_slot(dir, "HeartGold.nds", NULL) && !pd_game_gba_slot(dir, "HeartGold.nds", out, sizeof out));
+  assert(pd_game_gba_slot(dir, "Platinum.nds", out, sizeof out) && !strcmp(out, "/roms/Emerald.zip"));
+  assert(pd_set_game_gba_slot(dir, "Platinum.nds", NULL));
+  assert(access(list, F_OK) != 0);
+  snprintf(out, sizeof out, "%s/pokedaisy", dir);
+  rmdir(out);
+  assert(!rmdir(dir));
+}
 // SAVE FOLDER: a game's saves in a folder of its own, by the name its saves go by; the others' stay; DEFAULT undoes it.
 static void test_save_folder(void) {
   char dir[] = "/tmp/pd-linux-savefolder-XXXXXX", roms[600], saves[600], own[600], rom[4200], other[4200], out[4200];
@@ -218,6 +239,7 @@ int main(void) {
   test_backups();
   test_save_names();
   test_save_folder();
+  test_gba_slot();
   struct pocket_save_status status;
   struct fault_file f = file(true);
   struct VFile *v = pocket_save_wrap(&f.d, &status);

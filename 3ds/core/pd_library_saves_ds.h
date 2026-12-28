@@ -16,15 +16,19 @@ struct pd_canvas;
 
 // A game whose save this editor opens: a retail DS cart it reads, on a host that hands DS saves over (dsSaves).
 bool lib_dsed_editable(const struct pd_library* l, const struct pd_library_game* g);
-// A Game Boy save (pd_library_saves_gb.c) answers every call here too, on every host: which of a page's rows its Pokémon
-// have, how many places a box has, how far its numbers go.
+// A Game Boy save (pd_library_saves_gb.c), on every host, and a 3DS game's (pd_library_saves_ctr.c) answer every call here
+// too: which of a page's rows its Pokémon have, how many places a box has, how far its numbers go.
 struct lib_ds_traits {
     bool dvs;        // DVs and stat experience where the DS games have IVs and EVs; HP's DV follows from the others
     int boxSlots, ivMax, evMax, evTotal; // evTotal 0 = each stat on its own
     bool nature, ability, gender, shiny, friendship, item, boxNames;
     bool oneSpecial; // Gen 1: Sp. Atk and Sp. Def are one
+    long moneyMost;  // 0 = 999999
+    int nicknameMost, boxNameMost; // letters, 0 = the usual 10 and 8
 };
 const struct lib_ds_traits* lib_dsed_traits(void);
+// Why nothing in the open save can be changed (Sun, Moon and the Ultra games), NULL = it can.
+const char* lib_dsed_look_only(void);
 // Reads [game]'s save; NULL = open, else why not.
 const char* lib_dsed_load(struct pd_library* l, int game);
 // The game's cart for names and icons (after LOADING has shown: it reads a few KB of the cart).
@@ -62,12 +66,16 @@ void lib_dsed_box_name(int box, char* out, size_t len);
 struct lib_ds_view {
     bool egg;
     int species, level;
-    char name[24];
+    char name[40];
 };
 bool lib_dsed_mon(int at, struct lib_ds_view* out);
 // A species' own icon, [scale] times 32 x 32.
 void lib_dsed_draw_species(struct pd_canvas* c, int species, bool egg, int x, int y, int scale);
 void lib_dsed_draw_mon(struct pd_canvas* c, int at, int x, int y, bool faded);
+// The icon of the Pokémon at [at] of a DS or 3DS save, 32 x 32 (NULL: none, and always on a Game Boy save), until the next call; and
+// one drawn.
+const uint32_t* lib_dsed_icon(int at);
+void lib_dsed_draw_icon(struct pd_canvas* c, const uint32_t* px, int x, int y);
 // The Pokémon at [from] put at [to], the PC's way: NULL = done, else why not.
 const char* lib_dsed_move(int from, int to);
 const char* lib_dsed_release(int at);
@@ -78,7 +86,7 @@ struct lib_ds_page {
     int gender;                    // 0 male, 1 female, 2 none
     bool own, shiny, bothGenders;  // caught by this trainer; shiny; a species that can be either
     int ability, otherAbility;     // its ability, and the one its other slot would give (0 none: one ability, or hidden)
-    char nickname[24];
+    char nickname[40]; // up to 12 letters
 };
 const char* lib_dsed_page_editable(int at);
 bool lib_dsed_page(int at, struct lib_ds_page* out);
@@ -110,7 +118,7 @@ const char* lib_dsed_move_name(int move);
 const char* lib_dsed_set_moves(int at, const int* moves, int count);
 
 // BAG: pocket [p] of the bag screen's (0 .. lib_dsed_pockets() - 1), its stacks, a stack's most (0 = it stays).
-#define LIB_DS_BAG_MAX 310 // a pocket's most slots (Gen 5's ITEMS)
+#define LIB_DS_BAG_MAX 430 // a pocket's most slots (the 3DS games' ITEMS)
 int lib_dsed_pockets(void);
 const char* lib_dsed_pocket_name(int p);
 int lib_dsed_stacks(int p, int* items, int* counts, int max);
@@ -147,6 +155,24 @@ bool lib_dsed_changed(void);
 struct pd_journey;
 bool lib_dsed_journey(struct pd_journey* out);
 void lib_dsed_touched(void);
+// WONDER CARDS (pd_gifts.h) of the open DS save, for its cart: false = none of it to show (a Game Boy save, no cart, a hack that
+// moved them). A gift's name as the cart writes it.
+struct pd_gift;
+struct pd_gifts;
+bool lib_dsed_gifts(struct pd_gifts* out);
+const char* lib_dsed_gift_text(const struct pd_gift* g, char* buf, size_t len);
+// MEMORY LINK (pd_memory_link.h) of the open Black 2 / White 2 save: false = it has none (another game, or a cart without the
+// MEMORY LIST). [damaged]: the save's block isn't sound, so there's nothing to link to.
+struct lib_ds_link {
+    bool damaged, open[8];
+    char title[8][96], hint[8][256];
+    char names[3][32]; // the trainers linked so far, none twice ("" past them)
+};
+bool lib_dsed_link(struct lib_ds_link* out);
+// What linking [game]'s save (a Black / White one, only read) would bring; NULL = [out] is it, else why it can't. Then the link done.
+struct pd_link_plan;
+const char* lib_dsed_link_plan(struct pd_library* l, int game, struct pd_link_plan* out);
+void lib_dsed_link_apply(const struct pd_link_plan* plan);
 // Back to the save as it was read (or last written).
 void lib_dsed_revert(void);
 // The whole file with the edits in it, the game's way (allocated: free it).

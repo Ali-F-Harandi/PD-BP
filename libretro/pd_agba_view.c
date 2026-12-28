@@ -101,16 +101,20 @@ static void vramChanged(struct GBA *g) {
 }
 
 static void line(struct GBA *g, int y, bool thread) {
-  drawing = g;
-  threaded = thread;
-  if (g != gba || !renderer.drawScanline) { /* not the machine the view is on, or not attached: just draw */
-    threaded = thread;
-    realDraw(&renderer, y);
+  /* Not the machine the view is on, or not attached: just drawn, touching nothing shared (LINK PLAY's games are drawn by
+   * several threads at once, and one's lines would land in another's picture). */
+  if (g != gba || !renderer.drawScanline) {
+    if (thread)
+      renderThreadScanline(g, y);
+    else
+      renderScanline(g, y);
 #ifdef PD_WIDECHECK
     unhooked++;
 #endif
     return;
   }
+  drawing = g;
+  threaded = thread;
 #ifdef PD_WIDECHECK
   hooked += renderer.drawScanline != realDraw;
   unhooked += renderer.drawScanline == realDraw;

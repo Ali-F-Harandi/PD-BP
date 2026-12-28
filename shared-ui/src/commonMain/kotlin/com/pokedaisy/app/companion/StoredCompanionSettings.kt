@@ -87,6 +87,9 @@ interface StoredCompanionSettings {
     /** What fast-forward sounds like ([FfMusicMode]). */
     val ffMusicMode: FfMusicMode
     fun setFfMusicMode(mode: FfMusicMode)
+    /** FF SOUNDS: a Game Boy game's sound effects over STEADY's song - see [Prefs.ffSounds]. */
+    val ffSounds: Boolean get() = false
+    fun setFfSounds(on: Boolean) {}
     /** Where fast-forward applies ([FfMode]). */
     val ffMode: FfMode
     fun setFfMode(mode: FfMode)

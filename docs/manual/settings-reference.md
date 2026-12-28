@@ -27,7 +27,7 @@ Each group holds the settings you're most likely to change. The rest of a group 
 | --- | --- | --- | --- |
 | `FF SPEED` | `INFINITE`, 1.5x, **2x**, 3x, 4x, 5x, 6x, 8x, 10x | How fast fast-forward runs. `INFINITE` means as fast as the device can go. | [Fast-forward](fast-forward.md) |
 | `REWIND` | `ON`, **`OFF`** | Keeps the last 20 seconds or so, so the `REWIND HOLD` hotkey can play them backwards. Never touches your save file. | [Fast-forward](fast-forward.md) |
-| `SPEED OPTIONS` | a page | `FF MODE` and `FF MUSIC`; see the next table. | [Fast-forward](fast-forward.md) |
+| `SPEED OPTIONS` | a page | `FF MODE`, `FF MUSIC` and `FF SOUNDS`; see the next table. | [Fast-forward](fast-forward.md) |
 
 The `SPEED OPTIONS` page:
 
@@ -35,6 +35,7 @@ The `SPEED OPTIONS` page:
 | --- | --- | --- | --- |
 | `FF MODE` | **`SMART`**, `NORMAL` | `SMART` drops to normal speed in menus, on the region map and while a battle waits for your command, and keeps the rest of a battle fast. `NORMAL` is fast everywhere. | [Fast-forward](fast-forward.md) |
 | `FF MUSIC` | **`STEADY`**, `SPED-UP`, `OFF` | What you hear while fast-forwarding: the song at its normal tempo, the game's audio sped up, or silence. On iPhone and iPad, `SPED-UP` is the default; the 3DS and the Switch have `SPED-UP` and `OFF` only. | [Fast-forward](fast-forward.md) |
+| `FF SOUNDS` | `ON`, **`OFF`** | With `FF MUSIC` on `STEADY`, plays a Game Boy game's own sounds (attacks, cries, jingles) over the music. Android only. | [Fast-forward](fast-forward.md#music-while-fast-forwarding-ff-music) |
 
 ### Sound
 
@@ -272,7 +273,7 @@ At the top of SETTINGS, in a blue frame, in the games where any of it works.
 | `FF SPEED` | as on the top screen | How fast fast-forward runs. | [Fast-forward](fast-forward.md) |
 | `GAME SPEED` | 0.25x, 0.5x, **1x**, 1.5x, 2x, 3x, 4x | A pace that stays, saved for each game. Below 1x the sound is muted. Fast-forward, when on, wins. | [Fast-forward](fast-forward.md) |
 | `REWIND` | as on the top screen | Keep the last seconds to rewind. | [Fast-forward](fast-forward.md) |
-| `SPEED OPTIONS` | a page | `SCENE SPEEDS`, then `FF MODE` and `FF MUSIC`; see the next table. | [Fast-forward](fast-forward.md) |
+| `SPEED OPTIONS` | a page | `SCENE SPEEDS`, then `FF MODE`, `FF MUSIC` and `FF SOUNDS`; see the next table. | [Fast-forward](fast-forward.md) |
 
 The `SPEED OPTIONS` page:
 
@@ -281,6 +282,7 @@ The `SPEED OPTIONS` page:
 | `SCENE SPEEDS` | each **`SAME`** | `BATTLE SPEED`, `TEXT SPEED`, `MENU SPEED`, `BIKE SPEED` and `SURF SPEED`: a speed of their own while fast-forward is off. | [Fast-forward](fast-forward.md) |
 | `FF MODE` | as on the top screen | Where fast-forward slows down. | [Fast-forward](fast-forward.md) |
 | `FF MUSIC` | as on the top screen | What fast-forward sounds like. | [Fast-forward](fast-forward.md) |
+| `FF SOUNDS` | as on the top screen | A Game Boy game's own sounds over `STEADY`'s music. Shown in Game Boy games only. | [Fast-forward](fast-forward.md#music-while-fast-forwarding-ff-music) |
 
 ### Sound
 
@@ -331,6 +333,7 @@ The `SPEED OPTIONS` page:
 | `LOW HP BEEP` | **`ON`**, `OFF` | `OFF` stops the beeping while your Pokémon's health is in the red. `N/A` where it can't work. | [Controls](controls.md#low-hp-beep-and-field-poison) |
 | `FIELD POISON` | **`ON`**, `OFF` | `OFF` stops poison hurting your Pokémon while you walk. `N/A` where it can't work. | [Controls](controls.md#low-hp-beep-and-field-poison) |
 | `GAME CLOCK` | **`REAL`**, `MORNING`, `DAY`, `NIGHT` | The time of day this game starts at, its clock running on from there. Kept per game. | [Controls](controls.md#game-clock) |
+| `SET CLOCK` | | Gold, Silver and Crystal: sets the game's weekday and time to your device's, after backing up your save. | [Controls](controls.md#set-clock) |
 | `SEASON` | **`REAL`**, `SPRING`, `SUMMER`, `AUTUMN`, `WINTER` | Black, White, Black 2 and White 2: the season this game is in. Kept per game. | [Controls](controls.md#game-clock) |
 | `EASY FISHING` | `ON`, **`OFF`** | `ON` makes a rod always bite, reeled in with one press. `N/A` where it can't work. | [Controls](controls.md#easy-fishing) |
 | `MIRAGE ISLAND` | `ON`, **`OFF`** | Ruby, Sapphire and Emerald: the island off Route 130 is there every day. Pauses achievements while on. `N/A` where it can't work. | [Controls](controls.md#mirage-island) |

@@ -419,11 +419,13 @@ val GEN4_PLATINUM_FR = GEN4_PLATINUM_US.copy(
  * save file's general block, in a dump of the headless save on the field), and the save file's own offsets for the rest
  * ([com.pokedaisy.app.companion.data.save.Gen4Layout.DP]: trainer 0x64, party 0x90, bag 0x624); its Location at 0x1238
  * (the player's room, map 415, moved x / y as the player walked). Its 559 map headers are its own ([mapPlaceIdsDiamond],
- * from pokediamond's map_header.c); species, moves and items are Platinum's first ids. No DEX, GUIDE or Town Map
- * yet. Its battle is Platinum's engine (headless wild battles in Diamond and Pearl): sFieldSystem 0x021C5A08, the battle's
+ * from pokediamond's map_header.c); species, moves and items are Platinum's first ids. Its Pokédex is at the save file's
+ * place, its vars and flags at 0xD9C (every flag the new game's script sets is on there in the headless save), the Town
+ * Map's reads Platinum's with the player's avatar a word earlier (FieldSystem 0x38, its map object at 0x2C). Its battle is Platinum's engine (headless wild battles in Diamond and Pearl): sFieldSystem 0x021C5A08, the battle's
  * template UNK_020F2D94, BattleSystem / BattleContext / BattleMon at Platinum's offsets (the battlers at context +0x2D40,
  * 0xC0 each, read field by field), the touch panels at +0x19C with the panel's first text pointer at +0x4CC (Platinum's
- * +0x4D0) and battler 0's steps 1 / 4 / 7 / 9 at the commands, moves, bag and party. Its ball throw isn't checked.
+ * +0x4D0) and battler 0's steps 1 / 4 / 7 / 9 at the commands, moves, bag and party. Its ball throw is Platinum's routine compiled again (scripts/gen_ds_catch_code.py),
+ * BattleSystem's terrain, time and Safari Balls 4 bytes earlier.
  */
 val GEN4_DIAMOND_US = Gen4Config(
     formSpecies = DsForms::formSpecies,
@@ -434,16 +436,35 @@ val GEN4_DIAMOND_US = Gen4Config(
     bagOff = 0x624,
     locationOff = 0x1238,
     repelStepsOff = null,
+    pokedexOff = 0x12DC,
+    nationalDexOff = 0x139,
+    pokedexTables = POKEDEX_DIAMOND,
+    varsFlagsOff = 0xD9C,
+    numVars = 288,
     mapPlaces = mapPlacesDiamond,
     mapPlaceIds = mapPlaceIdsDiamond,
     itemPockets = itemPocketsPlatinum,
-    battle = Gen4Battle(fieldSystemPtr = 0x021C5A08, battleTemplate = 0x020F2D94, offBattleInput = 0x19C, offPanelShown = 0x4CC),
+    battle = Gen4Battle(
+        fieldSystemPtr = 0x021C5A08, battleTemplate = 0x020F2D94, offBattleInput = 0x19C, offPanelShown = 0x4CC,
+        catchFamily = CatchFamily.PLATINUM, offTerrain = 0x23FC, offTimeOfDay = 0x240C, offSafariBalls = 0x2410,
+        // Read back after a throw in OREBURGH GATE (headless, 2026-12-24); the pocket opens on its page, as Platinum's.
+        offBagCursor = 0x94, bagPageKnown = true,
+    ),
+    townMap = Gen4TownMap(
+        fieldSystemPtr = 0x021C5A08,
+        offPlayerAvatar = 0x38,
+        offAvatarMapObject = 0x2C,
+        varsOff = 0xD9C,
+        mainMatrixHeaders = mainMatrixHeadersDiamond,
+        headerPlaces = mapPlaceIdsDiamond,
+        grid = hexBytes(TOWN_MAP_GRID_DIAMOND),
+    ),
     // FLY: the game's own check and fly flags answer per spot, as Platinum's (pk_nds_call.cpp's DIAMOND_PEARL)
     flySpots = flySpotsDiamond,
 )
 
 /** Pokémon Pearl (USA, rev 5): Diamond's code at the same addresses (the headless Diamond save reads the same there). */
-val GEN4_PEARL_US = GEN4_DIAMOND_US
+val GEN4_PEARL_US = GEN4_DIAMOND_US.copy(pokedexTables = POKEDEX_PEARL)
 
 /**
  * Renegade Platinum ([RenegadePlatinum]): retail Platinum edited in place, its RAM and save unchanged (party, bag, money,

@@ -86,6 +86,8 @@ object NewFeatures {
     const val IOS_SHOWN_SETTINGS = "ios_shown_settings"
     /** SIDE BARS, drawn beside the game on iOS too. */
     const val IOS_SIDE_BARS = "ios_side_bars"
+    /** CAMERA NOTCH on iPhone, whose game screen runs beside the notch now. */
+    const val IOS_CAMERA_NOTCH = "ios_camera_notch"
     /** The QUICK MENU's SOFT RESET on iPhone and iPad. */
     const val IOS_QUICK_SOFT_RESET = "ios_quick_soft_reset"
     /** Shared registered-item transactions; BIKE / ROD also available on iOS. */
@@ -157,6 +159,9 @@ object NewFeatures {
 
     /** Red's, Blue's and Yellow's TRAINER CARD (the CARD tab, Gen1TrainerCard): its row in SETTINGS > TAB BAR, while one of them runs. */
     const val GEN1_CARD = "gen1_card"
+
+    /** Diamond's and Pearl's DEX, MAP and GUIDE tabs: their rows in SETTINGS > TAB BAR, while one of the two runs. */
+    const val DP_TABS = "dp_tabs"
 
     /** SETTINGS > TOUCH CONTROLS: layouts, size, opacity, extra buttons and EDIT LAYOUT (companion.ui.TouchControls). */
     const val TOUCH_CONTROLS = "touch_controls"
@@ -354,6 +359,8 @@ object NewFeatures {
 
     /** SETTINGS > SOUND > AUDIO EFFECTS: the device's audio effects on the game's sound (AudioEffects). */
     const val AUDIO_EFFECTS = "audio_effects"
+    /** SPEED OPTIONS > FF SOUNDS: a Game Boy game's sound effects over STEADY's song. */
+    const val FF_SOUNDS = "ff_sounds"
 
     /** Settings > LIBRARY > PATCH A ROM and the library's + menu: a .bps patch applied to a ROM the library has (RomPatchFlow). */
     const val ROM_PATCH = "rom_patch"
@@ -414,6 +421,8 @@ object NewFeatures {
     const val QUICK_HUD = "quick_hud"
     /** The QUICK MENU's SOFT RESET tile (the SOFT RESET hotkey's, asked first): a touch or Steam Deck player's way. */
     const val QUICK_SOFT_RESET = "quick_soft_reset"
+    /** SAVE GAME on the QUICK MENU and HOME: the game's own save. */
+    const val QUICK_SAVE_GAME = "quick_save_game"
     /** The Game Boy games' POKéMON CENTER (HEAL THE PARTY, FORGET A MOVE: companion.data.GbCenter) on the summary and the
      * QUICK MENU's HEAL. */
     const val GB_CENTER = "gb_center"
@@ -523,6 +532,8 @@ object NewFeatures {
     const val MAP_OPENS_ON = "map_opens_on"
     /** SETTINGS > MAP ITEMS (AreaMapChoice.items): item balls and hidden items on the AREA map and the minimap, off by default. */
     const val MAP_ITEMS = "map_items"
+    /** The AREA map in the DS games (DsAreaMap): on MAP OPENS ON's and MAP ITEMS' rows, while one of them runs. */
+    const val DS_AREA_MAP = "ds_area_map"
     /** TAB BAR > SHOW AS: the companion's tabs as icons. */
     const val TAB_ICONS = "tab_icons"
     /** TAB BAR > POSITION / SIZE and the library's MENU BAR / MENU BAR SIZE. */
@@ -575,8 +586,15 @@ object NewFeatures {
     /** Library menu > EXPORT SAVE (and iOS TOOLS > EXPORT SAVE): copy a game's battery save out to Files / storage. */
     const val EXPORT_SAVE = "export_save"
 
+    /** Library menu of Diamond to SoulSilver > GBA SLOT: a GBA game in the DS's Slot 2 (companion.data.save.GbaSlot). */
+    const val GBA_SLOT = "gba_slot"
+
     /** GAMEPLAY > GAME CLOCK / SEASON: the game's clock moved to a time of day and a season (companion.data.GameClock). */
     const val GAME_CLOCK = "game_clock"
+    /** GAMEPLAY > SET CLOCK: Gold / Silver / Crystal's day and time from the device (companion.data.Gen2Clock). */
+    const val SET_CLOCK = "set_clock"
+    /** The QUICK MENU's and HOME's CLOCK: the game's weekday and time picked from a list. */
+    const val QUICK_CLOCK = "quick_clock"
 
     /** A Pokémon's summary: its DEX button (the entry, as a tap on it in the party column opens it). */
     const val SUMMARY_DEX = "summary_dex"
@@ -618,7 +636,7 @@ object NewFeatures {
         IOS_SETUP_BUTTONS,
         IOS_GAME_BINDINGS,
         IOS_GAME_HOTKEYS,
-        IOS_REWIND,
+        IOS_REWIND, DP_TABS, DS_AREA_MAP, GBA_SLOT,
         IOS_TOUCH_XY,
         IOS_TOUCH_SKINS,
         IOS_SCREEN_BORDERS,
@@ -656,7 +674,7 @@ object NewFeatures {
         IOS_TRADE_EVOLUTION,
         IOS_GAMEPLAY_MODIFIERS,
         IOS_QUICK_MENU,
-        IOS_SHOWN_SETTINGS, IOS_SIDE_BARS,
+        IOS_SHOWN_SETTINGS, IOS_SIDE_BARS, IOS_CAMERA_NOTCH,
         IOS_QUICK_SOFT_RESET,
         REGISTERED_ITEMS,
         IOS_FIELD_OPTIONS,
@@ -673,7 +691,7 @@ object NewFeatures {
         COMPANION_TAB, REUSABLE_TMS, SHINY_ODDS, UNLIT_SCREEN, LIGHT_COMPANION, X_COMPANION, PLAYER_LOOK, RIVAL_LOOK, TEXT_LOOK, DAY_NIGHT,
         FOLLOWER, COMPANION_HOTKEY, NUZLOCKE, GBA_BUTTONS, DS_RESOLUTION, N3DS_RESOLUTION, TIPS, ROMS_FOLDERS, SAVE_BACKUPS, BACKUPS_WHILE_PLAYING, NAMED_BACKUPS, DEX_ALL_GAMES, WEB_COMPANION, AUTO_STATE, OTHER_VERSION, BUILT_IN_CHEATS, DISCORD, BOXES_TAB, BOX_TO_BOX,
         GAME_VOLUME, ROM_PATCH, TRADE_EVOLUTIONS, LEVEL_UP_ALL, DS_LAYOUT, DS_CPU_BOOST, DS_SMOOTH, BATTLE_ZOOM, N3DS_EXPAND, LINK_PLAY, BATTLE_FOCUS, THEMES, SAVE_TRADE, SAVE_EDITOR_PLUS, RESET_CONTROLS, FOLD_LAYOUT, TABLETOP_CONTROLS, TOUCH_STYLES, TOUCH_SKINS,
-        AUDIO_EFFECTS, BATTLE_INFO, BATTLE_VIEW, GAME_NAMES, GAME_PATHS, SUPPORTED_ONLY, GAME_KITS, KIT_DOWNLOADS, LOOK_AROUND, INSTANT_TEXT, BATTLE_STYLE,
+        AUDIO_EFFECTS, FF_SOUNDS, BATTLE_INFO, BATTLE_VIEW, GAME_NAMES, GAME_PATHS, SUPPORTED_ONLY, GAME_KITS, KIT_DOWNLOADS, LOOK_AROUND, INSTANT_TEXT, BATTLE_STYLE,
         QUICK_FLASH, ZOOM_SETTING, TOUCH_VIBRATION, TOUCH_MORE_BUTTONS, FREE_FLIGHT, SCENIC_FLY, FLIGHT_AREA, FLY_ON, RIDE_ON,
         DPAD_KEYS, RA_ICONS, DS_TOUCH_FILL, DS_TOUCH_PLACE, GAME_ROTATION, HUD_HEAL, GUIDE_HINTS, N3DS_CORE_RF, DS_CORE, DS_CORE_BANANADS, RA_POPUPS, HIDE_BATTLE_MENU, HM_FREE, POKEMON_CENTER, DS_CENTER, DS_TMS, DS_RELEARN, DS_NICKNAME, EXP_SHARE, LEVEL_CAP, REPEL_REFILL, SHINY_ALERT, LAST_BALL, ITEM_POPUPS, HUD_MOVE_ADVICE, BOSS_RETRY, UNDO_TURN, LOW_HP_BEEP, FIELD_POISON, ALWAYS_CATCH, EASY_FISHING, MIRAGE_ISLAND, RUNNING_SHOES, SETTINGS_LOOK,
         QUICK_TOUCH, APP_FONT, PIXEL_SMALL, FONT_SIZE, APP_VIEW, PAL_PARK, SAVE_MISSING, TRADE_BACK, SAVE_COLLECTION, POKE_TRANSFER, SAVE_EDITOR_GEN5, SAVE_EDITOR_DP, SAVE_EDITOR_GB, SAVE_EDITOR_3DS, GIFT_CARDS, SET_TEXT, SAVE_JOURNEY, MEMORY_LINK, SAVE_VIEW, QUICK_TURBO, CRYSTAL_CARD, GOLD_SILVER_CARD, GEN1_CARD,
@@ -683,8 +701,8 @@ object NewFeatures {
         WILD_PIN, WILD_PIN_KEEP, QUICK_HATCH, QUICK_HATCH_GEN2, GIVE_GEN2, FOLLOWER_GOLD_SILVER, FOLLOWER_RED_BLUE, HOME_TAB, HOME_ACTIONS, REORDER_TABS, TAB_ICONS_NAMED, MISSIONS_TAB,
         CLOUD_SYNC, CLOUD_COVERS, CLOUD_LIVE_VIEW, BUG_REPORTS, DETAILED_LOG, RA_PROXY, PC_ITEMS, MAP_OPENS_ON, MAP_ITEMS, QUICK_SOFT_RESET, HUNT_STEP, PC_GAMES,
         SHINY_ODDS_GIFTS, MORE_SHINY_ODDS, EXPAND_MENUS, AUTO_ZOOM_SCREENS, EXPORT_SAVE, BATTLE_NUMBERS, BATTLE_COACH, HINTS_ON_GAME, HUD_WINGS, RANDOMIZER,
-        N3DS_FOLDER, N3DS_ITEMS, N3DS_CENTER, N3DS_HATCH, N3DS_WILD, GAME_CLOCK, SUMMARY_DEX, EXPAND_HOTKEY, THROW_BALL, TYPES_TAB, SKIP_NICKNAMES, HUD_BARS, SPEED_ON_SCREEN, CAMERA_NOTCH, TOUCH_STICK, ACCESSIBILITY, HIGH_CONTRAST, REDUCE_MOTION, TEXT_COLORS, TEXT_SHADOWS, DIALOGUE_FONT, READ_ALOUD,
-        VAULT, DS_BORDER, N3DS_CHEATS, QUICK_HUD, FIND_NEW_GAMES, HUD_FADE, NUZLOCKE_REPORT, SAVE_PICKUPS, DEX_EGG_MOVES,
+        N3DS_FOLDER, N3DS_ITEMS, N3DS_CENTER, N3DS_HATCH, N3DS_WILD, GAME_CLOCK, SET_CLOCK, QUICK_CLOCK, SUMMARY_DEX, EXPAND_HOTKEY, THROW_BALL, TYPES_TAB, SKIP_NICKNAMES, HUD_BARS, SPEED_ON_SCREEN, CAMERA_NOTCH, TOUCH_STICK, ACCESSIBILITY, HIGH_CONTRAST, REDUCE_MOTION, TEXT_COLORS, TEXT_SHADOWS, DIALOGUE_FONT, READ_ALOUD,
+        VAULT, DS_BORDER, N3DS_CHEATS, QUICK_HUD, FIND_NEW_GAMES, HUD_FADE, QUICK_SAVE_GAME, NUZLOCKE_REPORT, SAVE_PICKUPS, DEX_EGG_MOVES,
     )
 
     private const val DAYS = 7

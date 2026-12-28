@@ -74,7 +74,7 @@ static const PkNdsFieldGame DIAMOND_PEARL_US = {
     0x1C,
     0x021D767D,   // ov05_021D767C: the field map's main
     0,
-    0,
+    0x021D1E14,   // sSeqPlayer
     0,
     11,
     0x30,         // BattleSystem's BattleContext
@@ -684,6 +684,14 @@ static int fieldScriptMenu(const PkNdsTouchRules* t, uint32_t (*read32)(uint32_t
     return (state >= 3 && state <= 5) || (state >= 7 && state <= 9);
 }
 
+// The X menu's task, or a task it called (TaskManager: its caller at 0, its function at 4).
+static int underStartMenu(const PkNdsTouchRules* t, uint32_t (*read32)(uint32_t), uint32_t task)
+{
+    for (int depth = 0; depth < 4 && inMainRam(task); depth++, task = read32(task))
+        if (read32(task + 4) == t->startMenuTask) return 1;
+    return 0;
+}
+
 // [child]'s app is on a page all on the touch screen.
 static int touchOnlyPage(const PkNdsTouchRules* t, uint32_t (*read32)(uint32_t), uint32_t child)
 {
@@ -737,9 +745,9 @@ static const PkNdsGen5Touch GEN5_TOUCH[] = {
 };
 
 // The language ports (gamedata/nds/ports.toml, pk_nds_ports_gen.h): each its base cart's tables with its own words. Built
-// once; callSet 100 + n / 200 + n is the n-th port of each kind (pk_nds_call.cpp builds its functions from the same rows).
+// once; callSet 100 + n / 200 + n / 300 + n / 400 + n is the n-th port of each kind (pk_nds_call.cpp builds its functions from the same rows).
 struct PortTables {
-    std::vector<PkNdsFieldGame> games4, games4p, games5;
+    std::vector<PkNdsFieldGame> games4, games4p, games4d, games5;
     std::vector<PkNdsTouchRules> touch4;
     std::vector<PkNdsGen5Touch> touch5;
 };
@@ -781,6 +789,22 @@ static PkNdsFieldGame game4p(const PkNdsPort4P& r, int callSet)
     }
     return g;
 }
+
+// Diamond / Pearl builds: the US rev 5 table, callSet 400 + n (pk_nds_call.cpp's portDiamondFns).
+static PkNdsFieldGame game4d(const PkNdsPort4D& r, int callSet)
+{
+    PkNdsFieldGame g = DIAMOND_PEARL_US;
+    g.name = r.name;
+    g.fieldSystemPtr = r.fieldSystemPtr;
+    g.battleTemplate = r.battleTemplate;
+    g.fieldMapMain = r.fieldMapMain;
+    g.seqPlayers = r.seqPlayer;
+    g.callSet = callSet;
+    return g;
+}
+
+// Diamond or Pearl, the US carts or a port.
+static bool diamondPearl(const PkNdsFieldGame* g) { return g->callSet == 11 || (g->callSet >= 400 && g->callSet < 500); }
 
 static PkNdsFieldGame game5(const PkNdsPort5& r, int callSet)
 {
@@ -825,6 +849,20 @@ static bool touch4p(const PkNdsPort4P& r, const PkNdsFieldGame* g, PkNdsTouchRul
     return true;
 }
 
+// Diamond / Pearl's: Platinum's way, its battle panel's first text pointer and its options' overlay their own.
+static bool touch4d(const PkNdsPort4D& r, const PkNdsFieldGame* g, PkNdsTouchRules* out)
+{
+    if (!r.partyInit || !r.optionsInit) return false;
+    PkNdsTouchRules t = {};
+    t.game = g;
+    t.offBattleInput = 0x19C;
+    t.offPanelShown = 0x4CC;
+    t.topOnly[0] = { r.partyInit, 0 };
+    t.topOnly[1] = { r.optionsInit, 0, 60 };
+    *out = t;
+    return true;
+}
+
 static bool touch5(const PkNdsPort5& r, const PkNdsFieldGame* g, PkNdsGen5Touch* out)
 {
     if (!r.startMenuEvent) return false;
@@ -842,17 +880,21 @@ static const PortTables& ports()
         PortTables p;
         p.games4.reserve(PK_NDS_PORTS4_COUNT);
         p.games4p.reserve(PK_NDS_PORTS4P_COUNT);
+        p.games4d.reserve(PK_NDS_PORTS4D_COUNT);
         p.games5.reserve(PK_NDS_PORTS5_COUNT);
         for (int i = 0; i < PK_NDS_PORTS4_COUNT; i++) p.games4.push_back(game4(PK_NDS_PORTS4[i], 100 + i));
         for (int i = 0; i < PK_NDS_PORTS4P_COUNT; i++) p.games4p.push_back(game4p(PK_NDS_PORTS4P[i], 300 + i));
+        for (int i = 0; i < PK_NDS_PORTS4D_COUNT; i++) p.games4d.push_back(game4d(PK_NDS_PORTS4D[i], 400 + i));
         for (int i = 0; i < PK_NDS_PORTS5_COUNT; i++) p.games5.push_back(game5(PK_NDS_PORTS5[i], 200 + i));
-        // After both reserves, so these pointers stay put.
+        // After every reserve, so these pointers stay put.
         PkNdsTouchRules r;
         PkNdsGen5Touch r5;
         for (int i = 0; i < PK_NDS_PORTS4_COUNT; i++)
             if (touch4(PK_NDS_PORTS4[i], &p.games4[i], &r)) p.touch4.push_back(r);
         for (int i = 0; i < PK_NDS_PORTS4P_COUNT; i++)
             if (touch4p(PK_NDS_PORTS4P[i], &p.games4p[i], &r)) p.touch4.push_back(r);
+        for (int i = 0; i < PK_NDS_PORTS4D_COUNT; i++)
+            if (touch4d(PK_NDS_PORTS4D[i], &p.games4d[i], &r)) p.touch4.push_back(r);
         for (int i = 0; i < PK_NDS_PORTS5_COUNT; i++)
             if (touch5(PK_NDS_PORTS5[i], &p.games5[i], &r5)) p.touch5.push_back(r5);
         return p;
@@ -932,6 +974,8 @@ static const PkNdsFieldGame* portGame(const char code[4], int revision)
         if (memcmp(code, PK_NDS_PORTS4[i].code, 4) == 0 && revision == PK_NDS_PORTS4[i].revision) return &p.games4[i];
     for (int i = 0; i < PK_NDS_PORTS4P_COUNT; i++)
         if (memcmp(code, PK_NDS_PORTS4P[i].code, 4) == 0 && revision == PK_NDS_PORTS4P[i].revision) return &p.games4p[i];
+    for (int i = 0; i < PK_NDS_PORTS4D_COUNT; i++)
+        if (memcmp(code, PK_NDS_PORTS4D[i].code, 4) == 0 && revision == PK_NDS_PORTS4D[i].revision) return &p.games4d[i];
     for (int i = 0; i < PK_NDS_PORTS5_COUNT; i++)
         if (memcmp(code, PK_NDS_PORTS5[i].code, 4) == 0 && revision == PK_NDS_PORTS5[i].revision) return &p.games5[i];
     if (kit.base && memcmp(code, kitCode(), 4) == 0 && revision == kitRevision()) return &kit.game;
@@ -1678,8 +1722,8 @@ int pk_nds_bgm_settle(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t))
     return -1;
 }
 
-// The US cart's call set (1 Platinum's, 2 HeartGold / SoulSilver's) for the builds that are its code whole (DsBag.kt's
-// SAME_CODE_BUILDS: the English carts sold in Europe, rev 10, and US Platinum rev 0): the helpers' tables below are theirs
+// The US cart's call set (1 Platinum's, 2 HeartGold / SoulSilver's, 11 Diamond / Pearl's) for the builds that are its code whole (DsBag.kt's
+// SAME_CODE_BUILDS: the English carts sold in Europe, rev 10, and US Platinum rev 0; Europe's Diamond / Pearl, rev 13): the helpers' tables below are theirs
 // too. Any other cart its own.
 static int usSet(const PkNdsFieldGame* g)
 {
@@ -1691,6 +1735,10 @@ static int usSet(const PkNdsFieldGame* g)
     if (set >= 100 && set < 100 + PK_NDS_PORTS4_COUNT) {
         const PkNdsPort4& p = PK_NDS_PORTS4[set - 100];
         if ((!strcmp(p.code, "IPKE") || !strcmp(p.code, "IPGE")) && p.revision == 10) return 2;
+    }
+    if (set >= 400 && set < 400 + PK_NDS_PORTS4D_COUNT) {
+        const PkNdsPort4D& p = PK_NDS_PORTS4D[set - 400];
+        if ((!strcmp(p.code, "ADAE") || !strcmp(p.code, "APAE")) && p.revision == 13) return 11;
     }
     return set;
 }
@@ -1724,27 +1772,54 @@ const ExpGame EXP_GAMES[] = {
     {4, {{0x021CB388, 0x1A09, THUMB_NOP}, {0x021CB40E, 0x1C31, 0x2101}}, 2},   // White
     {5, {{0x021AEEB0, 0x1A09, THUMB_NOP}, {0x021AEF36, 0x1C31, 0x2101}}, 2},   // Black 2 (overlay 167)
     {6, {{0x021AEEF0, 0x1A09, THUMB_NOP}, {0x021AEF76, 0x1C31, 0x2101}}, 2},   // White 2
+    // Diamond / Pearl (overlay 11; pokediamond's CalcExperienceGain): Platinum's routine but for two constants, the
+    // BattleContext words and the three sites at the same offsets.
+    {11, {{0x022338FC + 0x102, 0x9901, 0x2101}, {0x022338FC + 0x104, 0x1C20, 0x1C00}, {0x022338FC + 0x142, 0x9901, 0x2101}}, 3},
 };
 
 // The other Gen 4 carts (2026-11-24): BtlCmd_CalcExpGain is the US carts' code byte for byte in each one's battle overlay
 // (Platinum's 16, HeartGold / SoulSilver's 12; found by its code with the BLs and literal pools masked, one match each),
 // at its own address, the three sites at the same offsets with the same bytes. By the game table's name: the German and
-// French HeartGold / SoulSilver share a table (and an address); Spain's two don't.
+// French HeartGold / SoulSilver share a table (and an address); Spain's two don't. German Platinum's was worked out, not
+// read: its overlays sit 0x40 below the French cart's and 0x60 below the Spanish one's, and both give this address. The app
+// offers it only where the player's cart has the routine there (DsExpRoutine.kt).
 struct ExpGen4Cart { const char* name; uint32_t calcExpGain; };
 const ExpGen4Cart EXP_GEN4_CARTS[] = {
     {"Platinum (France)", 0x0224201C}, {"Platinum (Spain)", 0x0224203C},
+    {"Platinum (Germany)", 0x02241FDC},
     {"HeartGold / SoulSilver (Germany)", 0x0223E680}, {"HeartGold / SoulSilver (France)", 0x0223E6C0},
     {"HeartGold (Europe, rev 10)", 0x0223E6A0}, {"SoulSilver (Europe, rev 10)", 0x0223E6A0},
     {"HeartGold (Spain)", 0x0223E6C0}, {"SoulSilver (Spain)", 0x0223E6E0},
+    {"Platinum (Italy)", 0x02241EB0}, {"Diamond (Italy)", 0x02233A70}, {"Pearl (Italy)", 0x02233A70},
+    {"Diamond (France)", 0x02233BFC}, {"Pearl (France)", 0x02233BFC},
+    {"Diamond (Spain)", 0x02233C1C}, {"Pearl (Spain)", 0x02233C1C},
+    {"Diamond (Germany)", 0x02233AD0}, {"Pearl (Germany)", 0x02233AD0},
+    {"Diamond (Korea)", 0x02233A70}, {"Pearl (Korea)", 0x02233A70},
     {"HeartGold (Italy)", 0x0223E640}, {"SoulSilver (Italy)", 0x0223E640},
     {"HeartGold (Korea)", 0x0223F0A4}, {"SoulSilver (Korea)", 0x0223F0A4},
     {"HeartGold (Japan)", 0x0223DBE8}, {"SoulSilver (Japan)", 0x0223DBE8},
+};
+
+// Japanese Diamond / Pearl's (2026-12-27): the same routine from another compiler, the three places a few bytes later and the
+// halved EXP loaded before the count.
+const ExpGen4Cart EXP_GEN4_JA[] = {
+    {"Diamond (Japan)", 0x0223E520}, {"Diamond (Japan, rev 5)", 0x0223E520},
+    {"Pearl (Japan)", 0x0223E520}, {"Pearl (Japan, rev 5)", 0x0223E520},
+    {"Pearl (Japan, rev 1)", 0x0223E660}, {"Pearl (Japan, rev 6)", 0x0223E660},
 };
 
 ExpGame gen4CartExp(const PkNdsFieldGame* g)
 {
     ExpGame e = {};
     if (!g || !g->name || g->gen == 5) return e;
+    for (const ExpGen4Cart& c : EXP_GEN4_JA) {
+        if (strcmp(c.name, g->name) != 0) continue;
+        e.callSet = g->callSet;
+        e.sites[0] = {c.calcExpGain + 0x10A, 0x1C20, 0x1C00};
+        e.sites[1] = {c.calcExpGain + 0x10C, 0x9901, 0x2101};
+        e.sites[2] = {c.calcExpGain + 0x14A, 0x9901, 0x2101};
+        e.n = 3;
+    }
     for (const ExpGen4Cart& c : EXP_GEN4_CARTS) {
         if (strcmp(c.name, g->name) != 0) continue;
         e.callSet = g->callSet;
@@ -2104,9 +2179,18 @@ const TaskQueueGame TASK_QUEUE_GAMES[] = {
     {0x0201F858, 0x0200E2D0},   // HeartGold / SoulSilver (Korea)
     {0x02020080, 0x0200DE8C},   // Origin HeartGold
     {0x0201CE14, 0x0200DA00},   // Platinum (USA, Europe)
-    {0x0201CE84, 0x0200DA70},   // Platinum (French, Spanish)
+    {0x0201CE84, 0x0200DA70},   // Platinum (French, Spanish, Italian)
     {0x0201B60C, 0x0200CA5C},   // Diamond / Pearl (USA)
+    {0x0201B658, 0x0200CAA8},   // Diamond / Pearl (French, Spanish, German, Italian)
+    {0x0201B730, 0x0200CB84},   // Diamond / Pearl (Korea)
 };
+// Japanese Diamond / Pearl's own compiler: InsertTask is 22 bytes and its core comes 0x88 bytes before it.
+const TaskQueueGame TASK_QUEUE_GAMES_JA[] = {
+    {0x0201C26C, 0x0200D178},   // Diamond (rev 0, 5), Pearl (rev 0, 5)
+    {0x0201C290, 0x0200D178},   // Pearl (rev 1, 6)
+};
+const uint16_t INSERT_TASK_JA[11] = {0xB530, 0xB081, 0x1C04, 0x2501, 0x62A5, 0xF7FF, 0xFFB5, 0x2100, 0x62A1, 0xB001, 0xBD30};
+const uint16_t INSERT_TASK_JA_OURS[11] = {0xB510, 0x4C03, 0x60A4, 0xF7FF, 0xFFB7, 0x2101, 0x60A1, 0xBD10, 0x0200, 0x0400, 0xBD30};
 const uint16_t INSERT_TASK[10] = {0xB538, 0x1C04, 0x2501, 0x62A5, 0xF000, 0xF804, 0x2100, 0x62A1, 0xBD38, 0x0000};
 const uint16_t INSERT_TASK_OURS[10] = {0xB510, 0x4C03, 0x60A4, 0xF000, 0xF805, 0x2101, 0x60A1, 0xBD10, 0x0200, 0x0400};
 }
@@ -2114,25 +2198,30 @@ const uint16_t INSERT_TASK_OURS[10] = {0xB510, 0x4C03, 0x60A4, 0xF000, 0xF805, 0
 bool pk_nds_task_queue_tick(uint32_t (*read32)(uint32_t), void (*write16)(uint32_t, uint16_t))
 {
     auto r16 = [&](uint32_t a) { return (uint16_t) (read32(a & ~3u) >> ((a & 2) * 8)); };
-    auto holds = [&](uint32_t at, const uint16_t* code) {
-        for (int i = 0; i < 10; i++) if (r16(at + i * 2) != code[i]) return false;
-        return r16(at + 20) == 0xB5F8;   // SysTaskQueue_InsertTaskCore's push, which the bl reaches
+    auto holds = [&](uint32_t at, const uint16_t* code, int n) {
+        for (int i = 0; i < n; i++) if (r16(at + i * 2) != code[i]) return false;
+        return n > 10 || r16(at + 20) == 0xB5F8;   // SysTaskQueue_InsertTaskCore's push, which the bl reaches
     };
-    for (const TaskQueueGame& g : TASK_QUEUE_GAMES) {
+    // 1: ours is in, 0: this cart's, not yet, -1: another cart's code there.
+    auto patch = [&](const TaskQueueGame& g, const uint16_t* theirs, const uint16_t* ours, int n) {
         const uint16_t first = r16(g.insert);
-        if (first == INSERT_TASK_OURS[0] && holds(g.insert, INSERT_TASK_OURS)) return true;
-        if (first != INSERT_TASK[0] || !holds(g.insert, INSERT_TASK)) continue;
-        if (!pk_nds_settle::settled(g.insert, 20, read32)) return false;
+        if (first == ours[0] && holds(g.insert, ours, n)) return 1;
+        if (first != theirs[0] || !holds(g.insert, theirs, n)) return -1;
+        if (!pk_nds_settle::settled(g.insert, 20, read32)) return 0;
         // Not while one of the four queues (gSystem +0x18 .. +0x24) is inside the function: its flag would stay up.
         const uint32_t sys = read32(g.system);
-        if (!inMainRam(sys)) return false;
+        if (!inMainRam(sys)) return 0;
         for (uint32_t off = 0x18; off <= 0x24; off += 4) {
             const uint32_t queue = read32(sys + off);
-            if (inMainRam(queue) && read32(queue + 0x28)) return false;
+            if (inMainRam(queue) && read32(queue + 0x28)) return 0;
         }
-        for (int i = 0; i < 10; i++) write16(g.insert + i * 2, INSERT_TASK_OURS[i]);
-        return true;
-    }
+        for (int i = 0; i < n; i++) write16(g.insert + i * 2, ours[i]);
+        return 1;
+    };
+    for (const TaskQueueGame& g : TASK_QUEUE_GAMES)
+        if (const int in = patch(g, INSERT_TASK, INSERT_TASK_OURS, 10); in >= 0) return in == 1;
+    for (const TaskQueueGame& g : TASK_QUEUE_GAMES_JA)
+        if (const int in = patch(g, INSERT_TASK_JA, INSERT_TASK_JA_OURS, 11); in >= 0) return in == 1;
     return false;
 }
 
@@ -2252,12 +2341,14 @@ int pk_nds_field_state(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), vo
         bits |= PK_NDS_FIELD_LOCKED;
         if (task && running) bits |= PK_NDS_FIELD_TEXT;
     }
+    // Apart from TOUCH, which only the menu's own task sets: what the menu calls is still the menu's.
+    if (touch && touch->startMenuTask && underStartMenu(touch, read32, task)) bits |= PK_NDS_FIELD_OVERWORLD_TOUCH;
     // The X menu (HeartGold / SoulSilver: on the touch screen): its field task.
     if (touch && touch->startMenuTask && inMainRam(task) && read32(task + 4) == touch->startMenuTask) bits |= PK_NDS_FIELD_TOUCH;
     // A script's screen on the touch screen (the PC's menu, a move tutor's, a field move's YES / NO, a Poke Mart's list,
     // the bank's number pad): it floats in like the X menu (players' reports: PC anywhere's DEPOSIT / WITHDRAW, and Cut's
     // "cut it?", never came up on one screen).
-    else if (touch && task && running && fieldScriptMenu(touch, read32, fs)) bits |= PK_NDS_FIELD_TOUCH;
+    else if (touch && task && running && fieldScriptMenu(touch, read32, fs)) bits |= PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_OVERWORLD_TOUCH;
     // WILD ENCOUNTERS: the current map's rates, held at 0 while it's off.
     uint32_t data = read32(fs + g->offMapHeaderData);
     uint32_t loc = read32(fs + g->offLocation);
@@ -2415,7 +2506,7 @@ void pk_nds_field_foreign_props(const PkNdsFieldGame* g, uint32_t (*read32)(uint
         return;
     }
     // Gen 4's field: HeartGold / SoulSilver, Platinum (Diamond / Pearl's map headers and load manager aren't mapped)
-    if (!g || !write32 || g->gen != 0 || g == &DIAMOND_PEARL_US) return;
+    if (!g || !write32 || g->gen != 0 || diamondPearl(g)) return;
     const bool platinum = !g->rateBytes;
     const PropLayout& L = platinum ? PLATINUM_PROPS : HGSS_PROPS;
     if (foreign.game != g) {

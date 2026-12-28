@@ -34,6 +34,8 @@
 #include "battle_strip.h"
 #include "battle_moves.h"
 #include "boundless.h"
+#include "cart_names.h"
+#include "names_font.h"
 #include "shiny_odds.h"
 #include "pk_nds_field.h"
 #include "sha1/sha1.hpp"
@@ -305,7 +307,7 @@ void ds_patch_sync()
 }
 void ds_text_tick()
 {
-    if (companionGame == DsGame::Unsupported || ds_unova(companionGame)) return;
+    if (companionGame == DsGame::Unsupported || !shell.gen4_patches()) return;
     if (++dsPatchFrame % 30) return;
     if (shell.settings.reusableTms && !dsTms.found && dsPatchFrame >= 300 && dsTmsTries < 20) { ++dsTmsTries; ds_find_tms(); }
     if (shell.settings.instantText && !dsText.found && dsPatchFrame >= 300 && dsTextTries < 20) { ++dsTextTries; ds_find_text(); }
@@ -385,6 +387,28 @@ bool field_free() { return field_free(pk_ndsm_field_bits()); }
 // The BOXES tab's moves write the running game's save image in RAM, as the app's PC moves do: only on a free field (no
 // battle, menu, text or script, where the game holds the party or the box itself), never Mail (a letter in the box
 // is lost) and never the party's last Pokemon that can fight. Null = allowed, else the reason shown.
+// A move waits for a frame that leaves the party whole (ds_party_settled): the very next one, nearly always.
+void settle_party()
+{
+    for (int i = 0; i < 8 && !ds_party_settled(ram, ramSize, companionGame); ++i) {
+        pk_ndsm_set_keys(0);
+        pk_ndsm_run_frame();
+    }
+}
+
+// What the companion reads now, for FLY: a frame can end with the game halfway through a party record, which reads as no
+// party at all, so it looks again a frame later instead of refusing.
+DsCompanion read_party()
+{
+    DsCompanion now = ds_read_companion(ram, ramSize, companionGame);
+    for (int i = 0; i < 8 && !now.valid; ++i) {
+        pk_ndsm_set_keys(0);
+        pk_ndsm_run_frame();
+        now = ds_read_companion(ram, ramSize, companionGame);
+    }
+    return now;
+}
+
 const char* box_move_refused(int action, int partySlot, int box, int slot)
 {
     if (!field_free()) return "Move POKéMON on the field, out of battles and menus.";
@@ -445,10 +469,10 @@ void refresh()
             }
         }
     }
-    // On the newer games a read can catch the save mid decryption: the last coherent one stays. The rows are reloaded,
+    // A read can catch the party mid decryption: the last coherent one stays. The rows are reloaded,
     // but the guide's cursor, scroll and open row stay as the player left them (the companion resets the HERE page
     // itself when the map changes, so a reset here would only snap the page back every few frames).
-    if (next.valid || companionGame == DsGame::Platinum) {
+    if (next.valid) {
         snapshot = std::move(next);
         shell.guideLoadedPage = -1;
     }
@@ -595,7 +619,7 @@ bool hm_free_supported()
 {
     static const struct { const char* code; int revision; } carts[] = {
         {"CPUE", 1}, {"IPKE", 0}, {"IPGE", 0}, {"IRBO", 0}, {"IRAO", 0}, {"IREO", 0}, {"IRDO", 0},
-        {"CPUE", 0}, {"CPUE", 10}, {"CPUF", 0}, {"CPUS", 0},
+        {"CPUE", 0}, {"CPUE", 10}, {"CPUF", 0}, {"CPUS", 0}, {"CPUI", 0},
         {"IPKE", 10}, {"IPKD", 0}, {"IPKF", 0}, {"IPKI", 0}, {"IPKS", 0}, {"IPKJ", 0}, {"IPKK", 0},
         {"IPGE", 10}, {"IPGD", 0}, {"IPGF", 0}, {"IPGI", 0}, {"IPGS", 0}, {"IPGJ", 0}, {"IPGK", 0},
     };
@@ -970,11 +994,11 @@ void update_pc()
 // FLY: the party menu's own check first (may this place fly, which towns are unlocked), then the flight itself.
 void open_fly()
 {
+    const DsCompanion current = read_party(); // before the field check: it can run a frame
     if (!field_free()) {
         say("Fly is available in the overworld.");
         return;
     }
-    const DsCompanion current = ds_read_companion(ram, ramSize, companionGame);
     if (!current.valid) {
         say("Party data is unavailable.");
         return;
@@ -1035,7 +1059,7 @@ void update_fly()
         const auto& spots = ds_fly_spots(companionGame);
         for (size_t i = 0; i < spots.size(); ++i) {
             const auto& spot = spots[i];
-            const bool open = shell.flightAnywhere || (companionGame == DsGame::Platinum
+            const bool open = shell.flightAnywhere || (ds_sinnoh(companionGame) // the game's own answer for each
                                   ? i + 2 < PK_NDS_MAX_RESULTS && results[i + 2] != 0
                                   : ds_fly_unlocked(current, spot));
             if (open) flyDestinations.push_back({spot.x, spot.z, spot.header, ds_place(spot.nameMap, companionGame)});
@@ -1052,11 +1076,11 @@ void update_fly()
 
 void confirm_fly()
 {
+    const DsCompanion current = read_party(); // before the field check: it can run a frame
     if (!field_free()) {
         say("Fly is unavailable here.");
         return;
     }
-    const DsCompanion current = ds_read_companion(ram, ramSize, companionGame);
     if (flySlot < 0 || size_t(flySlot) >= current.party.size()) {
         say("Party data is unavailable.");
         return;
@@ -1124,7 +1148,7 @@ void use_repel()
 // direct bag and counter write is the app's useGen4Repel / useGen5Repel with topUp; the field is the game's alone.
 void auto_refill()
 {
-    if (!shell.settings.autoRefill || !ram || companionGame == DsGame::Unsupported) return;
+    if (!shell.hasAutoRefill || !shell.settings.autoRefill || !ram || companionGame == DsGame::Unsupported) return;
     const int steps = snapshot.repelSteps;
     if (steps <= 0) { refillKind = refillPrev = 0; return; }
     if (refillPrev == 0) refillKind = steps <= 100 ? 79 : steps <= 200 ? 76 : 77;
@@ -1161,7 +1185,7 @@ int quick_items(quick_item* items)
         items[count++] = quick_item {QUICK_FLY, false, false,
                                      fieldWhy ? fieldWhy : !has_flyer() ? "No party member knows Fly" : flyWhy,
                                      0, 0, nullptr};
-    if (companionGame != DsGame::Unsupported)
+    if (companionGame != DsGame::Unsupported && !ds_diamond_pearl(companionGame))
         items[count++] = quick_item {QUICK_REPEL, false, false,
                                      fieldWhy ? fieldWhy : snapshot.repelSteps ? "Repel still active"
                                                                                : !hasRepel ? "No Repel in the Bag"
@@ -1505,8 +1529,10 @@ void draw_hud(std::vector<uint32_t>& frame, int w, int h)
                 },
                 79, shell.hudMinimal, hudCanvasW, &hudHits, &ds_party_palette(companionGame));
     const DsMapPosition player = ds_map_position(snapshot);
-    if (!shell.hudMinimal && !(shell.settings.hudHidden & (1 << PD_HUD_MAP)) && !map.background.empty() && player.x >= 0 &&
-        player.y >= 0)
+    const bool mapShown = !shell.hudMinimal && !(shell.settings.hudHidden & (1 << PD_HUD_MAP));
+    pd_area_minimap area {};
+    if (mapShown && shell.area_minimap(snapshot, map, &area)) state.area = &area;
+    if (mapShown && (state.area || (!map.background.empty() && player.x >= 0 && player.y >= 0)))
         hud_ds_minimap_parts(&c, &shell.settings, &state, ds_place(snapshot.map, companionGame),
                        [](pd_canvas* canvas, int x, int y, int mw, int mh) { ds_draw_minimap(canvas, snapshot, map, x, y, mw, mh); },
                        &hudHits);
@@ -1747,6 +1773,8 @@ void overlay_load(const char* romPath, const char* saveDir)
         supported = std::strcmp(id, pd_ds_data::sha1) == 0;
         soulSilver = std::strcmp(id, pd_ds_data::soulSilverSha1) == 0;
         companionGame = ds_companion_cart(id, rom);
+        ds_use_names(ds_name_lines(rom, companionGame));
+        pd_font_names_set(pd_names_font, pd_names_font_count);
         fieldGame = pk_nds_field_game_rom(rom.data(), (uint32_t) rom.size());
         // Boundless Black 2's own code sits where our PC / FLY jobs go: the core puts the cart's bytes back after each one
         // and over a loaded state's (the app's DsWildRates.itcmKeep). A cart that doesn't give them up gets no jobs.
@@ -1783,7 +1811,8 @@ void overlay_load(const char* romPath, const char* saveDir)
     shell.hasExpand = true;
     shell.hasCpuBoost = true;
     shell.hasSmooth = shell.hasBattleZoom = true; // DS 60 FPS and BATTLE ZOOM: the engine's (pk_nds_smooth.cpp)
-    shell.hasAutoRefill = fieldGame != nullptr;
+    // Diamond / Pearl's Repel counter isn't known: no AUTO REFILL and no REPEL there, as in the app.
+    shell.hasAutoRefill = fieldGame != nullptr && !ds_diamond_pearl(companionGame);
     // Boundless Black 2 shares its EXP itself, by code of its own.
     shell.hasExpShare = fieldGame != nullptr && companionGame != DsGame::Boundless;
     shell.hasBattleStrip = battleStyle != nullptr;
@@ -1822,6 +1851,8 @@ void overlay_load(const char* romPath, const char* saveDir)
             why = refused;
             return false;
         }
+        settle_party();
+        if (!field_free()) return false;
         return ds_box_move(ram, ramSize, companionGame, action, party, box, slot, why, &shell.dexArt);
     };
     shell.init(saveDir ? saveDir : "", 0, true);
@@ -1837,6 +1868,7 @@ void overlay_load(const char* romPath, const char* saveDir)
     shell.soundFn = shell_sound;
     shell.hasSound = shell_sound(-1);
     shell.set_game(companionGame, soulSilver);
+    shell.open_areas(romPath);
     // The BATTLE tab's FIGHT / BAG / POKéMON / RUN, LAST BALL and ONE-TAP MOVES, on a game whose battle is read.
     battleControl.reset(fieldGame, read_word);
     tapsWere = false;
@@ -1933,6 +1965,8 @@ void overlay_reset()
     reset_patches();
 }
 
+// The cart's file, held for its AREA maps: let go with the game.
+void overlay_areas_close() { shell.open_areas(nullptr); }
 bool overlay_open() { return companionShown; }
 
 bool overlay_tap_held() { return tapTaken || compDimHeld; }

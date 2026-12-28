@@ -22,6 +22,12 @@ for p,n in fix:code[p]=(labels[n]-p-1)&255
 r[0x150:0x150+len(code)]=bytes(code);r[0x14d]=(-sum(r[0x134:0x14d])-25)&255
 Path('diagnostic.gb').write_bytes(r)
 
+# The same on an MBC3 with a clock (Gold / Silver / Crystal's cart type), 32 KB of battery RAM.
+clock = bytearray(r)
+clock[0x147] = 0x10; clock[0x149] = 3
+clock[0x14d] = (-sum(clock[0x134:0x14d]) - 25) & 255
+Path('diagnostic-clock.gb').write_bytes(clock)
+
 # The sound renderer parks the CPU with VBlank interrupts enabled. Keep the main diagnostic's polling loop
 # unchanged and give the renderer a second fixture with a VBlank handler and a tiny callable GB routine.
 r[0x40] = 0xd9 # RETI

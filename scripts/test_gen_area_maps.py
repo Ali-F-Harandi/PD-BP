@@ -249,6 +249,11 @@ class ItemCountTest(unittest.TestCase):
                 'd': dict(itemDescs=dict(count=9))}                              # no guide record: not linked to a ROM
         self.assertEqual(G.item_counts_from(cfgs, self.RECS), {0x08000100: 447})
 
+    def test_a_guide_record_inside_the_config(self):
+        cfgs = {'a': dict(guideTables=dict(base='G1', mapGroups=0x08000900), itemDescs=dict(count=956)),
+                'b': dict(guideTables=dict(base='G1'), itemDescs=dict(count=924))}     # the base record's gMapGroups
+        self.assertEqual(G.item_counts_from(cfgs, self.RECS), {0x08000900: 956, 0x08000100: 924})
+
     def test_conflicting_counts_take_the_smaller(self):
         cfgs = {'a': dict(guideTables='G1', itemDescs=dict(count=500)), 'b': dict(guideTables='G2', itemDescs=dict(count=447))}
         self.assertEqual(G.item_counts_from(cfgs, self.RECS), {0x08000100: 447})

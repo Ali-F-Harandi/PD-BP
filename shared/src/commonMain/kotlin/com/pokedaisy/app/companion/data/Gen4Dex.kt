@@ -51,6 +51,13 @@ val POKEDEX_PLATINUM = PokedexTables(
     gen4 = GEN4_DEX_PLATINUM, categorySuffix = "Pokémon",
 )
 
+/** Diamond's and Pearl's dex: Sinnoh's first 150 (and Manaphy, 151st, as their own list has it) and the National Dex's 493,
+ * each version's own pages; their machines are Platinum's. */
+val POKEDEX_DIAMOND = POKEDEX_PLATINUM.copy(
+    regionalCount = 151, gen4 = Gen4DexTables(NdsArt.DIAMOND_DEX, NdsArt.DIAMOND_FRONT, tmMovesPlatinum),
+)
+val POKEDEX_PEARL = POKEDEX_DIAMOND.copy(gen4 = Gen4DexTables(NdsArt.PEARL_DEX, NdsArt.DIAMOND_FRONT, tmMovesPlatinum))
+
 /** Renegade Platinum's dex ([RenegadePlatinum]): Platinum's, its pages and pictures from its own cart, its machines too
  * (five TMs teach other moves). */
 val GEN4_DEX_RENEGADE = Gen4DexTables(
@@ -117,6 +124,9 @@ object Gen4Dex {
         val machines: Map<Int, ByteArray>,
         /** The forms' own numbers by form id, under their species' text (no page of the DEX's). */
         val forms: Map<Int, DexEntry> = emptyMap(),
+        /** What each hatches with and what the tutors teach it ([DsMoves]), by species id; not in the map: not read. */
+        val eggs: Map<Int, List<Int>> = emptyMap(),
+        val tutors: Map<Int, List<Int>> = emptyMap(),
     )
 
     @Volatile private var pagesFor: Pair<String, Long>? = null
@@ -165,6 +175,12 @@ object Gen4Dex {
         return (retail + added).sortedWith(compareBy({ it.label.startsWith("HM") }, { it.label.drop(2).toIntOrNull() ?: 0 }))
     }
 
+    /** What the cart's tutors teach [species]; null = not read (or the pages aren't in yet: [ready]). */
+    fun tutors(t: Gen4DexTables, species: Int): List<Int>? = load(t)?.tutors?.get(species)
+    /** What [species] itself hatches with, its family left out. */
+    fun eggs(t: Gen4DexTables, species: Int): List<Int>? = load(t)?.eggs?.get(species)
+    fun ready(t: Gen4DexTables): Boolean = load(t) != null
+
     private fun pathOf(t: Gen4DexTables): String? = NdsArt.dir?.let { (it / t.pages).toString() }
 
     private fun load(t: Gen4DexTables): Pages? {
@@ -193,7 +209,7 @@ object Gen4Dex {
      * evolutions, the level-up moves and the TM / HM bits; Black's a hidden ability; Heartfelt Gold's the height in inches
      * and the weight in tenths of a pound, as its pages print them. Evolutions to past [lastSpecies] are dropped; [gen5]:
      * their methods are Gen 5's ([gen5EvoReqs]). With [t]'s species ids apart from the Dex numbers ([Gen4DexTables.dexOf]),
-     * the first column is the species id. */
+     * the first column is the species id. Columns 26 / 27: the egg and the tutor moves, "-" for none (a cart read since v14). */
     fun parse(lines: List<String>, lastSpecies: Int = 493, gen5: Boolean = false, origin: Boolean = false, t: Gen4DexTables? = null): Pages {
         val entries = HashMap<Int, DexEntry>()
         val forms = HashMap<Int, DexEntry>()
@@ -201,6 +217,8 @@ object Gen4Dex {
         val evolutions = HashMap<Int, List<EvoLink>>()
         val levelUp = HashMap<Int, List<LevelMove>>()
         val machines = HashMap<Int, ByteArray>()
+        val eggs = HashMap<Int, List<Int>>()
+        val tutors = HashMap<Int, List<Int>>()
         for (line in lines) {
             val c = line.split('\t')
             if (c.size < 19) continue
@@ -253,9 +271,12 @@ object Gen4Dex {
             c.getOrNull(22)?.takeIf { it.length >= 2 && it.length % 2 == 0 }?.let { hex ->
                 runCatching { ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() } }.getOrNull()
             }?.let { machines[n] = it }
+            fun moves(k: Int) = c.getOrNull(k)?.takeIf { it.isNotEmpty() }?.split(',')?.mapNotNull { it.toIntOrNull() }
+            moves(26)?.let { eggs[n] = it }
+            moves(27)?.let { tutors[n] = it }
         }
         val order = regional.keys.sorted().let { nums -> IntArray(nums.size) { regional.getValue(nums[it]) } }
-        return Pages(entries, order, evolutions, levelUp, machines, forms)
+        return Pages(entries, order, evolutions, levelUp, machines, forms, eggs, tutors)
     }
 
     /** Origin HeartGold's methods (hg-engine's, read off its evolution data: the species and the items they take): HeartGold's

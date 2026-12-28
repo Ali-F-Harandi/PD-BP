@@ -225,7 +225,12 @@ void WriteNDSSave(const u8* savedata, u32 savelen, u32 writeoffset, u32 writelen
     auto* host = static_cast<PkNdsHost*>(userdata);
     if (host && host->onSave) host->onSave(host, savedata, savelen, writeoffset, writelen);
 }
-void WriteGBASave(const u8*, u32, u32, u32, void*) {}
+// The GBA cart's in Slot 2: never to its file from here (pk_nds_slot2.h).
+void WriteGBASave(const u8* savedata, u32 savelen, u32, u32, void* userdata)
+{
+    auto* host = static_cast<PkNdsHost*>(userdata);
+    if (host && host->onGbaSave) host->onGbaSave(host, savedata, savelen);
+}
 void WriteFirmware(const Firmware&, u32, u32, void*) {}
 void WriteDateTime(int, int, int, int, int, int, void*) {}
 

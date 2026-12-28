@@ -5,6 +5,8 @@ import com.pokedaisy.app.companion.data.BATTLE_INPUT_BUSY
 import com.pokedaisy.app.companion.data.BATTLE_INPUT_MOVE_SELECT
 import com.pokedaisy.app.companion.data.BATTLE_INPUT_NONE
 import com.pokedaisy.app.companion.data.BATTLE_INPUT_TARGET_SELECT
+import com.pokedaisy.app.companion.ui.battleButtonIconFits
+import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -34,6 +36,15 @@ class BattleButtonsTest {
         buttons.menu = BATTLE_INPUT_ACTION_SELECT
         assertEquals(BattleButtons.Move.TAKE, buttons.sync(BATTLE_INPUT_ACTION_SELECT, true))
         assertTrue(buttons.held)
+    }
+
+    // An iPhone sideways: the icon was drawn on a button with room for the word alone, and the word was cut in half.
+    @Test fun aShortButtonKeepsItsWordAndDropsItsIcon() {
+        val u = (4 / 3f).dp
+        assertFalse(battleButtonIconFits(46.dp, u * 16, frame = 12.dp, unit = u, line = u * 16), "the border counts")
+        assertTrue(battleButtonIconFits(46.dp, u * 16, frame = 0.dp, unit = u, line = u * 16), "a button without one")
+        assertTrue(battleButtonIconFits(58.dp, u * 16, frame = 12.dp, unit = u, line = u * 16))
+        assertFalse(battleButtonIconFits(58.dp, u * 16, frame = 12.dp, unit = u, line = u * 20), "FONT SIZE LARGE")
     }
 
     // A double battle's "who does this hit": the companion's own picker on a DS game, the game's touch screen on a 3DS one.

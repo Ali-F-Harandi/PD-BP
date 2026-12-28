@@ -121,6 +121,46 @@ class DsBottomBattleTest {
         assertFalse(DsBottomBattle.companionSwitches(mapped = false, doubleBattle = true, doublePlayed = true))
     }
 
+    @Test fun theStartMenuHoldsTheDisplayUntilTheFieldIsBack() {
+        val field = GameField.KNOWN or GameField.SCREEN
+        val menu = field or GameField.LOCKED or GameField.TOUCH or GameField.OVERWORLD_TOUCH
+        val screen = GameField.KNOWN or GameField.MENU or GameField.LOCKED or GameField.TOUCH
+        val d = DsBottomBattle()
+        assertFalse(d.overworldHoldsTouchScreen(field, 0))
+        assertTrue(d.overworldHoldsTouchScreen(menu, 100))
+        assertTrue(d.overworldHoldsTouchScreen(screen, 5_000))
+        // A text box one of its screens left on the overworld.
+        assertTrue(d.overworldHoldsTouchScreen(field or GameField.LOCKED or GameField.TEXT, 9_000))
+        assertTrue(d.overworldHoldsTouchScreen(field, 9_100))
+        assertTrue(d.overworldHoldsTouchScreen(menu, 9_200))
+        assertTrue(d.overworldHoldsTouchScreen(field, 9_300))
+        assertFalse(d.overworldHoldsTouchScreen(field, 9_300 + DsBottomBattle.FIELD_MS))
+    }
+
+    @Test fun aScriptsTouchScreenAndABattleAreNotTheStartMenus() {
+        val script = GameField.KNOWN or GameField.SCREEN or GameField.LOCKED or GameField.TOUCH
+        val d = DsBottomBattle()
+        assertFalse(d.overworldHoldsTouchScreen(script, 0))
+        assertTrue(d.overworldHoldsTouchScreen(script or GameField.OVERWORLD_TOUCH, 100))
+        // Sweet Scent, a rod from the bag: the battle's own rules take over.
+        assertFalse(d.overworldHoldsTouchScreen(GameField.KNOWN or GameField.BATTLE or GameField.LOCKED, 200))
+    }
+
+    @Test fun aScriptsQuestionHoldsTheDisplayUntilTheScriptEnds() {
+        val field = GameField.KNOWN or GameField.SCREEN
+        val text = field or GameField.LOCKED or GameField.TEXT
+        val question = text or GameField.TOUCH or GameField.OVERWORLD_TOUCH
+        val d = DsBottomBattle()
+        assertFalse(d.overworldHoldsTouchScreen(text, 0))
+        assertTrue(d.overworldHoldsTouchScreen(question, 1_000))
+        // The answer's text, then the player free to walk.
+        assertTrue(d.overworldHoldsTouchScreen(text, 8_000))
+        assertTrue(d.overworldHoldsTouchScreen(field, 9_000))
+        assertFalse(d.overworldHoldsTouchScreen(field, 9_000 + DsBottomBattle.FIELD_MS))
+        // The next character who only talks leaves the companion up.
+        assertFalse(d.overworldHoldsTouchScreen(text, 10_000))
+    }
+
     @Test fun noPromptNoHold() {
         assertFalse(DsBottomBattle().wantsTouchScreen(screenUp = false, prompt = false, nowMs = 0))
     }

@@ -141,6 +141,8 @@ open class CompanionScreenshotTest {
         activeGame = GameKind.FIRERED
         com.pokedaisy.app.companion.data.MoveSplit.use(null)
         com.pokedaisy.app.companion.data.ExpansionMoveFacts.use(null)
+        com.pokedaisy.app.companion.data.ExpansionMachines.use(null)
+        com.pokedaisy.app.companion.data.ExpansionAdvice.use(null)
         // A retail() shot of another language leaves its ROM's globals behind (Japanese type names on SUGGESTIONS).
         romLanguage = 'E'
         romGameCode = ""
@@ -692,6 +694,40 @@ open class CompanionScreenshotTest {
                 onBack = {}, onShowSuggestions = {}, onShowStats = {},
                 foeTeam = foes, seenFoes = setOf(0, 1), shownFoe = 1,
             )
+        }
+    }
+
+    /** A DS game's DEX > MOVES from the cart (No.1's in Black 2), its MOVE TUTORS and EGG MOVES read with it. */
+    @Test
+    fun black2DexMoves() {
+        activeGame = GameKind.BLACK2
+        romLanguage = 'E'
+        romGameCode = ""
+        val rom = java.io.File(java.io.File(java.io.File(RETAIL_ROM_DIR).parentFile, "nds"), "Pokemon - Black Version 2 (USA, Europe) (NDSi Enhanced) [b].nds")
+        val dir = kotlin.io.path.createTempDirectory("nds-art").toFile()
+        try {
+            if (!rom.isFile || !com.pokedaisy.app.companion.data.NdsArt.extractTo(rom.toOkioPath(), dir.toOkioPath())) return
+            com.pokedaisy.app.companion.data.NdsArt.dir = dir.toOkioPath()
+            val t = com.pokedaisy.app.companion.data.readGen5Telemetry(FixtureMemoryReader.load("black2"), com.pokedaisy.app.companion.data.GEN5_BLACK2)
+            val v = buildSnapshotView(t).copy(game = GameKind.BLACK2)
+            val dex = v.pokedex ?: return
+            // Read in the background in the app: here before the frame.
+            PokedexSource.entry(dex.tables, 1); PokedexSource.frontSprite(dex.tables, 1)
+            com.pokedaisy.app.companion.data.DexDetails.levelUp(dex.tables, v.guideTables, 1)
+            com.pokedaisy.app.companion.data.DexDetails.teachable(dex.tables, v.guideTables, 1)
+            val other = com.pokedaisy.app.companion.data.DexDetails.otherMoves(dex.tables, v.guideTables, 1)
+            org.junit.Assert.assertTrue(other.eggs!!.isNotEmpty() && other.tutors!!.isNotEmpty())
+            snapshot {
+                AppTheme {
+                    val ui = DexUiState(androidx.compose.foundation.lazy.rememberLazyListState())
+                    ui.open = 1
+                    ui.section = DexSection.MOVES
+                    PokedexEntryScreen(dex, ui, 1, guide = v.guideTables)
+                }
+            }
+        } finally {
+            com.pokedaisy.app.companion.data.NdsArt.dir = null
+            dir.deleteRecursively()
         }
     }
 
@@ -1718,6 +1754,8 @@ open class CompanionScreenshotTest {
     @Test fun wishesMap() = retail("wishes", NATIVE_WOT, WOT_ROM, GameKind.WISHES, "MAP", art = true)
     @Test fun wishesDex() = retail("wishes", NATIVE_WOT, WOT_ROM, GameKind.WISHES, "DEX", art = true)
     @Test fun wishesDexEntry() = retail("wishes", NATIVE_WOT, WOT_ROM, GameKind.WISHES, "DEX", entry = 155, art = true)
+    @Test fun wishesLearn() = retail("wishes_v1_3_2", NATIVE_WISHES_V1_3_2, WOT_132_ROM, GameKind.WISHES, "PARTY", art = true, learn = true)
+    @Test fun wishesTmRow() = retail("wishes_v1_3_2", NATIVE_WISHES_V1_3_2, WOT_132_ROM, GameKind.WISHES, "ITEMS", art = true, tmRow = true)
     @Test fun wishesBattle() = retail("wishes_battle", NATIVE_WOT, WOT_ROM, GameKind.WISHES, "BATTLE", art = true)
     @Test fun wishesBattleMenu() = retail("wishes_battle", NATIVE_WOT, WOT_ROM, GameKind.WISHES, "BATTLE", art = true, controls = true)
     @Test fun wishesTrainer() = retail("wishes_trainer", NATIVE_WOT, WOT_ROM, GameKind.WISHES, "BATTLE", art = true)
@@ -2332,6 +2370,7 @@ open class CompanionScreenshotTest {
                 read.invoke(text, rom, java.io.File(RETAIL_ROM_DIR + romFile).length()) as com.pokedaisy.app.companion.data.HackText
         }
         com.pokedaisy.app.companion.data.mariomonV13 = cfg === NATIVE_MARIOMON_V1_3
+        com.pokedaisy.app.companion.data.wishesV13 = cfg === NATIVE_WISHES_V1_3_2
         com.pokedaisy.app.companion.data.quetzalV084 = cfg.quetzalV084
         com.pokedaisy.app.companion.data.rogueVanilla = cfg === com.pokedaisy.app.companion.data.NATIVE_EMERALD_ROGUE_VANILLA
         romLanguage = cfg.language
@@ -2347,6 +2386,12 @@ open class CompanionScreenshotTest {
             rom, cfg.movesInfoBase, cfg.movesInfoStride, com.pokedaisy.app.companion.data.activeMoveData))
         com.pokedaisy.app.companion.data.ExpansionMoveFacts.use(com.pokedaisy.app.companion.data.MoveSplit.categories?.let {
             com.pokedaisy.app.companion.data.ExpansionMoveFacts.read(rom, cfg.movesInfoBase, cfg.movesInfoStride, it.size)
+        })
+        // ... and what its TMs teach, with the advice's effects, where they're located (LEARN).
+        com.pokedaisy.app.companion.data.ExpansionMachines.use(cfg.pokedex?.let { com.pokedaisy.app.companion.data.ExpansionMachines.read(it, rom::readCoreMemory) })
+        com.pokedaisy.app.companion.data.ExpansionAdvice.use(com.pokedaisy.app.companion.data.MoveSplit.categories?.takeIf { com.pokedaisy.app.companion.data.ExpansionMachines.known }?.let {
+            com.pokedaisy.app.companion.data.ExpansionAdvice.read(rom, cfg.movesInfoBase, cfg.movesInfoStride, com.pokedaisy.app.companion.data.activeMoveData, it.size,
+                com.pokedaisy.app.companion.data.ExpansionMoveEffects.read(rom, cfg.movesInfoBase, cfg.movesInfoStride, it.size))
         })
         val t = readNativeTelemetry(rom.withRam(FixtureMemoryReader.load(fixture)), cfg)
         val v = buildSnapshotView(t).copy(game = kind).let { s ->
@@ -2973,6 +3018,8 @@ private const val MMY_ROM = "Pokemon Monomyth (v1.0).gba"
 private val NATIVE_MMY get() = com.pokedaisy.app.companion.data.NATIVE_MONOMYTH
 private val NATIVE_TR get() = com.pokedaisy.app.companion.data.NATIVE_TEAM_ROCKET
 private const val WOT_ROM = "Pokemon Wishes of Tomorrow (v1.2.6).gba"
+private const val WOT_132_ROM = "Pokemon Wishes of Tomorrow (v1.3.2).gba"
+private val NATIVE_WISHES_V1_3_2 get() = com.pokedaisy.app.companion.data.NATIVE_WISHES_V1_3_2
 private val NATIVE_WOT get() = com.pokedaisy.app.companion.data.NATIVE_WISHES
 private val NATIVE_ER get() = com.pokedaisy.app.companion.data.NATIVE_ELITE_REDUX_V2_65_4_1B
 private val NATIVE_GG get() = com.pokedaisy.app.companion.data.NATIVE_GHOST_GREY

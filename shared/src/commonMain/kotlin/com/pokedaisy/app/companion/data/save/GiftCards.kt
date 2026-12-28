@@ -129,7 +129,7 @@ internal class Gen4GiftAlbum private constructor(
             1, 2 -> {
                 val mon = Gen4BoxMon.read(b, at + 8, game)
                 if (mon.isEmpty || mon.isBadEgg) damaged()
-                if (game.speciesName(mon.species) == null || mon.moves.any { it != 0 && game.moveName(it) == null } ||
+                if (mon.species > game.lastSpecies || game.speciesName(mon.species) == null || mon.moves.any { it != 0 && game.moveName(it) == null } ||
                     !game.hasItem(mon.heldItem)) otherGame()
                 CardGift.Mon(mon.species, egg = u16(b, at) == 2 || mon.isEgg)
             }

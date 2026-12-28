@@ -16,6 +16,7 @@
 #include <thread>
 
 void bnd_on_save(void* userdata, const melonDS::u8* data, melonDS::u32 len);
+void bnd_on_gba_save(void* userdata);
 void bnd_on_stop(void* userdata);
 
 namespace bananads {
@@ -167,7 +168,7 @@ u64 GetUSCount()
 u64 GetMSCount() { return GetUSCount() / 1000; }
 
 void WriteNDSSave(const u8* data, u32 len, u32, u32, void* userdata) { bnd_on_save(userdata, data, len); }
-void WriteGBASave(const u8*, u32, u32, u32, void*) {}
+void WriteGBASave(const u8*, u32, u32, u32, void* userdata) { bnd_on_gba_save(userdata); }
 void WriteFirmware(const Firmware&, u32, u32, void*) {}
 void WriteDateTime(int, int, int, int, int, int, void*) {}
 

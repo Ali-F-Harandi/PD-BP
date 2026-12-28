@@ -15,6 +15,7 @@
 #include "pk_nds_field.h"
 #include "pk_nds_main_screen.h"
 #include "pk_nds_frame.h"
+#include "pk_nds_slot2.h"
 #include "pk_nds_call.h"
 #include "pk_nds_wide.h"
 #include "pk_nds_smooth.h"
@@ -27,6 +28,7 @@
 
 #include <NDS.h>
 #include <NDSCart.h>
+#include <GBACart.h>
 #include <GPU.h>
 #include <GPU3D_Soft.h>
 #include <SPU.h>
@@ -113,6 +115,7 @@ struct Ds {
     bool smooth = false;                     // DS 60 FPS on (pk_nds_set_smooth)
     int battleZoom = 100;                    // BATTLE ZOOM, percent (pk_nds_set_battle_zoom)
     s32 zoomShown = 0x1000;                  // the 3D's view as drawn now (GPU3D::PkZoom), eased toward the wanted one
+    pk::nds::Slot2Save slot2;                // the GBA game in Slot 2: its save, waiting for the host (pk_nds_slot2.h)
     bool cpuBoost = false;                   // DS CPU BOOST: the ARM9 at twice the DS's clock (setArm9Shift)
     int menuLitFrames = 0;                   // frames this menu screen has been lit (its closing fade comes after)
     int scaleWant = 1;                       // DS RESOLUTION: 1 = the software renderer, 2-8 the GPU's (pk_nds_gl.h)
@@ -138,6 +141,11 @@ void onSave(PkNdsHost* host, const uint8_t* data, uint32_t len, uint32_t, uint32
     (void) len;
     if (!ds || host != &ds->host || ds->loadingState) return;
     ds->battery.markDirty();
+}
+
+void onGbaSave(PkNdsHost* host, const uint8_t*, uint32_t)
+{
+    if (ds && host == &ds->host && !ds->loadingState) ds->slot2.wrote();
 }
 
 void harvestBatteryResult()
@@ -413,7 +421,7 @@ bool pk_ndsm_init(const char* romPath, const char* savePath, int sampleRate)
     }
     ds = new Ds();
     ds->romIsMmap = romIsMmap;
-    ds->host = PkNdsHost {onSave, onStop, nullptr};
+    ds->host = PkNdsHost {onSave, onStop, nullptr, onGbaSave};
     ds->sampleRate = sampleRate;
     pkNdsSetLog(onLog);
 
@@ -675,6 +683,7 @@ static void runFrame(bool flushSave, bool releaseMemLock)
     std::vector<uint8_t> saveBytes;
     bool enqueueSave = false;
     harvestBatteryResult();
+    ds->slot2.frame();
     if (ds->battery.frameElapsed() && flushSave) {
         if (ds->battery.dirty()) {
             ds->battery.stage(nds->GetNDSSave(), nds->GetNDSSaveLength());
@@ -768,6 +777,34 @@ bool pk_ndsm_flush_save(void)
     return false;
 }
 
+bool pk_ndsm_slot2_put(const uint8_t* rom, size_t romLen, const uint8_t* save, size_t saveLen)
+{
+    if (!ds) return false;
+    auto cart = GBACart::ParseROM(rom, (u32) romLen, save, (u32) saveLen, &ds->host);
+    if (!cart) {
+        LOGE("Slot 2: not a GBA game melonDS can hold");
+        return false;
+    }
+    ds->nds->SetGBACart(std::move(cart));
+    ds->slot2.taken();
+    return true;
+}
+
+bool pk_ndsm_slot2_in(void) { return ds && ds->nds->GetGBACart(); }
+
+size_t pk_ndsm_slot2_save(uint8_t* out, size_t cap)
+{
+    if (!ds || !ds->slot2.ready()) return 0;
+    harvestBatteryResult();
+    if (ds->battery.pending() || ds->battery.path.empty() || ds->battery.readOnly || ds->saveBlocked) return 0;
+    const u8* mem = ds->nds->GetGBASave();
+    const u32 len = ds->nds->GetGBASaveLength();
+    if (!mem || !len || len > cap) return 0;
+    memcpy(out, mem, len);
+    ds->slot2.taken();
+    return len;
+}
+
 int pk_ndsm_finish_save(int maxFrames)
 {
     if (!ds) return 0;
@@ -776,7 +813,7 @@ int pk_ndsm_finish_save(int maxFrames)
     u32 t = touch.exchange(0);
     ds->keys = 0;
     const auto start = std::chrono::steady_clock::now();
-    while (ds->battery.settling() && n < maxFrames && pk_nds_finish_save_in_time(start)) {
+    while ((ds->battery.settling() || ds->slot2.settling()) && n < maxFrames && pk_nds_finish_save_in_time(start)) {
         runFrame(false, false);
         n++;
     }
@@ -845,6 +882,7 @@ static bool loadStateBytes(const u8* data, size_t len, bool keepSave)
     if (keepSave) {
         if (const u8* mem = ds->nds->GetNDSSave()) retainedBattery.assign(mem, mem + ds->nds->GetNDSSaveLength());
     }
+    const std::vector<u8> gbaSave = pk::nds::slot2Kept(*ds->nds);
     // melonDS's own length (its header's word at +8) over the bytes given: a libretro frontend hands back the size it
     // was told (retro_serialize_size), padded past the state, and melonDS refuses any other length.
     u32 melonLen = (u32) (len - 16);
@@ -862,6 +900,7 @@ static bool loadStateBytes(const u8* data, size_t len, bool keepSave)
     ds->loadingState = true;
     const bool loaded = !st.Error && ds->nds->DoSavestate(&st) && !st.Error;
     setArm9Shift(boostShift());
+    pk::nds::slot2Restore(*ds->nds, gbaSave);
     if (loaded && keepSave && !retainedBattery.empty()) {
         u8* mem = const_cast<u8*>(ds->nds->GetNDSSave());
         if (mem && retainedBattery.size() == ds->nds->GetNDSSaveLength()) {

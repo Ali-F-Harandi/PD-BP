@@ -186,6 +186,23 @@ with tempfile.TemporaryDirectory(prefix='pd-host-') as d:
     got=[f.read_text() for f in (ch/'saves/pokedaisy/cheats').glob('*.cheats')]
     assert got==['!disabled\n# Max money\n94000130 FFFB0000\n00000001 0098967F\n'],got
     assert 'cheats=1' in (ch/'saves/pokedaisy/settings.ini').read_text(),'A on ALL CHEATS did nothing'
+    # IMPORT SAVE with another emulator's file (pd_save_import.c): a made-up FireRed-coded hack's save with a header before it
+    # and a checksum after (a GameShark export's shape) goes in plain, the save that was there backed up; another file is
+    # refused and leaves the save alone.
+    im=d/'import-lib';(im/'roms'/'gba').mkdir(parents=True);(im/'saves').mkdir();(im/'library.txt').write_text('view=0\nsort=0\ngrid=0\n')
+    cart=bytearray(0x40000);cart[0xA0:0xB0]=b'IMPORT TEST\0BPRE';cart[0xB2]=0x96;(im/'roms'/'gba'/'importtest.gba').write_bytes(cart)
+    flash=bytearray(b'\xff'*0x20000)
+    for n in range(28):
+        flash[n*0x1000:n*0x1000+0x1000]=bytes(0xFF4)+struct.pack('<HHII',n%14,0,0x08012025,2+n//14)
+    old=b'\x11'*0x20000;isav=im/'saves/importtest.gba.sav';isav.write_bytes(old);(im/'export.sps').write_bytes(b'\x5c'*0x5D+flash+b'\x5c'*4)
+    (im/'other.sav').write_bytes(b'\x5c'*0x9000)
+    env['POCKET_KEYS']='20:b,40:down,50:down,60:down,70:a,90:a'
+    for pick,want in (('other.sav',old),('export.sps',bytes(flash))):
+        env['POCKET_PICK']=str(im/pick);run(im,'--frames','140')
+        assert isav.read_bytes()==want,('IMPORT SAVE',pick,isav.stat().st_size)
+    del env['POCKET_PICK'],env['POCKET_KEYS']
+    kept=[f for f in (im/'saves/pokedaisy-backups').glob('importtest.gba.backup-*.sav')]
+    assert len(kept)==1 and kept[0].read_bytes()==old,kept
     run(d,str(d/'roms/diagnostic.nds'),'--frames','90','--shot',str(d/'ds.png'))
     w,h,bpp,rows=png_pixels(d/'ds.png')
     mid=rows[h//2][(w//2)*bpp:(w//2)*bpp+3]
@@ -283,6 +300,21 @@ with tempfile.TemporaryDirectory(prefix='pd-host-') as d:
     run(d,str(d/'roms/diagnostic.gb'),'--frames','60')
     del env['POCKET_KEYS']
     assert (d/'states/diagnostic.gb.ss').exists(),'the SAVE STATE hotkey wrote nothing'
+    # LINK PLAY's pair file: both games in the picture, side by side in a wide window, stacked once it's a square one.
+    (d/'roms/pair.gba2').write_text(f"{d/'roms/diagnostic.gba'}\n{d/'roms/diagnostic.gba'}\n")
+    window=env.get('POCKET_WINDOW');env['POCKET_WINDOW']='1280x720' # an old SDL's dummy screen opens a square one
+    log=run(d,str(d/'roms/pair.gba2'),'--frames','120','--shot',str(d/'pair.png'))
+    assert 'LINK PLAY: 2 players' in log and 'Frame: 480x160' in log,log
+    if window is None:del env['POCKET_WINDOW']
+    else:env['POCKET_WINDOW']=window
+    w,h,bpp,rows=png_pixels(d/'pair.png')
+    assert all(min(rows[h//2][w*at//4*bpp:w*at//4*bpp+2])>120 for at in (1,3)),'a linked game is not in the picture'
+    env['POCKET_RESIZE']='40:720x720'
+    run(d,str(d/'roms/pair.gba2'),'--frames','120','--shot',str(d/'pair.png'))
+    del env['POCKET_RESIZE']
+    w,h,bpp,rows=png_pixels(d/'pair.png')
+    assert (w,h)==(720,720) and all(min(rows[h*at//4][w//2*bpp:w//2*bpp+2])>120 for at in (1,3)),'the linked games did not stack'
+    assert max(rows[h//2][40*bpp:40*bpp+3])<30,'the stacked games are not at their own shape'
     # No ROM: the game list (its own DATA folder again).
     run(lib,'--frames','5','--shot',str(d/'list.png'));png_pixels(d/'list.png')
     # A ROM no core plays is refused, not crashed on.

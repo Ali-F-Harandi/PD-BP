@@ -831,6 +831,19 @@ val FIELD_ITEMS_FIRE_OF_SKY = FieldItemFns(
 )
 
 /**
+ * Wishes of Tomorrow v1.3.2 (pokeemerald-expansion 1.15.3, no source): PC anywhere alone (special 63), opened headless from the field: a
+ * Pokémon deposited, the field's controls free again, saved in game, and after a reboot still in its box and withdrawn. 1.2.6 and 1.3.0
+ * have their code elsewhere, so no PC there. FLY isn't mapped: whether its story gives it isn't known.
+ */
+val FIELD_ITEMS_WISHES_V1_3_2 = FieldItemFns(
+    varGet = 0, varSet = 0, checkBagHasItem = 0, removeBagItem = 0,
+    fieldControlsLocked = 0, repelVar = 0, items = 0, codeCrcs = emptyList(),
+    bagActions = false, repelItems = emptySet(),
+    pc = PcFns(0x082021B4L, 63, 0x08296F54L, 0x081D72C9L, listOf(0xB41D4149L, 0xB15AF7DFL),
+        script = 0x0203FFC0L, fieldLockFlag = 0x0300171CL, requireFreeScratch = true),
+)
+
+/**
  * Wild Indigo v1.0.2 (pokeemerald-expansion 1.16.0, no source): PC anywhere alone (special 63), opened headless from the field, its boxes,
  * and the field's controls free again after it. FLY isn't this game's: its own world (the ship, its shore and caves) has no HM and no script
  * that marks a place visited, and with Fly taught by hand its party menu says "Can't use that here."
@@ -1379,6 +1392,7 @@ private fun fieldItemsByKind(kind: GameKind?, gameCode: String, revision: Int): 
     GameKind.LIGHT_AND_SHADOW -> FIELD_ITEMS_LIGHT_AND_SHADOW.takeIf { gameCode == "BPEE" }
     GameKind.FIRE_OF_SKY -> FIELD_ITEMS_FIRE_OF_SKY.takeIf { gameCode == "BPEE" }
     GameKind.WILD_INDIGO -> FIELD_ITEMS_WILD_INDIGO.takeIf { gameCode == "BPEE" }
+    GameKind.WISHES -> FIELD_ITEMS_WISHES_V1_3_2.takeIf { gameCode == "BPEE" && activeUnmarkedNativeConfig === NATIVE_WISHES_V1_3_2 }
     GameKind.EMERALD_SEAGLASS -> FIELD_ITEMS_SEAGLASS.takeIf { gameCode == "BPEE" }
     GameKind.EMERALD_EX -> FIELD_ITEMS_EMERALD_EX.takeIf { gameCode == "BPEE" }
     GameKind.TMT2 -> FIELD_ITEMS_TMT2.takeIf { gameCode == "BPEE" }

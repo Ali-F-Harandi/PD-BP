@@ -113,13 +113,11 @@ static inline const char *pd_base_name(const char *path) {
   return slash ? slash + 1 : path;
 }
 
-/* SAVE FOLDER (a game's menu, Android's Prefs.romSaveDir): a game whose saves are kept in a folder of its own, listed in
- * <saves>/pokedaisy/save-folders.txt as "<ROM file name><tab><folder>" lines, by the name its saves go by (the ROM's
- * file name; a zipped ROM's own, rom_save_name). Every save path
- * goes through pd_save_path_named, which looks there first. false = the game's saves are in [savesDir]. */
-static inline bool pd_game_save_folder(const char *savesDir, const char *romFile, char *out, size_t size) {
+/* What a game's menu keeps for one game, in a list file of <saves>/pokedaisy: "<ROM file name><tab><value>" lines. The name is
+ * the one its saves go by (the ROM's file name; a zipped ROM's own, rom_save_name). NULL as the value takes the line out. */
+static inline bool pd_game_line(const char *savesDir, const char *file, const char *romFile, char *out, size_t size) {
   char list[4200];
-  snprintf(list, sizeof list, "%s/pokedaisy/save-folders.txt", savesDir);
+  snprintf(list, sizeof list, "%s/pokedaisy/%s", savesDir, file);
   FILE *f = fopen(list, "r");
   if (!f)
     return false;
@@ -136,12 +134,11 @@ static inline bool pd_game_save_folder(const char *savesDir, const char *romFile
   fclose(f);
   return found;
 }
-/* SAVE FOLDER set ([folder]) or back to the save folder (NULL) for the ROM file [romFile]. false = not written. */
-static inline bool pd_set_game_save_folder(const char *savesDir, const char *romFile, const char *folder) {
+static inline bool pd_set_game_line(const char *savesDir, const char *file, const char *romFile, const char *value) {
   char list[4200], tmp[4210];
   snprintf(list, sizeof list, "%s/pokedaisy", savesDir);
   pd_mkdir(list);
-  snprintf(list, sizeof list, "%s/pokedaisy/save-folders.txt", savesDir);
+  snprintf(list, sizeof list, "%s/pokedaisy/%s", savesDir, file);
   snprintf(tmp, sizeof tmp, "%s.tmp", list);
   FILE *in = fopen(list, "r"), *out = fopen(tmp, "w");
   if (!out) {
@@ -162,8 +159,8 @@ static inline bool pd_set_game_save_folder(const char *savesDir, const char *rom
   }
   if (in)
     fclose(in);
-  if (folder && *folder) {
-    ok = fprintf(out, "%s\t%s\n", romFile, folder) > 0 && ok;
+  if (value && *value) {
+    ok = fprintf(out, "%s\t%s\n", romFile, value) > 0 && ok;
     kept++;
   }
   ok = fclose(out) == 0 && ok;
@@ -177,6 +174,23 @@ static inline bool pd_set_game_save_folder(const char *savesDir, const char *rom
     return true;
   }
   return pd_rename(tmp, list) == 0;
+}
+
+/* SAVE FOLDER (a game's menu, Android's Prefs.romSaveDir): a game whose saves are kept in a folder of its own. Every save path
+ * goes through pd_save_path_named, which looks there first. false = the game's saves are in [savesDir]. */
+static inline bool pd_game_save_folder(const char *savesDir, const char *romFile, char *out, size_t size) {
+  return pd_game_line(savesDir, "save-folders.txt", romFile, out, size);
+}
+/* SAVE FOLDER set ([folder]) or back to the save folder (NULL) for the ROM file [romFile]. false = not written. */
+static inline bool pd_set_game_save_folder(const char *savesDir, const char *romFile, const char *folder) {
+  return pd_set_game_line(savesDir, "save-folders.txt", romFile, folder);
+}
+/* GBA SLOT (a DS game's menu, Android's Prefs.romGbaSlot): the GBA game's path. false = none. */
+static inline bool pd_game_gba_slot(const char *savesDir, const char *romFile, char *out, size_t size) {
+  return pd_game_line(savesDir, "gba-slot.txt", romFile, out, size);
+}
+static inline bool pd_set_game_gba_slot(const char *savesDir, const char *romFile, const char *gba) {
+  return pd_set_game_line(savesDir, "gba-slot.txt", romFile, gba);
 }
 
 /* The battery save in DIR for the ROM at romPath, named the way Android's PokeDaisy, the 3DS port and other emulators

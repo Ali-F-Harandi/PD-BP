@@ -231,6 +231,8 @@ fun DsBattleMenu(
     /** Where its buttons take taps now, in window px (null: nowhere): the touch controls' buttons over them step aside
      * (on a phone A, B, Y and START sat on BAG, RUN and POKEMON, and took the taps). */
     onTapArea: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
+    /** What of this box is under an iPhone's notch, left and right (px): the strip runs there, its message and buttons don't. */
+    notch: Pair<Int, Int> = 0 to 0,
 ) {
     val reportArea by androidx.compose.runtime.rememberUpdatedState(onTapArea)
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { reportArea(null) } }
@@ -326,7 +328,10 @@ fun DsBattleMenu(
         val stripL = if (gameFills) 0f else picture.left
         val stripR = if (gameFills) boxW else picture.right
         val buttonsW = (picture.width * BUTTONS_WIDTH).coerceAtMost((stripR - stripL) / 2)
-        val buttonsL = stripR - gap - buttonsW
+        // What's on the strip, clear of the notch.
+        val insideL = maxOf(stripL, notch.first.toFloat())
+        val insideR = minOf(stripR, boxW - notch.second)
+        val buttonsL = insideR - gap - buttonsW
         // Black 2 / White 2's band is glass (the scene shows through it: BLDALPHA's 16 + 7/16), which no flat colour can
         // be: there the game's own band shows - its message too, in its own words and font, while the buttons leave it
         // room - and the strip draws the band only where the game's picture doesn't reach (the bars beside a 4:3 game).
@@ -357,7 +362,7 @@ fun DsBattleMenu(
         }
         if (shownMode == 1) {
             // The buttons at the strip's right end, the message window filling the rest from the far left.
-            if (!glass) Area(stripL + 2 * ds, buttonsL - gap) {
+            if (!glass) Area(insideL + 2 * ds, buttonsL - gap) {
                 when (look) {
                     DsLook.PLATINUM -> PtMessageWindow(tr("What will {0} do?", battler), ds)
                     DsLook.UNOVA -> UnovaMessage(tr("What will {0} do?", battler), ds)
@@ -365,7 +370,7 @@ fun DsBattleMenu(
                     else -> DsMessageWindow(tr("What will {0} do?", battler), m, ds, silver = look == DsLook.SOULSILVER)
                 }
             }
-            Area(buttonsL, stripR - gap, taps = true) {
+            Area(buttonsL, insideR - gap, taps = true) {
                 Grid(look, state.actionCursor, u, step) { i, on ->
                     val enabled = state.actionEnabled(i) && !idle
                     DsActionButton(look, i, enabled, m, u, Modifier.fillMaxSize()) {
@@ -376,7 +381,7 @@ fun DsBattleMenu(
             }
         } else {
             // The moves across the strip, as Gen 3's take the text box; HeartGold's cards. BACK for a finger at the end.
-            Area(stripL + gap, stripR - gap, taps = true) {
+            Area(insideL + gap, insideR - gap, taps = true) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(u * 3)) {
                     // (Over the game's band, the gaps between the cards in its colour: its message stays under them.)
                     Box(Modifier.weight(1f).fillMaxHeight().then(if (glass) Modifier.background(B2_BAND) else Modifier)) {

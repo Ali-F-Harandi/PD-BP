@@ -54,6 +54,8 @@ private fun actionGlyph(action: QuickAction, flying: Boolean = false): ModernGly
     QuickAction.FLIGHT -> if (flying) ModernGlyph.LAND else ModernGlyph.TAKE_OFF
     QuickAction.FLASH -> ModernGlyph.FLASH
     QuickAction.WILD -> ModernGlyph.GRASS
+    QuickAction.SAVE_GAME -> ModernGlyph.GAME_SAVE
+    QuickAction.CLOCK -> ModernGlyph.GAME_CLOCK
     QuickAction.SAVE_STATE -> ModernGlyph.STATE_SAVE
     QuickAction.LOAD_STATE -> ModernGlyph.STATE_LOAD
     QuickAction.FF -> ModernGlyph.FAST
@@ -107,7 +109,15 @@ internal class HomeActions(quick: QuickActions) {
             if (a in ON_THE_GAME) this.quick.toGame()
             runs++
         }
+        val set = menu.onClock
+        menu.onClock = { pick -> set(pick); runs++ }
     }
+
+    /** The game's own day and time, on CLOCK's tile ([readClock]); null: not read yet, or no save loaded. */
+    var clock by mutableStateOf<com.pokedaisy.app.companion.data.Gen2Clock.Reading?>(null)
+        private set
+
+    fun readClock() = quick.readClock { clock = it }
 
     fun say(text: String) { notice = ItemNotice(0, text, ok = false) }
 
@@ -193,6 +203,9 @@ internal fun HomeShortcuts(
     if (actions != null && shownIds.any { HomeTab.actionOf(it) == QuickAction.FLASH }) LaunchedEffect(actions, actions.runs) {
         while (true) { actions.readDark(); delay(1000) }
     }
+    if (actions != null && shownIds.any { HomeTab.actionOf(it) == QuickAction.CLOCK }) LaunchedEffect(actions, actions.runs) {
+        while (true) { actions.readClock(); delay(2000) }
+    }
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(u * HomeLayouts.GAP)) {
         for ((idx, id) in shownIds.withIndex()) {
             val tile = Modifier.width(u * layout.shortcutTileW).fillMaxSize().testTag("home-$id")
@@ -210,7 +223,7 @@ internal fun HomeShortcuts(
                 else -> null
             }
             HomeTile(
-                poll.labels[idx], layout.shortcutLabels, small, tile, switch = on, switchWord = layout.shortcutTileW >= SWITCH_WORD_W, dimmed = actions?.blocked(action, snapshot) != null,
+                actions?.clock?.takeIf { action == QuickAction.CLOCK }?.let(::clockLabel) ?: poll.labels[idx], layout.shortcutLabels, small, tile, switch = on, switchWord = layout.shortcutTileW >= SWITCH_WORD_W, dimmed = actions?.blocked(action, snapshot) != null,
                 icon = { size ->
                     val glyph = if (modernView) actionGlyph(action, poll.flying) else null
                     if (glyph != null) ModernColorIcon(glyph, Modifier.size(size))

@@ -594,6 +594,17 @@ class HackPokedexTest {
         }
 
     @Test
+    fun `Azul Agua entries - the category is an id into a table of names`() =
+        roms("Pokemon Azul Agua (Beta 1.4).gba", GameKind.FIRERED, POKEDEX_AZUL_AGUA) { t ->
+            assertTrue(pokedexMatchesRom(PokedexSource.reader!!, t))
+            val e = PokedexSource.entry(t, 4)!!
+            assertEquals(4, e.species)
+            assertEquals("LIZARD" to (6 to 85), e.category to (e.heightDm to e.weightHg))
+            assertEquals("DNA", PokedexSource.entry(t, 386)!!.category)
+            assertTrue(e.abilities.isNotEmpty())
+        }
+
+    @Test
     fun `FireRed & LeafGreen+ entries - rev 0's tables moved`() =
         roms("Pokemon FireRed & LeafGreen+ (v1.5.1).gba", GameKind.FIRERED, POKEDEX_FRLG_PLUS) { t ->
             val e = PokedexSource.entry(t, 4)!!

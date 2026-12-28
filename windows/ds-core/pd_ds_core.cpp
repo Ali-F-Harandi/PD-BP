@@ -1379,6 +1379,47 @@ struct GlRelease {
 // The DS RESOLUTION the engine was last handed (a new engine, after a reset or another game, starts at ORIGINAL).
 static int resSetting = -1;
 
+// GBA SLOT (pk_nds_slot2.h): the GBA game is the host's to pick and its save the host's to write.
+static bool slotIn = false;
+static std::vector<uint8_t> slotSave, slotTaken;   // the GBA save the host hasn't stored yet; the buffer the engine fills
+static int slotAgain = 0;                          // frames until it's sent again
+
+// Before the game's first frame: it looks at the slot as it starts.
+static void slot_put()
+{
+    slotIn = false;
+    slotSave.clear();
+    slotAgain = 0;
+    pd_gba_slot slot {};
+    if (!env_cb || !env_cb(PD_ENV_GET_GBA_SLOT, &slot) || !slot.rom || !slot.save) return;
+    slotIn = pk_ndsm_slot2_put(slot.rom, slot.romSize, slot.save, slot.saveSize);
+}
+
+static void slot_store(bool now)
+{
+    if (!slotIn) return;
+    slotTaken.resize(256 * 1024);
+    if (const size_t n = pk_ndsm_slot2_save(slotTaken.data(), slotTaken.size())) {
+        slotSave.assign(slotTaken.begin(), slotTaken.begin() + (long) n);
+        slotAgain = 0;
+    }
+    if (slotSave.empty() || (slotAgain-- > 0 && !now)) return;
+    pd_gba_slot slot {};
+    slot.save = slotSave.data();
+    slot.saveSize = slotSave.size();
+    if (env_cb(PD_ENV_SET_GBA_SLOT_SAVE, &slot)) slotSave.clear();
+    else slotAgain = 300;
+}
+
+// Both saves finished and handed over, before the console stops. One finish_save has a phone's time limit: a slow computer
+// cut short by it would leave the Pokemon that move in both games.
+static void slot_finish()
+{
+    if (!slotIn) return;
+    for (int i = 0; i < 10 && pk_ndsm_finish_save(600); i++) {}
+    slot_store(true);
+}
+
 RETRO_API void retro_reset(void)
 {
     GlRelease glRelease;
@@ -1386,6 +1427,7 @@ RETRO_API void retro_reset(void)
     overlay_hunt_loaded();
     overlay_reset();
     held_reset();
+    slot_finish();
     pk_ndsm_deinit();
     resSetting = -1;
     wideEnabled = false;
@@ -1394,6 +1436,7 @@ RETRO_API void retro_reset(void)
     stateSize = 0;
     pk_ndsm_set_language(ds_console_language(saveDir, romPath)); // LANGUAGE may have changed since
     if (!romPath.empty() && pk_ndsm_init(romPath.c_str(), savePath.c_str(), SAMPLE_RATE)) {
+        slot_put();
         overlay_load(romPath.c_str(), saveDir.c_str());
         compose_layout();
     }
@@ -1403,6 +1446,10 @@ RETRO_API void retro_run(void)
 {
     if (!pk_ndsm_active()) return;
     GlRelease glRelease;
+    if (bool closing = false; slotIn && env_cb(PD_ENV_GET_GBA_SLOT_CLOSING, &closing) && closing) {
+        slot_finish();
+        return;
+    }
     frameNo++;
     // DS RESOLUTION: the 3D's scale, handed to the engine for the next frame (it switches the renderer between frames).
     const int wantRes = overlay_ds_resolution();
@@ -1576,6 +1623,7 @@ RETRO_API void retro_run(void)
     }
     pk_ndsm_run_frame();
     pk_nds_gl_release(); // the frontend's calls below may draw
+    slot_store(false);
     int16_t audio[2048 * 2];
     const int frames = pk_ndsm_read_audio(audio, 2048);
     static int16_t song[2048 * 2];
@@ -1678,6 +1726,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info* game)
     resSetting = -1;
     pk_ndsm_set_language(ds_console_language(saveDir, romPath));
     if (!pk_ndsm_init(game->path, savePath.c_str(), SAMPLE_RATE)) return false;
+    slot_put();
     // RetroAchievements' memory map: main RAM at 0x02000000 and the ARM9's DTCM at 0x0E000000. The descriptors point
     // straight at the engine's memory, so rc_client reads the game while it runs.
     if (env_cb && pk_ndsm_main_ram() && pk_ndsm_dtcm()) {
@@ -1723,6 +1772,7 @@ RETRO_API void retro_unload_game(void)
     achievementFrames = 0;
     overlay_set_achievements(NULL);
     overlay_hunt_close();
+    overlay_areas_close();
     overlay_reset();
     steadyMusic.reset();
     held_reset();
@@ -1744,7 +1794,10 @@ RETRO_API void retro_unload_game(void)
     // A save the game is still writing ("SAVING...") finishes first, as the app does before it stops a DS game: else
     // the newer slot is left half written.
     pk_ndsm_finish_save(600);
+    slot_store(true);
     pk_ndsm_deinit();
+    slotIn = false;
+    slotSave.clear();
     haveFrame = false;
     romPath.clear();
 }

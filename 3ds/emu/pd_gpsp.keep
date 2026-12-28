@@ -18,6 +18,7 @@ pd_gpsp_rom_write
 pd_gpsp_set_clock
 pd_gpsp_save_dirty
 pd_gpsp_flush_save
+pd_gpsp_save_data
 pd_gpsp_save_state
 pd_gpsp_load_state
 pd_gpsp_threaded

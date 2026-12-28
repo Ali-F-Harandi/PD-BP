@@ -412,6 +412,7 @@ class Gen6GameData(
     override fun abilityName(ability: Int): String = abilityNames.getOrNull(ability).orEmpty()
     override fun nationalDex(species: Int): Int? = species.takeIf { it in 1..layout.lastSpecies }
     override fun abilities(species: Int): List<Int> = abilities(species, 0)
+    override fun abilities(mon: SaveMon): List<Int> = abilities(mon.species, (mon as? Gen6BoxMon)?.form ?: 0)
     /** A form's own abilities (an Alolan one's). */
     fun abilities(species: Int, form: Int): List<Int> =
         p(species, form)?.abilities?.take(2)?.filter { it != 0 }?.distinct().orEmpty().ifEmpty { listOf(0) }

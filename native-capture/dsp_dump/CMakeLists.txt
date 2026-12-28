@@ -20,12 +20,16 @@ include(../../app/src/main/cpp/nds/dsperate.cmake)
 
 find_package(ZLIB REQUIRED)
 find_package(Threads REQUIRED)
-add_executable(dsp_dump
-    dsp_dump.cpp
+set(DSP_GLUE
     ../../app/src/main/cpp/nds/pk_nds_dsp.cpp
     ../../app/src/main/cpp/nds/pk_nds_dsp_wide.cpp
     ../../app/src/main/cpp/nds/pk_nds_dsp_smooth.cpp
     ../../shared/src/commonMain/cpp/nds/pk_nds_field.cpp
     ../../shared/src/commonMain/cpp/nds/pk_nds_call.cpp)
-target_include_directories(dsp_dump PRIVATE shim ../../app/src/main/cpp/nds ../../shared/src/commonMain/cpp/nds)
-target_link_libraries(dsp_dump PRIVATE dsperate_core ZLIB::ZLIB Threads::Threads)
+add_executable(dsp_dump dsp_dump.cpp ${DSP_GLUE})
+# The GBA game in Slot 2 (pk_nds_slot2_test), on this core
+add_executable(dsp_slot2_test slot2_test.cpp ${DSP_GLUE})
+foreach(tool dsp_dump dsp_slot2_test)
+    target_include_directories(${tool} PRIVATE shim ../../app/src/main/cpp/nds ../../shared/src/commonMain/cpp/nds)
+    target_link_libraries(${tool} PRIVATE dsperate_core ZLIB::ZLIB Threads::Threads)
+endforeach()

@@ -1808,6 +1808,12 @@ int main(int argc, char** argv) {
             pk_gb_audio_detach(&gbAudio, core);
             if (n) pk_gb_audio_attach(&gbAudio, core, SAMPLE_RATE);
             printf("gbaudio: %s\n", gbAudio.left ? "the app's" : "mGBA's own");
+        } else if (!strcmp(cmd, "gbeffects")) {
+            // gbeffects FLAGS STRIDE MASK ALARM: FF SOUNDS' mix, the sound effects without the music (0 = everything)
+            unsigned flags = 0, stride = 0, mask = 0, alarm = 0;
+            sscanf(line, "%*s %i %i %i %i", (int*) &flags, (int*) &stride, (int*) &mask, (int*) &alarm);
+            const struct pk_gb_effects effects = { .flags = flags, .stride = stride, .alarm = alarm, .mask = mask };
+            pk_gb_audio_effects_only(&gbAudio, &effects);
 #endif
         } else if (!strcmp(cmd, "wav")) {
             sscanf(line, "%*s %255s %d", arg1, &n);

@@ -7,12 +7,16 @@
 #define PD_TEXTURE_PACK_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 enum texture_pack_result { TEXTURE_PACK_OK, TEXTURE_PACK_NONE, TEXTURE_PACK_TOO_BIG, TEXTURE_PACK_DAMAGED, TEXTURE_PACK_FAILED };
 
 /* A 3DS cart's title id (its NCCH's program id, 0x118): from a CXI's start, or the cart's first partition. 0: not read. */
 uint64_t n3ds_title_id(const char *path);
+
+/* Where Azahar keeps a cart's save: its archive's `main`, under the saves folder [saves]. false = a path too long, no title. */
+bool n3ds_save_main(const char *saves, uint64_t title, char *out, size_t size);
 
 /* How many replacement pictures [title] has under Azahar's user folder [root] (ones copied in by hand count too), their
  * size in [bytes] (NULL: not wanted). 0 = no pack. */

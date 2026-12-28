@@ -47,7 +47,7 @@ struct N3dsPersonal {
     std::array<int, 3> abilities {};
     int formStats = 0, formCount = 0;
     std::array<uint8_t, 16> machines {};
-    int heightCm = 0, weightHg = 0, catchRate = 0, genderRatio = 255, eggGroup1 = 0, eggGroup2 = 0;
+    int heightCm = 0, weightHg = 0, catchRate = 0, genderRatio = 255, eggGroup1 = 0, eggGroup2 = 0, friendship = 70;
 };
 struct N3dsLevelMove { int level, move; };
 struct N3dsEvolution { int method, argument, species, form, level; };
@@ -87,7 +87,8 @@ int n3ds_type_pct(int atk, int def1, int def2);
 class N3dsCart {
 public:
     // Opens and reads everything but the pictures; false when it isn't a cart the companion knows (encrypted, another game).
-    bool open(const std::string& path);
+    // [saveTables]: what the save tools need and no more (save_cart.cpp), without the places, maps and trainers.
+    bool open(const std::string& path, bool saveTables = false);
     // The names in the save's language (MyStatus +0x2D); English to start with.
     void set_language(int language);
     // The species icons as 32 x 32 ARGB pictures by species, the egg at [egg_icon()]; the item icons by item.
@@ -132,6 +133,12 @@ public:
     std::vector<int> zonePlaces;       // a zone's line of the place names
     std::vector<std::vector<N3dsWildTable>> wilds;
     std::vector<int> machines;         // a machine's move: 0 = TM01
+    std::vector<int> itemPockets;      // [saveTables]: an item's bag pocket, the cart's own number (Gen6Items.pocket), -1 = none
+    std::vector<std::pair<int, int>> dexForms; // the species whose forms the Pokedex keeps, in its order, and how many (Gen6Code)
+    const std::vector<std::string>& species_lines() const { return speciesNames; }
+    const std::vector<std::string>& move_lines() const { return moveNames; }
+    const std::vector<std::string>& item_lines() const { return itemNames; }
+    const std::vector<std::string>& ability_lines() const { return abilityNames; }
     // The map: one picture (X / Y, Omega Ruby / Alpha Sapphire) with each zone's spot, or Sun / Moon's four islands.
     N3dsPicture mapPicture, pin, girlPin;
     std::map<int, N3dsSpot> spots;

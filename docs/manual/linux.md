@@ -121,8 +121,12 @@ The `DEX` starts on the Unova list and goes to all 1,025 once you've seen a Pok�
 tap the button beside `ME` for the other one, or press B, pick it with Left and Right and press A. A wide companion shows both at once.
 `FLY` in the quick menu reaches the towns of both regions you've been to. Its `BOXES` and guide aren't here yet, and on Linux handhelds
 its `PC` and `FLY` aren't either.
-The other DS hacks (Origin HeartGold and the rest the Android app reads) play without the companion here for now, and so do
-Diamond and Pearl.
+The other DS hacks (Origin HeartGold and the rest the Android app reads) play without the companion here for now.
+
+Diamond and Pearl have `HOME`, `PARTY`, `DEX`, `MAP`, `GUIDE`, `BAG`, `BOXES`, `BATTLE`, `HUNT`, `NUZLOCKE`, the `HUD` and `FLY` in the quick menu here,
+in every language and revision on the list of [supported games](supported-games.md). The names of Pokémon, moves, items and places
+are your game's own, in its language, and so are the `DEX` descriptions. The guide's written pages, the types and the menus don't follow the game.
+The Japanese games have no AREA map. The battle buttons work as in Platinum: the moves' names are your game's, `FIGHT`, `BAG` and the rest stay in English.
 Most of these hacks do get the battle buttons below and the menus over the game on one screen, with their own move names.
 Origin HeartGold has no battle buttons: its touch screen comes up over the game instead.
 
@@ -499,7 +503,7 @@ pick it. The D-pad moves between the buttons, `A` presses one, `B` or L goes bac
 | --- | --- |
 | D-pad | Moves through the games. Up from the top row reaches the views and the header's buttons, left reaches the rail. |
 | A | Plays the game. |
-| B | The game's menu: `PLAY`, `FAVORITE` or `UNFAVORITE`, `CHEATS`, `IMPORT SAVE`, `RESTORE BACKUP`, `SAVE FOLDER`, `TEXTURE PACK` (3DS games only: see [Texture packs](3ds-games.md#texture-packs)), `RENAME`, `REPLACE COVER`, `INFO` (the file, its folder and size, the console, its SHA-1 and where its save is, and the game's facts and story once you've signed in to [ScreenScraper](#covers-and-facts-from-screenscraper)) and `HIDE`, which takes it off the list until `SETTINGS` > `HIDDEN GAMES` puts every hidden game back. On a Linux desktop it also has `ADD TO DESKTOP`, which puts the game in your desktop's app menu, with its cover as the icon: picking it there starts PokeDaisy straight into the game. Where Steam is installed there's also `ADD TO STEAM`: see [Add a game to Steam](#add-a-game-to-steam). |
+| B | The game's menu: `PLAY`, `FAVORITE` or `UNFAVORITE`, `CHEATS`, `IMPORT SAVE`, `RESTORE BACKUP`, `SAVE FOLDER`, `GBA SLOT` (Diamond, Pearl, Platinum, HeartGold and SoulSilver: see [A GBA game in the DS's second slot](save-trade.md#a-gba-game-in-the-dss-second-slot)), `TEXTURE PACK` (3DS games only: see [Texture packs](3ds-games.md#texture-packs)), `RENAME`, `REPLACE COVER`, `INFO` (the file, its folder and size, the console, its SHA-1 and where its save is, and the game's facts and story once you've signed in to [ScreenScraper](#covers-and-facts-from-screenscraper)) and `HIDE`, which takes it off the list until `SETTINGS` > `HIDDEN GAMES` puts every hidden game back. On a Linux desktop it also has `ADD TO DESKTOP`, which puts the game in your desktop's app menu, with its cover as the icon: picking it there starts PokeDaisy straight into the game. Where Steam is installed there's also `ADD TO STEAM`: see [Add a game to Steam](#add-a-game-to-steam). |
 | Y | `SETTINGS`. |
 | X | Switches between covers and a list. |
 | L, R | The previous or next view. |
@@ -517,7 +521,7 @@ The header's first button opens `SORT BY`: `NAME`, `LAST PLAYED` or `DATE ADDED`
 that turned up in the last day carries a green `NEW` tag (the games already there the first time aren't tagged). The
 third one switches between covers and a list.
 
-`IMPORT SAVE` puts another emulator's save into the game: pick a `.sav`, `.dsv` or `.srm` file. If the game already has a save, it asks first and keeps the old one in `saves/pokedaisy-backups`; the imported file becomes the game's own save, ready the next time you play it.
+`IMPORT SAVE` puts another emulator's save into the game: pick a `.sav`, `.dsv` or `.srm` file. A GBA save from VisualBoyAdvance or My Boy! goes in as it is, `.sps`, `.xps` and `.gsv` exports too: PokeDaisy takes off what the emulator put around it, and turns away a file that isn't a save of that game. If half of the file is missing, it says so: check in the game that it's your latest save. A 3DS game's save is a file named `main`, so add `.sav` to a copy of it to pick it, and it has to be a save of that game. If the game already has a save, it asks first and keeps the old one in `saves/pokedaisy-backups`; the imported file becomes the game's own save, ready the next time you play it.
 
 `SAVE FOLDER` gives the game its own saves folder, such as another emulator's: `CHANGE FOLDER` picks it, `USE DEFAULT` goes back to the saves folder. The game's save is copied there if that folder has none yet; the old one stays where it was. If the folder isn't there when you start the game (a drive that's unplugged), PokeDaisy says so and doesn't open the game, rather than starting it without its save. Backups stay in `saves/pokedaisy-backups`.
 
@@ -543,10 +547,11 @@ legend: `RED A` (red A, green B, blue X, yellow Y) or `GREEN A` (green A, red B,
 `VERSION` says which version you have and looks for a newer one when you pick it, `BETA UPDATES` offers [beta versions](install.md#beta-versions) too, and `LICENSES` shows the open source licences of PokeDaisy and everything it's
 built from (L and R jump from one licence to the next; on Linux and Windows they're also in the `licenses`
 folder beside the program). `TOOLS` opens the
-save editor (GBA and Game Boy saves, and a DS game's party, boxes, bag and money) and the save trader; `PATCH A ROM` asks first for a `.bps` file, then for the ROM it goes on,
+save editor (Game Boy, GBA, DS and 3DS saves) and the save trader; `PATCH A ROM` asks first for a `.bps` file, then for the ROM it goes on,
 then for the folder to put the patched copy in (it is named after the patch, and an existing file gets a number);
-`COLLECTION` lists every Pokémon in your Game Boy, GBA, Gen 4 and Gen 5 saves; and `LINK PLAY` picks two to four GBA games,
-writes a link file and starts them together. Player 2 has `WASD`, `K` / `L`, `U` / `I` and `O` / `P`; player 3 the
+`COLLECTION` lists every Pokémon in your Game Boy, GBA, DS and 3DS saves; and `LINK PLAY` picks two to four GBA games,
+writes a link file and starts them together. Every game is on the screen at once, two of them side by side
+(one above the other in a narrow or square window) and three or four in a grid, with no companion or HUD while they're linked. Player 1 has your usual buttons. Player 2 has `WASD`, `K` / `L`, `U` / `I` and `O` / `P`; player 3 the
 numpad (`8`, `5`, `4`, `6`, `0` for A, `.` for B, Enter and `+`); player 4 `T`, `G`, `H` and `J`,
 `B` for A, `N` for B, `,` and `.`, and `[` and `]`.
 
@@ -819,7 +824,7 @@ In a DS game the DS has every face and shoulder button, so L2 opens the companio
 game starts on one screen. Where the DS core is melonDS (Windows, x86_64 Linux, or a handheld set to `MELONDS`):
 [EXPAND](screen.md#expand-more-of-the-map) fills a wide window with the map past the screen's edges, as it does on
 Android, and the companion opens over the running game: a tap of L2 opens it and closes it, and holding L2 for a
-moment opens the quick menu (PC, FLY, the keep-away spray, WILD ENCOUNTERS, SAVE STATE, LOAD STATE, FF and the companion),
+moment opens the quick menu (PC, FLY, the keep-away spray, WILD ENCOUNTERS, SAVE GAME, SAVE STATE, LOAD STATE, FF and the companion),
 each through the game's
 own menus. The companion keeps the game running, sound and all,
 and reads the save live: `PARTY`, `BOXES` (with `WITHDRAW`, the full party's swap and `DEPOSIT`), the `POKéDEX`, the region map in the cartridge's own art, the bag, the guide, and its

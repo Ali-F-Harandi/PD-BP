@@ -7,7 +7,7 @@ import com.pokedaisy.app.companion.i18n.tr
 @Composable
 fun LibraryLoadSaveDialog(
     game: String, source: String, keepPreviousAs: String?, m: GbaTextMetrics,
-    warnAboutGbaSize: Boolean = false, keptInFolder: Boolean = false, onDismiss: () -> Unit, onConfirm: () -> Unit,
+    warnAboutGbaSize: Boolean = false, keptInFolder: Boolean = false, half: Boolean = false, onDismiss: () -> Unit, onConfirm: () -> Unit,
 ) {
     val replacement = if (keepPreviousAs != null && keptInFolder) {
         // A 3DS game's save: copied into a backups folder, not renamed beside itself.
@@ -18,7 +18,11 @@ fun LibraryLoadSaveDialog(
         tr("{0} has no save yet: use {1} as its save?", game, source)
     }
     val fresh = tr("The game starts from this save next time, not from where you left off.")
-    val warning = if (warnAboutGbaSize) " " + tr("This doesn't look like a GBA save file.") else ""
+    val warning = when {
+        half -> " " + tr("Half of this file is missing, so it may not be your latest save.")
+        warnAboutGbaSize -> " " + tr("This doesn't look like a GBA save file.")
+        else -> ""
+    }
     OptionConfirm(tr("LOAD SAVE?"), "$replacement $fresh$warning", tr("LOAD"), m,
         onDismiss = onDismiss, onConfirm = onConfirm)
 }

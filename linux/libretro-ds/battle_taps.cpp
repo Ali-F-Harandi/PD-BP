@@ -17,6 +17,9 @@ const DsBattleTaps::Layout GEN5{
   {{128,80},{30,172},{222,172},{128,178}},{{63,56},{191,56},{63,104},{191,104}},{230,175},
   {{64,23},{192,23},{64,71},{192,71},{64,119},{192,119}},{128,80},75,{0,0},true};
 
+// Diamond / Pearl, the US carts or a port (pk_nds_field.cpp's diamondPearl): Platinum's battle with two offsets of its own.
+bool diamond_pearl(const PkNdsFieldGame* game){return game->callSet==11 || (game->callSet>=400 && game->callSet<500);}
+
 unsigned byte_at(uint32_t (*read32)(uint32_t),uint32_t a){return (read32(a&~3u)>>(8*(a&3)))&0xff;}
 unsigned half_at(uint32_t (*read32)(uint32_t),uint32_t a){return byte_at(read32,a)|byte_at(read32,a+1)<<8;}
 }
@@ -50,7 +53,8 @@ pd_battle_state ds_battle_input(const PkNdsFieldGame* game,uint32_t (*read32)(ui
   if(!in_ram(ctx,game->offCommand+4))return PD_BATTLE_NONE;
   if(read32(ctx+game->offCommand)!=5)return PD_BATTLE_BUSY; // CONTROLLER_COMMAND_SELECTION_SCREEN_INPUT
   const auto input=read32(system+0x19c);
-  const bool shown=in_ram(input,0x4d4) && in_ram(read32(input+0x4d0),4);
+  const unsigned panel=diamond_pearl(game)?0x4cc:0x4d0; // the panel's first text object (Gen4Battle.offPanelShown)
+  const bool shown=in_ram(input,panel+4) && in_ram(read32(input+panel),4);
   const auto word=read32(ctx);
   const auto step=[&](int i){return (word>>(8*i))&0xff;};
   const bool right=!(step(0)>=1 && step(0)<=10) && step(2)>=1 && step(2)<=10;
@@ -102,7 +106,7 @@ int ds_ball_throw(const PkNdsFieldGame* game,uint32_t (*read32)(uint32_t),const 
   const bool unova=game->gen==5,platinum=!unova && !game->rateBytes;
   if(unova && game->battleOverlay==167)return -1;
   const auto owner=read32(game->fieldSystemPtr);
-  const unsigned at=unova?0x238:platinum?0x98:0x94;
+  const unsigned at=unova?0x238:platinum && !diamond_pearl(game)?0x98:0x94;
   const auto cursor=in_ram(owner,at+4)?read32(owner+at):0;
   if(!in_ram(cursor,0x40))return -1;
   const unsigned page=byte_at(read32,cursor+(unova?0x1c:0x14+2)),

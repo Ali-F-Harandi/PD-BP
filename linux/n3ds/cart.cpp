@@ -389,7 +389,7 @@ bool N3dsRomFs::read_at(uint64_t at, size_t n, N3dsBytes& out) const
     out.clear();
     if (!file || at > size || n > size - at) return false;
     out.resize(n);
-    return !n || (pd_seek(file, long(at), SEEK_SET) == 0 && std::fread(out.data(), 1, n, file) == n);
+    return !n || (pd_seek(file, int64_t(at), SEEK_SET) == 0 && std::fread(out.data(), 1, n, file) == n);
 }
 
 bool N3dsRomFs::open(const std::string& path)
@@ -571,7 +571,7 @@ void N3dsCart::set_language(int lang)
     }
 }
 
-bool N3dsCart::open(const std::string& file)
+bool N3dsCart::open(const std::string& file, bool saveTables)
 {
     N3dsRomFs fs;
     if (!fs.open(file)) return false;
@@ -596,6 +596,7 @@ bool N3dsCart::open(const std::string& file)
         r.type2 = u8(f, 7);
         r.catchRate = u8(f, 8);
         r.genderRatio = u8(f, 0x12);
+        r.friendship = u8(f, 0x14);
         r.growth = u8(f, 0x15);
         r.eggGroup1 = u8(f, 0x16);
         r.eggGroup2 = u8(f, 0x17);
@@ -625,6 +626,17 @@ bool N3dsCart::open(const std::string& file)
         for (size_t o = 0; o + step <= f.size(); o += step)
             if (u16(f, o)) list.push_back({u16(f, o), u16(f, o + 2), u16(f, o + 4), step == 8 ? int8_t(f[o + 6]) : -1, step == 8 ? f[o + 7] : 0});
         evolutions.push_back(std::move(list));
+    }
+    if (saveTables) {
+        // The items' records: eight archives after the moves' in every game ("a/2/1/2").
+        std::string items = layout->movesPath;
+        const int at = (items[2] - '0') * 100 + (items[4] - '0') * 10 + items[6] - '0' + 8;
+        items[2] = char('0' + at / 100), items[4] = char('0' + at / 10 % 10), items[6] = char('0' + at % 10);
+        for (const auto& f : archive(fs, items.c_str())) itemPockets.push_back(f.size() < 36 ? -1 : u16(f, 8) >> 7 & 15);
+        if (itemPockets.size() <= 700) return false;
+        set_language(2);
+        read_code(fs);
+        return !speciesNames.empty();
     }
     const auto zones = archive(fs, layout->zonesPath);
     const size_t recordsFile = layout->zoneRecordsFile < 0 ? zones.size() - size_t(-layout->zoneRecordsFile) : size_t(layout->zoneRecordsFile);
@@ -975,8 +987,8 @@ static N3dsBytes unpack_code(const N3dsBytes& in)
     if (in.size() < 8) return {};
     const uint32_t bounds = u32(in, in.size() - 8), grows = u32(in, in.size() - 4);
     if (grows > (64u << 20) || (bounds >> 24) > in.size() || (bounds & 0xFFFFFF) > in.size()) return {};
-    N3dsBytes out = in;
-    out.resize(in.size() + grows);
+    N3dsBytes out(in.size() + grows);
+    std::copy(in.begin(), in.end(), out.begin());
     size_t src = in.size() - (bounds >> 24), dst = out.size();
     const size_t top = in.size() - (bounds & 0xFFFFFF);
     while (src > top) {
@@ -1005,7 +1017,7 @@ void N3dsCart::read_code(const N3dsRomFs& fs)
     N3dsBytes code;
     if (!fs.exe(".code", code)) return;
     N3dsBytes pictures;
-    if (fs.read(layout->itemIconPath, pictures)) garc_entries(pictures, [](int, uint32_t, uint32_t) { return false; }, &itemIconFiles);
+    if (itemPockets.empty() && fs.read(layout->itemIconPath, pictures)) garc_entries(pictures, [](int, uint32_t, uint32_t) { return false; }, &itemIconFiles);
     const size_t count = layout->family == N3dsFamily::XY ? 105 : layout->family == N3dsFamily::ORAS ? 107 : 100;
     const auto find = [&](const N3dsBytes& c) {
         // TM02 to TM06 are the same five moves in every family.
@@ -1022,6 +1034,11 @@ void N3dsCart::read_code(const N3dsRomFs& fs)
             machines.insert(machines.end(), raw.begin() + long(100 + hms), raw.end());
             break;
         }
+        // The Pokedex's forms: Unown's 28 come first and Deoxys' four after them, up to a zero.
+        dexForms.clear();
+        for (size_t o = 0; o + 10 <= c.size() && dexForms.empty(); o += 2)
+            if (u16(c, o) == 201 && u16(c, o + 2) == 28 && !u16(c, o + 4) && u16(c, o + 6) == 386 && u16(c, o + 8) == 4)
+                for (size_t at = o; at + 6 <= c.size() && u16(c, at); at += 6) dexForms.emplace_back(u16(c, at), u16(c, at + 2));
         const size_t items = itemNames.size();
         if (itemIconFiles <= 16 || items <= 16) return;
         for (size_t o = 0; o + 4 * items <= c.size(); o += 4) {

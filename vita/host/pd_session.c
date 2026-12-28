@@ -48,6 +48,7 @@
 #include "../../3ds/core/pd_dex.h"
 #include "../../3ds/core/pd_guide.h"
 #include "../../3ds/core/pd_style.h"
+#include "../../3ds/core/pd_tr.h"
 
 // What a save state keeps: the RTC, never the save data - loading one must not write an old copy over the save file
 // (CLAUDE.md: save files are sacred).
@@ -380,6 +381,9 @@ bool pd_session_undo_save(struct pd_session* s) {
 // A state into the running core: armGBA's own (an mGBA state from an earlier build is refused with a notice and left
 // where it is), else mGBA's.
 static bool load_state_file(struct pd_session* s, const char* vfPath, const char* path) {
+    game_save_cancel(&s->gameSave); // the loaded game never sees its A
+    s->gameKeyFrames = 0;
+    if (s->job == PD_JOB_SAVE) s->job = PD_JOB_NONE;
     if (pd_armgba_is(s->core)) {
         enum pd_armgba_state r = pd_armgba_load_state(path);
         if (r == PD_ARMGBA_STATE_FOREIGN) pd_session_show(s, "THAT STATE IS FROM AN OLDER BUILD");
@@ -533,10 +537,7 @@ static void help_clock(void* ctx, int64_t offset) {
     struct pd_session* s = ctx;
     if (pd_armgba_is(s->core)) pd_armgba_set_clock(offset);
     else if (pd_gpsp_is(s->core)) pd_gpsp_set_clock(offset);
-    else {
-        s->core->rtc.override = offset ? RTC_WALLCLOCK_OFFSET : RTC_NO_OVERRIDE;
-        s->core->rtc.value = offset * 1000;
-    }
+    else pk_core_clock_offset(s->core, offset);
 }
 
 static struct pd_helper_now help_now(const struct pd_session* s) {
@@ -982,6 +983,7 @@ void pd_session_start(struct pd_session* s, struct mCore* core, const uint32_t* 
     s->host.hintsOnGameSupported = pd_game_move_hints_game(&s->game);
     s->host.fullSettings = true;
     s->gbField = !gba && s->game.cfg ? gb_field_find(s->rom, s->romSize) : NULL;
+    game_save_setup(&s->gameSave, &s->game);
     s->host.wildSupported = s->wildSwitch != 0 || s->wildGateCount > 0 || s->gbField;
     s->host.fieldSupported = s->fieldKnown;
     START_MARK("field+wild");
@@ -1541,6 +1543,8 @@ static void quick_items(struct pd_session* s) {
                                        bike ? bike : 360, riding ? "GET OFF" : NULL };
     }
     q[n++] = (struct quick_item) { QUICK_WILD, s->settings->wildOff, false, s->host.wildSupported ? NULL : "Not in this game", 0, 0, NULL };
+    if (s->gameSave.ok && s->files.backupForSave)
+        q[n++] = (struct quick_item) { QUICK_SAVE_GAME, false, false, snap->inBattle ? "Not during a battle" : NULL, 0, 0, NULL };
     q[n++] = (struct quick_item) { QUICK_SAVE_STATE, false, false, NULL, 0, 0, NULL };
     q[n++] = (struct quick_item) { QUICK_LOAD_STATE, false, false,
                                    s->host.slots[s->host.slotSelected].used ? NULL : "No state saved yet", 0, 0, NULL };
@@ -1555,6 +1559,38 @@ static void start_job(struct pd_session* s, enum pd_job job, int item) {
     s->jobItem = item;
     s->jobFrames = 0;
     s->jobTries = BIKE_TRIES;
+}
+
+// SAVE GAME (linux/game_save.c): what its question offers.
+static const char* const save_names[2] = { "YES", "NO" };
+
+// The save's file copied aside once a start, then the game's own save, with the save memory as it is now.
+static void save_game_start(struct pd_session* s, bool busy, bool battle) {
+    enum game_save_result r = GAME_SAVE_NO_BACKUP;
+    if (!s->saveBackedUp) s->saveBackedUp = s->files.backupForSave && s->files.backupForSave(s->files.ctx);
+    if (s->saveBackedUp) {
+        const uint8_t* now = NULL;
+        void* copy = NULL;
+        size_t len = 0;
+        if (pd_armgba_is(s->core)) now = pd_armgba_save_data(&len);
+        else if (pd_gpsp_is(s->core)) now = pd_gpsp_save_data(&len);
+        else now = copy = (len = s->core->savedataClone(s->core, &copy)) ? copy : NULL;
+        r = game_save_start(&s->gameSave, s->core, &s->game, now, len, busy, battle);
+        free(copy);
+    }
+    const char* why = game_save_reason(r);
+    if (why) pd_session_show(s, pd_tr(why));
+}
+
+// After every frame of the game's while its save window is up: A for the next one while the game's script holds the field.
+static void save_game_frame(struct pd_session* s) {
+    if (!s->gameSave.active) return;
+    bool a = false;
+    enum game_save_result r = game_save_frame(&s->gameSave, s->core, &s->game, &a);
+    s->gameKeys = a ? PD_KEY_A : 0;
+    s->gameKeyFrames = a;
+    const char* why = game_save_reason(r);
+    if (why) pd_session_show(s, pd_tr(why));
 }
 
 // A Game Boy game off its plain field (a menu, a battle, a text box): the host's own "busy" for gb_field.
@@ -1620,6 +1656,17 @@ static void quick_run(struct pd_session* s, const struct quick_item* item) {
 
 static void quick_input(struct pd_session* s, const struct pd_input* in) {
     uint32_t down = in->down;
+    if (s->saveList) {
+        // SAVE GAME's question: YES highlighted, as in the game.
+        if (down & (PD_KEY_UP | PD_KEY_DOWN)) s->saveSel ^= 1;
+        if ((down & PD_KEY_B) || ((down & PD_KEY_A) && s->saveSel)) {
+            s->saveList = false;
+        } else if (down & PD_KEY_A) {
+            s->quickOpen = s->saveList = false;
+            start_job(s, PD_JOB_SAVE, 0);
+        }
+        return;
+    }
     if (s->repelList) {
         // REPEL's kinds in the bag: UP / DOWN, A uses one, B back to the ring.
         int n = s->repelKindCount;
@@ -1664,6 +1711,9 @@ static void quick_input(struct pd_session* s, const struct pd_input* in) {
         s->flightAsk = 1;
     } else if (item->action == QUICK_FLY) {
         s->flyAsk = 1; // answered between two frames
+    } else if (item->action == QUICK_SAVE_GAME) {
+        s->saveList = true; // the save it has is gone after: asked first
+        s->saveSel = 0;
     } else if (item->action == QUICK_REPEL && s->repelKindCount > 1) {
         // More than one kind: their list (QuickMenu.kt's RepelKinds), each with how many and its steps.
         for (int k = 0; k < s->repelKindCount; k++) {
@@ -1815,6 +1865,10 @@ static void gb_jobs(struct pd_session* s) {
             pd_session_show(s, fly_reason(r));
         }
     }
+    if (s->job == PD_JOB_SAVE) {
+        s->job = PD_JOB_NONE;
+        save_game_start(s, gb_busy(s), s->shown.inBattle);
+    }
     if (s->job == PD_JOB_GB_TAKEN && ++s->jobFrames >= GB_FIELD_TAKE_FRAMES) {
         s->job = PD_JOB_NONE;
         if (!gb_field_taken(s->core, f)) pd_session_show(s, "You can't do that now.");
@@ -1900,7 +1954,10 @@ static void field_jobs(struct pd_session* s) {
             pd_session_show(s, fly_reason(FLY_FAILED));
     }
     bool safe = s->job != PD_JOB_NONE && pk_call_safe(c);
-    if (s->job == PD_JOB_PC && safe) {
+    if (s->job == PD_JOB_SAVE && safe) {
+        s->job = PD_JOB_NONE;
+        save_game_start(s, busy, battle);
+    } else if (s->job == PD_JOB_PC && safe) {
         s->job = PD_JOB_NONE;
         enum item_result r = pc_open(c, cfg, s->rom, s->romSize, busy, battle);
         if (r != ITEM_USED) pd_session_show(s, item_reason(r));
@@ -1949,7 +2006,7 @@ static void field_jobs(struct pd_session* s) {
     } else if (s->job == PD_JOB_BIKE_RESTORE && ++s->jobFrames >= 20) {
         s->job = PD_JOB_NONE;
         bike_restore(c, cfg, s->jobItem, s->bikeOld);
-    } else if ((s->job == PD_JOB_PC || s->job == PD_JOB_HEAL || s->job == PD_JOB_REPEL || s->job == PD_JOB_BIKE) && ++s->jobFrames > 120) {
+    } else if ((s->job == PD_JOB_PC || s->job == PD_JOB_SAVE || s->job == PD_JOB_HEAL || s->job == PD_JOB_REPEL || s->job == PD_JOB_BIKE) && ++s->jobFrames > 120) {
         s->job = PD_JOB_NONE;
         pd_session_show(s, item_reason(ITEM_FAILED));
     }
@@ -2422,7 +2479,7 @@ static void overlay_update(struct pd_session* s) {
     uint32_t key = 0x811C9DC5u;
     if (s->quickOpen) {
         key ^= (uint32_t) (s->quickSel + 1) * 2654435761u;
-        key ^= (uint32_t) ((s->flyList ? s->flySel + 100 : 0) + (s->repelList ? s->repelSel + 200 : 0)) * 40503u;
+        key ^= (uint32_t) ((s->flyList ? s->flySel + 100 : 0) + (s->repelList ? s->repelSel + 200 : 0) + (s->saveList ? s->saveSel + 300 : 0)) * 40503u;
         for (int i = 0; i < s->quickCount; i++) key = key * 31 + (uint32_t) (s->quick[i].why != NULL) + (uint32_t) s->quick[i].off * 2;
     } else if (hud) {
         key ^= hud_key(&s->game, &s->shown, &s->hud, hudSettings) ^ (flying ? 0x5A5Au : 0);
@@ -2469,6 +2526,7 @@ static void overlay_update(struct pd_session* s) {
     pd_font_size_set(1);
     if (s->quickOpen) {
         if (s->flyList) quick_list_draw(&c, "FLY", s->flyNames, s->flyTargets.count, s->flySel, s->settings->hudLook);
+        else if (s->saveList) quick_list_draw(&c, pd_tr("Save the game?"), save_names, 2, s->saveSel, s->settings->hudLook);
         else if (s->repelList) quick_list_draw(&c, "REPEL", s->repelNames, s->repelKindCount, s->repelSel, s->settings->hudLook);
         else quick_draw(&c, &s->game, s->quick, s->quickCount, s->quickSel, s->settings->hudLook);
         if (wings) pd_top_wings_put(&s->wings, overlayPx, QUICK_CLEAR, true);
@@ -2542,7 +2600,7 @@ void pd_session_tick(struct pd_session* s, const struct pd_input* in, unsigned m
     bool menuWasOpen = s->quickOpen;
     if (in->quickMenu && !s->game.blocked) {
         s->quickOpen = !s->quickOpen;
-        s->flyList = s->repelList = s->flyFromMap = false;
+        s->flyList = s->repelList = s->saveList = s->flyFromMap = false;
         s->flyAsk = 0;
     } else if (s->quickOpen) {
         quick_input(s, in);
@@ -2594,6 +2652,7 @@ void pd_session_tick(struct pd_session* s, const struct pd_input* in, unsigned m
         if (s->settings->turboA && (s->turboFrames[0] & 2)) frameKeys &= ~(uint32_t) PD_KEY_A;
         if (s->settings->turboB && (s->turboFrames[1] & 2)) frameKeys &= ~(uint32_t) PD_KEY_B;
         pd_session_run_frame(s, frameKeys, i == count - 1);
+        save_game_frame(s);
         const struct pd_helper_now now = help_now(s);
         pd_helpers_frame(&s->help, &now);
     }

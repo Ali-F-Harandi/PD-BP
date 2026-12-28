@@ -49,6 +49,12 @@ uint64_t n3ds_title_id(const char *path) {
   return ok ? (uint64_t)le32(id + 4) << 32 | le32(id) : 0;
 }
 
+#define ZEROS "00000000000000000000000000000000" // the ids of the console Azahar is, both of them
+bool n3ds_save_main(const char *saves, uint64_t title, char *out, size_t size) {
+  return title && snprintf(out, size, "%s/Azahar/sdmc/Nintendo 3DS/" ZEROS "/" ZEROS "/title/%08x/%08x/data/00000001/main", saves,
+                           (unsigned)(title >> 32), (unsigned)title) < (int)size;
+}
+
 static bool folder_of(const char *root, uint64_t title, char *out, size_t size) {
   return title && snprintf(out, size, "%s/load/textures/%016llX", root, (unsigned long long)title) < (int)size;
 }

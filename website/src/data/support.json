@@ -713,7 +713,8 @@
    "says": "A cave's, a building's or a town's own map, with its items marked.",
    "systems": [
     "gb",
-    "gba"
+    "gba",
+    "ds"
    ],
    "manual": "map.md#caves-and-buildings-the-area-map",
    "column": "Area map",
@@ -724,6 +725,10 @@
      },
      "gba": {
       "state": "yes"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "ios": {
@@ -734,6 +739,10 @@
      "gba": {
       "state": "yes",
       "since": "1.7.0"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "linux-pc": {
@@ -744,6 +753,10 @@
      "gba": {
       "state": "yes",
       "since": "1.7.2"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "linux-handheld": {
@@ -754,6 +767,10 @@
      "gba": {
       "state": "yes",
       "since": "1.7.2"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "windows": {
@@ -764,6 +781,10 @@
      "gba": {
       "state": "yes",
       "since": "1.7.2"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "mac": {
@@ -774,6 +795,10 @@
      "gba": {
       "state": "yes",
       "since": "1.7.2"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "switch": {
@@ -784,6 +809,10 @@
      "gba": {
       "state": "yes",
       "since": "1.7.2"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "3ds": {
@@ -5975,6 +6004,7 @@
    ],
    "some": [
     "Platinum",
+    "Diamond / Pearl",
     "Black",
     "White",
     "Black 2",
@@ -8564,6 +8594,73 @@
      "gba": {
       "state": "yes",
       "since": "1.7.3"
+     }
+    }
+   }
+  },
+  {
+   "id": "set-clock",
+   "group": "helpers",
+   "label": "SET CLOCK",
+   "says": "Change the weekday or time in Gold, Silver and Crystal, or set them to your device's.",
+   "systems": [
+    "gb"
+   ],
+   "manual": "controls.md#set-clock",
+   "others": "no",
+   "games": [
+    "Gold / Silver",
+    "Crystal"
+   ],
+   "without": [
+    "Red / Blue",
+    "Yellow"
+   ],
+   "on": {
+    "android": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "ios": {
+     "gb": {
+      "state": "no"
+     }
+    },
+    "linux-pc": {
+     "gb": {
+      "state": "no"
+     }
+    },
+    "linux-handheld": {
+     "gb": {
+      "state": "no"
+     }
+    },
+    "windows": {
+     "gb": {
+      "state": "no"
+     }
+    },
+    "mac": {
+     "gb": {
+      "state": "no"
+     }
+    },
+    "switch": {
+     "gb": {
+      "state": "no"
+     }
+    },
+    "3ds": {
+     "gb": {
+      "state": "no"
+     }
+    },
+    "vita": {
+     "gb": {
+      "state": "no"
      }
     }
    }
@@ -11692,6 +11789,65 @@
    }
   },
   {
+   "id": "ff-sounds",
+   "group": "speed",
+   "label": "FF SOUNDS",
+   "says": "The game's own sounds play over the steady music while you fast-forward.",
+   "systems": [
+    "gb"
+   ],
+   "manual": "fast-forward.md#music-while-fast-forwarding-ff-music",
+   "needs": "nothing",
+   "on": {
+    "android": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "ios": {
+     "gb": {
+      "state": "no"
+     }
+    },
+    "linux-pc": {
+     "gb": {
+      "state": "no"
+     }
+    },
+    "linux-handheld": {
+     "gb": {
+      "state": "no"
+     }
+    },
+    "windows": {
+     "gb": {
+      "state": "no"
+     }
+    },
+    "mac": {
+     "gb": {
+      "state": "no"
+     }
+    },
+    "switch": {
+     "gb": {
+      "state": "no"
+     }
+    },
+    "3ds": {
+     "gb": {
+      "state": "no"
+     }
+    },
+    "vita": {
+     "gb": {
+      "state": "no"
+     }
+    }
+   }
+  },
+  {
    "id": "rewind",
    "group": "speed",
    "label": "REWIND",
@@ -12331,7 +12487,9 @@
       "since": "1.7.1"
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Sun, Moon, Ultra Sun and Ultra Moon saves can only be looked at."
      }
     },
     "linux-handheld": {
@@ -12362,7 +12520,9 @@
       "since": "1.7.1"
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Sun, Moon, Ultra Sun and Ultra Moon saves can only be looked at."
      }
     },
     "mac": {
@@ -12379,7 +12539,9 @@
       "since": "1.7.2"
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Sun, Moon, Ultra Sun and Ultra Moon saves can only be looked at."
      }
     },
     "switch": {
@@ -12452,27 +12614,32 @@
     },
     "linux-pc": {
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "linux-handheld": {
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "windows": {
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "mac": {
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "switch": {
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -12563,7 +12730,9 @@
       "since": "1.7.3"
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Day Care and Hall of Fame only, in X, Y, Omega Ruby and Alpha Sapphire."
      }
     },
     "linux-handheld": {
@@ -12594,7 +12763,9 @@
       "since": "1.7.3"
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Day Care and Hall of Fame only, in X, Y, Omega Ruby and Alpha Sapphire."
      }
     },
     "mac": {
@@ -12611,7 +12782,9 @@
       "since": "1.7.3"
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Day Care and Hall of Fame only, in X, Y, Omega Ruby and Alpha Sapphire."
      }
     },
     "switch": {
@@ -12679,27 +12852,32 @@
     },
     "linux-pc": {
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "linux-handheld": {
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "windows": {
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "mac": {
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "switch": {
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -12829,7 +13007,9 @@
       "since": "1.7.3"
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Sun, Moon, Ultra Sun and Ultra Moon Pokémon can be copied and checked, not changed."
      }
     },
     "linux-handheld": {
@@ -12860,7 +13040,9 @@
       "since": "1.7.3"
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Sun, Moon, Ultra Sun and Ultra Moon Pokémon can be copied and checked, not changed."
      }
     },
     "mac": {
@@ -12877,7 +13059,9 @@
       "since": "1.7.3"
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Sun, Moon, Ultra Sun and Ultra Moon Pokémon can be copied and checked, not changed."
      }
     },
     "switch": {
@@ -12968,66 +13152,84 @@
     },
     "linux-pc": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "3ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "linux-handheld": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "windows": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "3ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "mac": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "3ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "switch": {
      "gb": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "gba": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      },
      "ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "3ds": {
@@ -13171,7 +13373,9 @@
       "since": "1.7.1"
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "X, Y, Omega Ruby and Alpha Sapphire."
      }
     },
     "linux-handheld": {
@@ -13202,7 +13406,9 @@
       "since": "1.7.1"
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "X, Y, Omega Ruby and Alpha Sapphire."
      }
     },
     "mac": {
@@ -13219,7 +13425,9 @@
       "since": "1.7.2"
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "X, Y, Omega Ruby and Alpha Sapphire."
      }
     },
     "switch": {
@@ -13382,7 +13590,9 @@
       "since": "1.7.1"
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "X, Y, Omega Ruby and Alpha Sapphire. Sun, Moon and the Ultra games only show what's missing."
      }
     },
     "linux-handheld": {
@@ -13413,7 +13623,9 @@
       "since": "1.7.1"
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "X, Y, Omega Ruby and Alpha Sapphire. Sun, Moon and the Ultra games only show what's missing."
      }
     },
     "mac": {
@@ -13430,7 +13642,9 @@
       "since": "1.7.2"
      },
      "3ds": {
-      "state": "no"
+      "state": "part",
+      "since": "1.7.3",
+      "note": "X, Y, Omega Ruby and Alpha Sapphire. Sun, Moon and the Ultra games only show what's missing."
      }
     },
     "switch": {
@@ -13730,7 +13944,8 @@
       "since": "1.7.1"
      },
      "3ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "linux-handheld": {
@@ -13761,7 +13976,8 @@
       "since": "1.7.1"
      },
      "3ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "mac": {
@@ -13778,7 +13994,8 @@
       "since": "1.7.2"
      },
      "3ds": {
-      "state": "no"
+      "state": "yes",
+      "since": "1.7.3"
      }
     },
     "switch": {
@@ -13874,6 +14091,66 @@
      "ds": {
       "state": "yes",
       "since": "1.7.1"
+     }
+    }
+   }
+  },
+  {
+   "id": "gba-slot",
+   "group": "saves",
+   "label": "GBA SLOT",
+   "says": "A GBA game in the DS's second slot.",
+   "systems": [
+    "ds"
+   ],
+   "manual": "save-trade.md#a-gba-game-in-the-dss-second-slot",
+   "others": "no",
+   "games": [
+    "Diamond / Pearl",
+    "Platinum",
+    "HeartGold",
+    "SoulSilver"
+   ],
+   "on": {
+    "android": {
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "ios": {
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-pc": {
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-handheld": {
+     "ds": {
+      "state": "no"
+     }
+    },
+    "windows": {
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "mac": {
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "switch": {
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
      }
     }
    }
@@ -16664,6 +16941,209 @@
    }
   },
   {
+   "id": "save-game",
+   "group": "field",
+   "label": "SAVE GAME",
+   "says": "The game's own save, from the quick menu or HOME.",
+   "systems": [
+    "gb",
+    "gba"
+   ],
+   "manual": "controls.md#saving-your-game-from-the-menu",
+   "others": "varies",
+   "games": [
+    "Ruby",
+    "Sapphire",
+    "Emerald",
+    "FireRed",
+    "LeafGreen",
+    "FireRed / Emerald, randomized",
+    "Red / Blue",
+    "Yellow",
+    "Gold / Silver",
+    "Crystal",
+    "Unbound",
+    "Radical Red",
+    "Odyssey",
+    "Heart and Soul",
+    "Gaia",
+    "Amethyst",
+    "Orange Islands",
+    "Ultra Violet",
+    "FireRed Rocket Edition",
+    "Ash Gray",
+    "Let's Go Pikachu / Eevee",
+    "Light Platinum",
+    "Elysium (Part A)",
+    "Sword and Shield Ultimate Plus",
+    "GS Chronicles",
+    "SoulGold",
+    "Glazed",
+    "Emerald Kaizo",
+    "Emerald Legacy",
+    "Modern Emerald",
+    "Platinum Emerald",
+    "Epsilon Emerald",
+    "Emerald Imperium",
+    "Emerald Seaglass",
+    "Lazarus",
+    "Dreamstone Mysteries",
+    "R.O.W.E.",
+    "Monomyth",
+    "Journey",
+    "Super Emerald",
+    "PureRed / PureBlue / PureGreen",
+    "Yellow Legacy",
+    "Red Gen II Graphics",
+    "Brown",
+    "Crystal Legacy",
+    "Ambrosia"
+   ],
+   "some": [
+    "Generation 3 Evolved",
+    "Quetzal",
+    "Super Mariomon"
+   ],
+   "without": [
+    "Heart and Soul Legends",
+    "Celia's Stupid Romhack",
+    "Clover",
+    "Crystal Advance Redux",
+    "Rhythm",
+    "Oops All Eevees!",
+    "Super Dark Worship",
+    "Azoth",
+    "FireRed & LeafGreen+",
+    "Pisces",
+    "Ceruleum",
+    "RecordKeepers",
+    "Too Many Types 2",
+    "Moemon Quetzal",
+    "Elite Redux",
+    "Team Rocket Dragonsden",
+    "Wishes of Tomorrow",
+    "Crestfall",
+    "Petalburg Dynasty",
+    "Mercury",
+    "Homestead",
+    "RougeRogue",
+    "Emerald Rogue",
+    "Yellow Gen II Graphics",
+    "Shin Pokémon Red",
+    "Shin Pokémon Blue",
+    "Green (Translated)",
+    "Crystal Clear",
+    "Prism",
+    "Polished Crystal"
+   ],
+   "on": {
+    "android": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "ios": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-pc": {
+     "gb": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Fewer ROM hacks than on Android."
+     },
+     "gba": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Fewer ROM hacks than on Android."
+     }
+    },
+    "linux-handheld": {
+     "gb": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Fewer ROM hacks than on Android."
+     },
+     "gba": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Fewer ROM hacks than on Android."
+     }
+    },
+    "windows": {
+     "gb": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Fewer ROM hacks than on Android."
+     },
+     "gba": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Fewer ROM hacks than on Android."
+     }
+    },
+    "mac": {
+     "gb": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Fewer ROM hacks than on Android."
+     },
+     "gba": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Fewer ROM hacks than on Android."
+     }
+    },
+    "switch": {
+     "gb": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Fewer ROM hacks than on Android."
+     },
+     "gba": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Fewer ROM hacks than on Android."
+     }
+    },
+    "3ds": {
+     "gb": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Fewer ROM hacks than on Android."
+     },
+     "gba": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Fewer ROM hacks than on Android."
+     }
+    },
+    "vita": {
+     "gb": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Fewer ROM hacks than on Android."
+     },
+     "gba": {
+      "state": "part",
+      "since": "1.7.3",
+      "note": "Fewer ROM hacks than on Android."
+     }
+    }
+   }
+  },
+  {
    "id": "turbo",
    "group": "look",
    "label": "TURBO A AND B",
@@ -16935,6 +17415,44 @@
   ],
   "note": "Most DS hacks still get the battle buttons and the floating menus.",
   "reads": {
+   "Diamond / Pearl": {
+    "since": "1.7.3",
+    "has": [
+     "party",
+     "dex",
+     "map",
+     "area-map",
+     "guide",
+     "bag",
+     "boxes",
+     "box-moves",
+     "battle-info",
+     "battle-focus",
+     "battle-controls",
+     "battle-switch",
+     "battle-buttons",
+     "last-ball",
+     "nuzlocke",
+     "hunt",
+     "hud",
+     "status-bar",
+     "auto-run",
+     "wild-encounters",
+     "pc",
+     "fly",
+     "flight-area",
+     "shiny-alert",
+     "game-clock",
+     "low-hp-beep",
+     "exp-share",
+     "scene-speeds",
+     "expand",
+     "zoom",
+     "look-around"
+    ],
+    "later": {},
+    "without": {}
+   },
    "Boundless Black 2": {
     "since": "1.7.2",
     "has": [

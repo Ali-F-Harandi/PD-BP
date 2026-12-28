@@ -1,0 +1,28 @@
+# Pokémon Azul Agua beta 1.4's records (its config: gamedata/gen3/hacks/azul_agua.toml).
+
+# The seen bits sit one byte later than FireRed's; both SaveBlock1 copies hold the same bytes, and caught is a subset.
+[record.AZUL_AGUA_DEX_FLAGS]
+schema = 'gen3_dexflags'
+block = 'DexFlagBlock.SAVE_BLOCK_2'
+seen = 0x5D
+caught = 0x28
+bytes = 52
+seenCopies = [0x5F8, 0x3A6C]
+
+# Its gPokedexEntries are rev 0's 0x24 bytes, but a u16 id stands where the category's text was, into a table of 20-byte
+# names (entry 1: id 1, SEED, 0.7 m, 6.9 kg). TM / HM learnsets by BULBASAUR's bytes, sTMHMMoves by its moves. Its
+# evolutions aren't rev 0's rows, and its footprints weren't found.
+[record.POKEDEX_AZUL_AGUA]
+schema = 'gen3_pokedex'
+entries = 0x0875B5D8
+entryCategoryNames = 0x0873EA44
+entryCategoryLen = 20
+frontPics = 0x082E0684
+palettes = 0x082E2948
+speciesInfo = 0x08772BD4
+speciesToNational = 0x0877005C
+abilityNames = 0x082BE9A4
+footprints = 0
+tmhmLearnsets = 0x08770FE4
+tmhmMoves = 0x0873E308
+flags = 'AZUL_AGUA_DEX_FLAGS'

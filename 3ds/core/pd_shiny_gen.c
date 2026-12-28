@@ -48,6 +48,7 @@ const struct pd_shiny_rom pd_shiny_roms[] = {
     {"7c7107b87c3ccf6e3dbceb9cf80ceeffb25a1857", 8, false, false, true}, // BPRJ1 Pocket Monsters - FireRed (Japan) (Rev 1)
     {"ab8f6bfe0ccdaf41188cd015c8c74c314d02296a", 8, false, false, true}, // BPRS0 Pokemon - Edicion Rojo Fuego (Spain)
     {"a7c4e34fafb53f2d5283eb6d43dad285c0dd40a8", 8, false, false, false}, // Emerald Kaizo v2.0
+    {"2a15013b8f8729a903f3b467d6fbee5657a53870", 256, false, false, false}, // RiverTeal (2026-12-07) (its own odds: a shiny value up to 255, 1 in 256)
     {"cbd71af65ee3dcd53280a6a12014bfb11e8f626a", 8, false, false, false}, // Emerald Legacy v1.1.4
     {"67f44fb4cdbb16c0d1a495ac219f2979b1e3005f", 8, false, false, false}, // Recharged Emerald v2.2.5, the original rule (*)
     {"56c9777215f5be627f7c3099e68985aefc10f2b7", 8, false, false, false}, // Recharged Emerald v2.2.8, the original rule (*)
@@ -58,7 +59,9 @@ const struct pd_shiny_rom pd_shiny_roms[] = {
     {"79ee6df0869c1773c8c6a5f764afc1f8d833d8bb", 8, false, true, false}, // Heart and Soul v2.0.6 (its box's shinyModifier: HNS_PARTY_MON)
     {"033d05374ae34eb84fae62c693ca8f3da23dd1bd", 8, false, false, false}, // FireRed Rocket Edition
     {"1ee1557db1e4c2e0e94c6306efcc40506bc40cc9", 8, false, false, false}, // Ash Gray v4.5.3
+    {"b7d14d9f01a3a6ba502a9927c61dd0ccca1e469b", 8, false, false, false}, // FireRed Reignited v2.19.5
     {"92ed82145c013069472153391c7aab1cfbf37b75", 8, false, false, false}, // Ash Gray Fork Bug Fix v1.0
+    {"32deb6855a9893d10a0bf8136c113de738b4c83a", 255, false, false, false}, // Phoenix Red v2.0 (its own odds: a shiny value up to 254, 1 in about 257)
     {"be5033598e91d0e80fa93e551406f02a7876d7c2", 8, false, false, false}, // Recharged Yellow v1.8.0, the original rule (*)
     {"ac30d1ed80e75104a3fb92f71e2b9a51c26e80c8", 8, false, false, false}, // Recharged Yellow v1.9.0, the original rule (*)
     {"7d9fae6cf31c07bc7fa5cf7afe137ad5385cefb1", 8, false, false, false}, // Recharged Yellow v1.9.4, the original rule (*)
@@ -83,6 +86,7 @@ const struct pd_shiny_rom pd_shiny_roms[] = {
     {"b9f4d332d30fc88c379f9e037f9eae3b2755ead4", 16, false, true, false}, // Emerald Seaglass v3.0 (expansion)
     {"3fa8e61ec1727cc51540c54677623f736a446e1b", 16, false, true, false}, // Too Many Types 2 v1.5.2 (expansion)
     {"1d20091c4d936f5eb122db8780554dd0829ffb63", 36, false, true, false}, // Emerald Imperium v1.3.1 (35 shiny, 36 not, on the save checked) (expansion)
+    {"4a0eb6afb076aad32deadf8531da8dc8d2929cbf", 256, false, true, false}, // Wishes of Tomorrow v1.3.2 (its own 1 in 256) (expansion)
     {"06e79d12afa578db97c23c1f7ba771fe2f8fe905", 16, false, true, false}, // Super Mariomon v1.5.2 (expansion)
     {"831fe0f97301f17b24a9cd4a64ef0520835c4dde", 16, false, true, false}, // Super Mariomon v1.5.1 (expansion)
     {"c2ee8cc6b0a80bde0f4fb0d4a2e1fb984bccec77", 16, false, true, false}, // Super Mariomon v1.4.2 (expansion)

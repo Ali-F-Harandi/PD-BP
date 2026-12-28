@@ -173,18 +173,8 @@ class EmulatorEngine(
 
     /** AUTO-RUN: B held for the player while walking on the field (holding B walks); never on a bike or in a menu. */
     private val autoRun get() = gameOptions.autoRun
-    /** The running game runs by itself ([com.pokedaisy.app.companion.data.GAMES_WITH_OWN_AUTO_RUN]): flipping B there walks. */
-    private var cachedAutoRunGame: com.pokedaisy.app.companion.data.GameKind? = null
-    private var cachedOwnAutoRun = false
-    private val ownAutoRun: Boolean
-        get() {
-            val g = com.pokedaisy.app.companion.data.activeGame
-            if (g !== cachedAutoRunGame) {
-                cachedAutoRunGame = g
-                cachedOwnAutoRun = g in com.pokedaisy.app.companion.data.GAMES_WITH_OWN_AUTO_RUN
-            }
-            return cachedOwnAutoRun
-        }
+    /** The running game runs by itself ([com.pokedaisy.app.companion.data.gameRunsByItself]): flipping B there walks. */
+    private val ownAutoRun: Boolean get() = com.pokedaisy.app.companion.data.gameRunsByItself
 
     /** The game's own region map (a Town Map, the Fly map) is up: [RegionMapWatch], GBA only. */
     @Volatile var regionMapOpen = false
@@ -287,6 +277,10 @@ class EmulatorEngine(
 
     /** What fast-forward sounds like (Settings: STEADY / SPED-UP / OFF). */
     @Volatile var ffMusicMode = FfMusicMode.STEADY
+
+    /** FF SOUNDS: the game's sound effects over STEADY's song, where they can be told from its music ([ffSoundsSupported]). */
+    @Volatile var ffSounds = false
+    val ffSoundsSupported: Boolean get() = musicSource?.effectChannels != null
 
     /** The game's own audio is paused this frame (FF with a STEADY clip or none yet, slow-mo, rewind, a held frame). */
     @Volatile var gameAudioPaused = false
@@ -648,6 +642,13 @@ class EmulatorEngine(
 
     /** DS CPU BOOST ([Prefs.dsCpuBoost]): the emulated ARM9 at twice the DS's clock, set between frames. */
     @Volatile var ndsCpuBoost = true
+    /** GBA SLOT: the GBA game in the DS's Slot 2 at the next start, null = none. */
+    @Volatile var gbaSlot: com.pokedaisy.app.companion.data.save.GbaSlotHost? = null
+    /** The one in it now, and frames since its save was last asked for. Emu thread. */
+    private var gbaSlotIn: com.pokedaisy.app.companion.data.save.GbaSlotHost? = null
+    private var gbaSlotTick = 0
+    /** The DS game changed the GBA game's save: written or not. From the emu thread, also as the game closes. */
+    @Volatile var onGbaSlotStored: ((com.pokedaisy.app.companion.data.save.GbaSlotHost.Stored) -> Unit)? = null
     /** DS 60 FPS ([Prefs.dsSmooth]): in-between 3D scenes, set between frames. */
     @Volatile var ndsSmooth = false
     /** BATTLE ZOOM ([Prefs.battleZoom], percent): a Gen 5 battle's 3D further back (melonDS, DSperate), set between frames. */
@@ -881,7 +882,7 @@ class EmulatorEngine(
     }
 
     private fun withSoundNote(label: String, speed: Float): String =
-        listOfNotNull(label, PlaybackPolicy.soundNote(speed, ffMusicMode)?.let { tr(it) }).joinToString("\n")
+        listOfNotNull(label, PlaybackPolicy.soundNote(speed, ffMusicMode, ffSounds && ffSoundsSupported)?.let { tr(it) }).joinToString("\n")
 
     /** What a game that starts at another speed than 1x says: GAME SPEED (kept per game) or the FF toggle, left on last time. */
     val startSpeedNotice: String? get() = when {
@@ -1285,6 +1286,9 @@ class EmulatorEngine(
         ndsScaleSet = -1
         MgbaCore.pkNdsSetCore(ndsCore)
         MgbaCore.pkNdsSetLanguage(MgbaCore.dsFirmwareLanguage(com.pokedaisy.app.companion.i18n.L10n.language))
+        val slotCart = gbaSlot?.open()
+        gbaSlotIn = gbaSlot.takeIf { slotCart != null }
+        MgbaCore.pkNdsSetSlot2(slotCart?.rom, slotCart?.save)
         if (!MgbaCore.pkInit(rom.absolutePath, save.absolutePath)) {
             loadError = "mGBA could not load ${rom.name}"
             gameSession.close()
@@ -1589,6 +1593,8 @@ class EmulatorEngine(
         var frameCoop: CoopFrameHook? = null
         var speed = 1f
         var wantPaused = false
+        /** The core leaves its music out (FF SOUNDS): told only when it changes. */
+        var effectsOnly = false
         var perFrame = 0
         var dsBattleExitPollPending = false
 
@@ -2182,8 +2188,16 @@ class EmulatorEngine(
             // only as SPED-UP (which STEADY falls back to only for a song or ROM it can't
             // render). Slow-mo stays muted.
             val spedUp = speed > 1f && clip == null && !PlaybackPolicy.muteFastAudio(speed, mode) && !awaitingClip && !dsMusicOn
+            // FF SOUNDS: the game's own audio plays along with the clip (or its wait), its music channels left out. At
+            // SMART's 1x too, where the clip plays on.
+            val effects = if (ffSounds && (clip != null || awaitingClip)) musicSource?.effectChannels else null
+            if ((effects != null) != effectsOnly) {
+                effectsOnly = effects != null
+                if (effects != null) MgbaCore.pkGbEffectsOnly(effects.flags, effects.stride, effects.mask, effects.alarm)
+                else MgbaCore.pkGbEffectsOnly(0, 0, 0, 0)
+            }
             wantPaused = rewinding || battleInput.holdFrame ||
-                !((speed == 1f && clip == null) || spedUp || dsMusicOn)
+                !((speed == 1f && clip == null) || spedUp || dsMusicOn || effectsOnly && speed >= 1f)
         }
 
         /** 1x's pacing (vsync or the timer), FF's groups and the track's buffer / volume / pause. */
@@ -2655,6 +2669,16 @@ class EmulatorEngine(
         playback.cancelFieldActions()
         val n = MgbaCore.pkFinishSave(600)
         if (n > 0) Log.i("pokedaisy", "let the game finish its save: $n frames")
+        storeGbaSlot()
+    }
+
+    /** GBA SLOT: a save the DS game changed goes to the GBA game's file, on this thread - it happens once a migration, on the
+     * game's "saving" screen, and nothing may stop the core or take a state between the two saves. */
+    private fun storeGbaSlot() {
+        val slot = gbaSlotIn ?: return
+        val chip = MgbaCore.pkNdsSlot2Save() ?: return
+        val stored = slot.store(chip)
+        runCatching { onGbaSlotStored?.invoke(stored) }
     }
 
     /** Loads [cheatText] into the core (emu thread). Achievements pause while any is in. */
@@ -2700,6 +2724,43 @@ class EmulatorEngine(
         }, "pokedaisy-backup").start()
     }
 
+    /** Gold / Silver / Crystal's clock as it is, or null with no save loaded. Emu thread. */
+    fun readGen2Clock(): com.pokedaisy.app.companion.data.Gen2Clock.Reading? {
+        val count = MgbaCore.pkGbClock().takeIf { it >= 0 } ?: return null
+        return com.pokedaisy.app.companion.data.Gen2Clock.start(InProcessReader)
+            ?.let { com.pokedaisy.app.companion.data.Gen2Clock.Reading(count, it) }
+    }
+
+    /** SET CLOCK ([com.pokedaisy.app.companion.data.Gen2Clock]): the cartridge's clock put on the device's day and time, GAME CLOCK's
+     *  pick kept on top. The save file is backed up first, whatever SAVE BACKUPS says, and only the clock after its data
+     *  changes, when the game saves next. [pick]: the CLOCK action's instead; an hour or the device's time ends GAME CLOCK's
+     *  shift first. [done] runs on the emu thread. */
+    fun setGen2Clock(pick: com.pokedaisy.app.companion.data.Gen2Clock.Pick? = null, done: (com.pokedaisy.app.companion.data.Gen2Clock.Result) -> Unit) {
+        postToEmu {
+            if (MgbaCore.pkSaveDirty()) return@postToEmu setGen2Clock(pick, done)   // the game is writing it: a frame later
+            val clock = com.pokedaisy.app.companion.data.Gen2Clock
+            val start = readGen2Clock()?.start
+            val save = playSave
+            // The clock as it is once GAME CLOCK's shift is off, where the pick ends it.
+            fun reading(): com.pokedaisy.app.companion.data.Gen2Clock.Reading? {
+                if (pick != null && pick !is com.pokedaisy.app.companion.data.Gen2Clock.Pick.Day) {
+                    com.pokedaisy.app.companion.data.gameClockShiftSeconds = 0L
+                    MgbaCore.pkSetClockOffset(0L)
+                }
+                return readGen2Clock()
+            }
+            done(when {
+                start == null -> com.pokedaisy.app.companion.data.Gen2Clock.Result.NOT_LOADED
+                save != null && save.length() > 0L && !SaveBackups.has(save) -> com.pokedaisy.app.companion.data.Gen2Clock.Result.NO_BACKUP
+                reading()?.let { r ->
+                    MgbaCore.pkSetGbClock(clock.count(r, pick ?: com.pokedaisy.app.companion.data.Gen2Clock.Pick.Device, com.pokedaisy.app.companion.data.gameNow()))
+                } == true ->
+                    com.pokedaisy.app.companion.data.Gen2Clock.Result.SET
+                else -> com.pokedaisy.app.companion.data.Gen2Clock.Result.NOT_LOADED
+            })
+        }
+    }
+
     /** AUTO STATE: the resume snapshot, between frames, once [autoStateEveryMs] of play have gone by and the game isn't
      *  writing its save (the snapshot carries the save; a resume checks it against the file). The write keeps the last
      *  good snapshot until the new one is whole (StateFiles.writeState). Not while a battle switch holds the frame. */
@@ -2734,6 +2795,7 @@ class EmulatorEngine(
             }
         }
         backupWhilePlaying()
+        if (gbaSlotIn != null && ++gbaSlotTick >= 30) { gbaSlotTick = 0; storeGbaSlot() }
         autoState()
         // CHEATS > BUILT IN: between frames, a GBA game the companion maps (its battle by gMain.inBattle, FfMenuWatch), or a
         // Gen 5 / Gen 4 DS game (its battle read from the running proc / the field's child app, BuiltInCheats.stepGen5 / stepGen4).

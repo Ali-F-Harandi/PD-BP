@@ -216,8 +216,8 @@ against GBA:
 | D5 | ~~GUIDE HERE's PEOPLE (gifts, eggs, trades)~~ done 2026-12-04 for HeartGold / SoulSilver and Platinum, from each map's own script (`gen_gen4_guide.py`: a done mark only where the script names its own got / received flag; daily berry lotteries left out). The generator's Platinum half was ported to the decomp's per-map layout the same day (every committed line reproduced, nothing else changed: a map whose header says `overrideNoEncounters`, Turnback Cave's rooms, keeps no wild list, as the cart's own header table has it). Left: Black / White and their sequels (no decomp: their scripts would have to be read from the cart) | M | |
 | D6 | Move advice card on the HUD | M | Needs the DS games' "forget a move" screen read from memory, per cart: not the small job first thought |
 | D7 | Guides, ~~move stats~~ and SUGGESTIONS for the hacks (Renegade, Redux, Origin, Heartfelt, Sacred / Storm, Boundless). Move stats done 2026-12-15 (`DsMoveStats.hackStats` from `NdsArt.readHackMoves`: every hack on the retail move records, not Origin), so LEARN and a TM's party row give verdicts there | M | Read the cart's own tables as `NdsArt` does for names |
-| D8 | AREA map | L | A DS map renderer; later |
-| D9 | Diamond / Pearl: battle, map, dex, guide, every feature | L | Platinum's code at other addresses |
+| D8 | AREA map | L | Built 2026-12-24 from the movement grids (`DsAreaMap.kt`), a plan of the place; not its 3D picture |
+| D9 | ~~Diamond / Pearl: battle, map, dex, guide~~, every feature | L | Platinum's code at other addresses. The four done 2026-12-24 for the USA carts (ROM_FEATURES note 67); the code helpers and the other languages are left |
 
 ### 2b. Bugs found while listing
 

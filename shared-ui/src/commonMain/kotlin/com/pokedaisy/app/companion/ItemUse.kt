@@ -10,6 +10,12 @@ import com.pokedaisy.app.companion.data.PartyTargets
  * The `can*` / [marked] answers are the ROM's (they don't change in a battle or a menu, where a
  * tap gets NOT NOW); every [done] runs on the main thread. */
 interface ItemUse {
+    /** SAVE GAME: the game's own save can be run here ([GameSaveAction]). */
+    fun canSaveGame(): Boolean = false
+
+    /** Saves the game as its START menu's SAVE does. */
+    fun saveGame(done: (com.pokedaisy.app.companion.data.GameSaveResult) -> Unit) = done(com.pokedaisy.app.companion.data.GameSaveResult.FAILED)
+
     /** Newly available item actions on this host. */
     val actionBadge: String? get() = null
     fun useBadge(itemId: Int): String? = null

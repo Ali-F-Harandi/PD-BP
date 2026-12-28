@@ -54,7 +54,7 @@ enum pd_journey_met { PD_MET_NOT_YET, PD_MET_CAUGHT, PD_MET_FOUGHT, PD_MET_GONE 
 #define PD_JOURNEY_ITEMS 640
 #define PD_JOURNEY_TEAMS 50
 
-struct pd_journey_left { int species, level, levelNow; char name[24]; }; // the name as written, "" = none
+struct pd_journey_left { int species, level, levelNow; char name[40]; }; // the name as written, "" = none
 struct pd_journey_day_care {
     const char* name; // where a game has two, NULL = the only one
     int count;
@@ -62,7 +62,7 @@ struct pd_journey_day_care {
     bool egg;
 };
 struct pd_journey_roaming { int species, level, hp, maxHp; bool shiny; }; // maxHp 0 = not known
-struct pd_journey_fame_mon { uint16_t species; uint8_t level; bool shiny, egg; char name[24]; };
+struct pd_journey_fame_mon { uint16_t species; uint8_t level; bool shiny, egg; char name[40]; };
 struct pd_journey_team {
     int number;           // which win, 0 = not known
     int year, month, day; // year 0 = the game keeps no date
@@ -94,9 +94,12 @@ struct pd_save;
 struct pd_ds_save;
 struct pd_ds_cart;
 struct pd_gbs;
+struct pd_ctr_save;
 void pd_journey_gba(struct pd_journey* j, struct pd_save* s);
 void pd_journey_ds(struct pd_journey* j, struct pd_ds_save* s, struct pd_ds_cart* cart);
 void pd_journey_gb(struct pd_journey* j, struct pd_gbs* s);
+// X, Y, Omega Ruby and Alpha Sapphire: the Day Care and the Hall of Fame alone. false = none of it is known (Sun and later).
+bool pd_journey_ctr(struct pd_journey* j, const struct pd_ctr_save* s);
 
 // NULL = done in the save [j] was just read from, else why not. The caller reads [j] again after.
 const char* pd_journey_bring_back(struct pd_journey* j, int once);

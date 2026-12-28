@@ -1,6 +1,7 @@
 package com.pokedaisy.app.companion.ui
 
 import androidx.compose.ui.layout.onPlaced
+import com.pokedaisy.app.companion.data.isDsGame
 import com.pokedaisy.app.companion.SharedSetting
 
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -183,6 +184,7 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "FF SPEED" to "fast forward speed rate cap multiplier turbo",
     "FF MODE" to "smart fast forward menus battles normal",
     "FF MUSIC" to "fast forward audio sound music steady sped up mute",
+    "FF SOUNDS" to "fast forward audio sound effects sfx cries attacks battle steady",
     "REWIND" to "rewind undo go back time",
     "TOUCH CONTROLS" to "touch controls on screen controls virtual gamepad overlay touch buttons layout edit move resize size scale opacity transparency see through haptic haptics vibration vibrate turbo dpad d-pad stick analog analogue joystick thumbstick circle pad slide pad 3ds fade hide phone look colors colours style theme skin skins deltaskin delta left handed lefty mirrored",
     "LOOK" to "style appearance glass solid outline console window touch controls buttons hud",
@@ -316,6 +318,7 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "FIELD POISON" to "field poison overworld walking damage poisoned steps faint hurt outside battle",
     "ALWAYS CATCH" to "always catch never miss poke ball pokeball catch rate capture guaranteed sure catch break free",
     "GAME CLOCK" to "clock time day night morning rtc time of day evolution berries hour change time",
+    "SET CLOCK" to "set clock time day weekday wrong day wrong time fix correct sync device real rtc retroarch week",
     "SEASON" to "season spring summer autumn fall winter month deerling sawsbuck",
     "EASY FISHING" to "fishing rod bite always bites nibble firered style fish easier hooked one round",
     "MIRAGE ISLAND" to "mirage island route 130 appear appears always there hidden island secret berry daily",
@@ -401,7 +404,7 @@ val SETTINGS_PAGES: Map<String, List<String>> = mapOf(
     QOL_PAGE to listOf(
         "WILD ENCOUNTERS", "INSTANT TEXT", "AUTO-RUN", "RUN INDOORS", "RUNNING SHOES", "AUTO REFILL", "REUSABLE TMS", "NO HMS NEEDED",
         "EXP SHARE", "LEVEL CAP", "LEVEL UP ALL", "TRADE EVOS", "QUICK HATCH", "WILD PIN", "OTHER VERSION", "SHINY ODDS", "SHINY ALERT", "UNCAUGHT ALERT", "ALWAYS CATCH", "EASY FISHING", "MIRAGE ISLAND", "SKIP NICKNAMES", "BOSS RETRY", "UNDO TURN", "LOW HP BEEP",
-        "FIELD POISON", "GAME CLOCK", "SEASON",
+        "FIELD POISON", "GAME CLOCK", "SET CLOCK", "SEASON",
     ),
     // The rarer rows of a group that would pass MAX_GROUP_ROWS (2026-12-24).
     EXPAND_PAGE to listOf("AUTO ZOOM IN", "AUTO ZOOM", "EXPAND MENUS", "LOOK AROUND"),
@@ -1243,18 +1246,22 @@ fun settingsLookRows(changed: () -> Unit): List<SettingRow> {
     )
 }
 
+/** The two rows' tag while a DS game runs: the AREA map came to those later. */
+private fun dsAreaMapBadge(): String? = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.DS_AREA_MAP)
+    ?.takeIf { com.pokedaisy.app.companion.data.activeGame.isDsGame }
+
 /** COMPANION > MAP OPENS ON, on both screens ([AreaMapChoice.mode]): a tap opens [pick], the screen's pick-list of
  *  [MapOpensOn]. */
 fun mapOpensOnRow(pick: () -> Unit): SettingRow = SettingRow(
     tk("MAP OPENS ON"), AreaMapChoice.mode.label, subtitle = "The MAP tab's first map in caves, buildings and towns",
-    labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.MAP_OPENS_ON),
+    labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.MAP_OPENS_ON) ?: dsAreaMapBadge(),
 ) { pick() }
 
 /** COMPANION > MAP ITEMS, on both screens ([AreaMapChoice.items]): ON shows the item balls and hidden items on the AREA map
  *  and the HUD's minimap; a tap flips it, then [changed] redraws the list. */
 fun mapItemsRow(changed: () -> Unit): SettingRow = SettingRow(
     tk("MAP ITEMS"), if (AreaMapChoice.items) tk("ON") else tk("OFF"), subtitle = "Item balls and hidden items on the AREA map",
-    labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.MAP_ITEMS),
+    labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.MAP_ITEMS) ?: dsAreaMapBadge(),
 ) { AreaMapChoice.pickItems(!AreaMapChoice.items); changed() }
 
 /** COMPANION > GUIDE HINTS, on both screens ([GuideHints]): OFF, a GUIDE entry's first tap shows its answer. */
@@ -1416,6 +1423,7 @@ fun fontSubtitle(): String =
 fun cameraNotchRow(avoid: Boolean, set: (Boolean) -> Unit): SettingRow = SettingRow(
     tk("CAMERA NOTCH"), if (avoid) tk("AVOID") else tk("IGNORE"), subtitle = "Keep the game clear of the front camera",
     labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.CAMERA_NOTCH),
+    setting = com.pokedaisy.app.companion.SharedSetting.CAMERA_NOTCH,
 ) { set(!avoid) }
 
 /** SETTINGS > DETAILED LOG, under SEND A BUG REPORT on both screens ([com.pokedaisy.app.companion.DetailedLog]). */

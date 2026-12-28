@@ -65,7 +65,7 @@ class GameSettingsTest {
 
     @Test fun everyKeyIsAPrefsKey() {
         // A typo here would make a setting silently stay every game's.
-        val known = setOf("ff_max_speed", "ff_mode", "ff_music_mode", "ff_music_enabled", "scene_speed_battle", "scene_speed_text",
+        val known = setOf("ff_max_speed", "ff_mode", "ff_music_mode", "ff_music_enabled", "ff_sounds", "scene_speed_battle", "scene_speed_text",
             "scene_speed_menu", "scene_speed_bike", "scene_speed_surf", "rewind", "game_aspect", "stretch_game", "expand_zoom_on_text",
             "expand_zoom_text", "expand_zoom_menu", "expand_zoom_battle", "expand_zoom_other",
             "look_around", "overlay", "screen_filter", "grid_strength", "smoothing", "gba_colors", "unlit_screen", "wild_encounters",

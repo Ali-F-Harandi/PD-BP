@@ -50,7 +50,7 @@ label = "DEX"
 says = "The game's own Pokédex, filled in by your save, with where each Pokémon lives and how it evolves."
 systems = ["gb", "gba", "ds", "3ds"]
 manual = "dex.md"
-new = ["SUMMARY_DEX", "DEX_EGG_MOVES"]
+new = ["SUMMARY_DEX", "DEX_EGG_MOVES", "DP_TABS"]
 tab = "Dex"
 [feature.on]
 android = "yes"
@@ -103,16 +103,24 @@ id = "area-map"
 group = "companion"
 label = "AREA MAP"
 says = "A cave's, a building's or a town's own map, with its items marked."
-systems = ["gb", "gba"]
+systems = ["gb", "gba", "ds"]
 manual = "map.md#caves-and-buildings-the-area-map"
 column = "Area map"
 labels = ["MAP OPENS ON", "MAP ITEMS"]
-new = ["MAP_OPENS_ON", "MAP_ITEMS"]
+new = ["MAP_OPENS_ON", "MAP_ITEMS", "DS_AREA_MAP"]
 flag = { core = "areaMapSupported" }
 [feature.on]
-android = "yes"
-ios = "yes"
+android = [
+    { since = "yes", systems = ["gb", "gba"] },
+    { since = "1.7.3", systems = ["ds"] },
+]
+ios = [
+    { since = "yes", systems = ["gb", "gba"] },
+    { since = "1.7.3", systems = ["ds"] },
+]
 desktop = "1.7.2"
+ds-melonds = "1.7.3"
+ds-dsperate = "1.7.3"
 homebrew = "1.7.3"
 vita = "1.7.3"
 
@@ -958,7 +966,7 @@ labels = ["EXP SHARE"]
 new = ["EXP_SHARE"]
 flag = { app = "expShareSupported", core = "expShareSupported", ds = "hasExpShare" }
 games = ["gba", "gen1", "gen2", "HeartGold", "SoulSilver", "Green (Translated)", "SoulGold", "Lazarus", "Emerald Seaglass", "Wishes of Tomorrow", "Unbound", "Radical Red", "Amethyst", "Renegade Platinum", "Platinum Kaizo", "Sacred Gold", "Storm Silver", "Blaze Black 2 Redux", "Volt White 2 Redux", "Quetzal", "Moemon Quetzal", "Monomyth", "R.O.W.E.", "Super Mariomon", "Epsilon Emerald", "Pisces", "Platinum Emerald", "Celia's Stupid Romhack", "Team Rocket Dragonsden", "Clover", "Elysium (Part A)", "Elysium (Part B)", "Crystal Advance Redux", "Odyssey", "Let's Go Pikachu / Eevee", "Light and Shadow", "Wild Indigo"]
-some = ["Platinum", "gen5", "Boundless Black 2"]
+some = ["Platinum", "Diamond / Pearl", "gen5", "Boundless Black 2"]
 others = "varies"
 [feature.on]
 android = "1.6.0"
@@ -1393,6 +1401,25 @@ vita = [
     { since = "1.7.3", systems = ["gba"] },
     { since = "1.7.3", state = "part", systems = ["gb"], note = "Gold, Silver and Crystal only." },
 ]
+
+[[feature]]
+id = "set-clock"
+group = "helpers"
+label = "SET CLOCK"
+says = "Change the weekday or time in Gold, Silver and Crystal, or set them to your device's."
+systems = ["gb"]
+manual = "controls.md#set-clock"
+labels = ["SET CLOCK"]
+new = ["SET_CLOCK", "QUICK_CLOCK"]
+games = ["Gold / Silver", "Crystal"]
+without = ["gen1"]
+others = "no"
+[feature.on]
+android = "1.7.3"
+ios = "no"
+desktop = "no"
+homebrew = "no"
+vita = "no"
 
 # ==== Makeover ======================================================================================================
 
@@ -2016,6 +2043,23 @@ homebrew = "no"
 vita = "no"
 
 [[feature]]
+id = "ff-sounds"
+group = "speed"
+label = "FF SOUNDS"
+says = "The game's own sounds play over the steady music while you fast-forward."
+systems = ["gb"]
+manual = "fast-forward.md#music-while-fast-forwarding-ff-music"
+needs = "nothing"
+new = ["FF_SOUNDS"]
+flag = { shared = "FF_SOUNDS" }
+[feature.on]
+android = "1.7.3"
+ios = "no"
+desktop = "no"
+homebrew = "no"
+vita = "no"
+
+[[feature]]
 id = "rewind"
 group = "speed"
 label = "REWIND"
@@ -2123,7 +2167,7 @@ desktop = [
     { since = "1.6.2", systems = ["gba"] },
     { since = "1.7.3", systems = ["gb"] },
 ]
-desktop-3ds = "no"
+desktop-3ds = { since = "1.7.3", state = "part", note = "Sun, Moon, Ultra Sun and Ultra Moon saves can only be looked at." }
 ds-melonds = "1.7.1"
 ds-dsperate = "1.7.1"
 homebrew = [
@@ -2148,8 +2192,8 @@ new = ["GIFT_CARDS"]
 [feature.on]
 android = "1.7.3"
 ios = "1.7.3"
-ds-melonds = "no"
-ds-dsperate = "no"
+ds-melonds = "1.7.3"
+ds-dsperate = "1.7.3"
 
 [[feature]]
 id = "journey"
@@ -2172,7 +2216,7 @@ ds-melonds = "1.7.3"
 ds-dsperate = "1.7.3"
 homebrew = { since = "1.7.3", systems = ["gb", "gba"] }
 vita = { since = "1.7.3", systems = ["gb", "gba"] }
-desktop-3ds = "no"
+desktop-3ds = { since = "1.7.3", state = "part", note = "Day Care and Hall of Fame only, in X, Y, Omega Ruby and Alpha Sapphire." }
 
 [[feature]]
 id = "memory-link"
@@ -2187,8 +2231,8 @@ new = ["MEMORY_LINK"]
 [feature.on]
 android = "1.7.3"
 ios = "1.7.3"
-ds-melonds = "no"
-ds-dsperate = "no"
+ds-melonds = "1.7.3"
+ds-dsperate = "1.7.3"
 
 [[feature]]
 id = "set-text"
@@ -2212,7 +2256,7 @@ ds-melonds = "1.7.3"
 ds-dsperate = "1.7.3"
 homebrew = { since = "1.7.3", state = "part", systems = ["gb", "gba"], note = "CHECK only: there's no clipboard here to copy to or paste from." }
 vita = { since = "1.7.3", state = "part", systems = ["gb", "gba"], note = "CHECK only: there's no clipboard here to copy to or paste from." }
-desktop-3ds = "no"
+desktop-3ds = { since = "1.7.3", state = "part", note = "Sun, Moon, Ultra Sun and Ultra Moon Pokémon can be copied and checked, not changed." }
 
 [[feature]]
 id = "save-view"
@@ -2226,10 +2270,10 @@ new = ["SAVE_VIEW"]
 [feature.on]
 android = "1.7.3"
 ios = "1.7.3"
-desktop = "no"
-desktop-3ds = "no"
-ds-melonds = "no"
-ds-dsperate = "no"
+desktop = "1.7.3"
+desktop-3ds = "1.7.3"
+ds-melonds = "1.7.3"
+ds-dsperate = "1.7.3"
 homebrew = "no"
 vita = "no"
 
@@ -2258,7 +2302,7 @@ desktop = [
     { since = "1.6.2", systems = ["gba"] },
     { since = "1.7.3", systems = ["gb"] },
 ]
-desktop-3ds = "no"
+desktop-3ds = { since = "1.7.3", state = "part", note = "X, Y, Omega Ruby and Alpha Sapphire." }
 ds-melonds = "1.7.1"
 ds-dsperate = "1.7.1"
 homebrew = [
@@ -2295,7 +2339,7 @@ desktop = [
     { since = "1.6.2", systems = ["gba"] },
     { since = "1.7.3", systems = ["gb"] },
 ]
-desktop-3ds = "no"
+desktop-3ds = { since = "1.7.3", state = "part", note = "X, Y, Omega Ruby and Alpha Sapphire. Sun, Moon and the Ultra games only show what's missing." }
 ds-melonds = "1.7.1"
 ds-dsperate = "1.7.1"
 homebrew = [
@@ -2352,7 +2396,7 @@ desktop = [
     { since = "1.7.1", systems = ["gba"] },
     { since = "1.7.3", systems = ["gb"] },
 ]
-desktop-3ds = "no"
+desktop-3ds = "1.7.3"
 ds-melonds = "1.7.1"
 ds-dsperate = "1.7.1"
 homebrew = [
@@ -2379,6 +2423,22 @@ android = "1.6.0"
 ios = "1.7.0"
 ds-melonds = "1.7.1"
 ds-dsperate = "1.7.1"
+
+[[feature]]
+id = "gba-slot"
+group = "saves"
+label = "GBA SLOT"
+says = "A GBA game in the DS's second slot."
+systems = ["ds"]
+manual = "save-trade.md#a-gba-game-in-the-dss-second-slot"
+games = ["Diamond / Pearl", "gen4"]
+others = "no"
+new = ["GBA_SLOT"]
+[feature.on]
+android = "1.7.3"
+ios = "1.7.3"
+ds-melonds = "1.7.3"
+ds-dsperate = "no"
 
 [[feature]]
 id = "poke-transfer"
@@ -2819,6 +2879,25 @@ homebrew = "yes"
 vita = "1.7.2"
 
 [[feature]]
+id = "save-game"
+group = "field"
+label = "SAVE GAME"
+says = "The game's own save, from the quick menu or HOME."
+systems = ["gb", "gba"]
+manual = "controls.md#saving-your-game-from-the-menu"
+new = ["QUICK_SAVE_GAME"]
+games = ["Ruby", "Sapphire", "Emerald", "FireRed", "LeafGreen", "FireRed / Emerald, randomized", "gen1", "gen2", "Unbound", "Radical Red", "Odyssey", "Heart and Soul", "Gaia", "Amethyst", "Orange Islands", "Ultra Violet", "FireRed Rocket Edition", "Ash Gray", "Let's Go Pikachu / Eevee", "Light Platinum", "Elysium (Part A)", "Sword and Shield Ultimate Plus", "GS Chronicles", "SoulGold", "Glazed", "Emerald Kaizo", "Emerald Legacy", "Modern Emerald", "Platinum Emerald", "Epsilon Emerald", "Emerald Imperium", "Emerald Seaglass", "Lazarus", "Dreamstone Mysteries", "R.O.W.E.", "Monomyth", "Journey", "Super Emerald", "PureRed / PureBlue / PureGreen", "Yellow Legacy", "Red Gen II Graphics", "Brown", "Crystal Legacy", "Ambrosia"]
+some = ["Generation 3 Evolved", "Quetzal", "Super Mariomon"]
+without = ["Heart and Soul Legends", "Celia's Stupid Romhack", "Clover", "Crystal Advance Redux", "Rhythm", "Oops All Eevees!", "Super Dark Worship", "Azoth", "FireRed & LeafGreen+", "Pisces", "Ceruleum", "RecordKeepers", "Too Many Types 2", "Moemon Quetzal", "Elite Redux", "Team Rocket Dragonsden", "Wishes of Tomorrow", "Crestfall", "Petalburg Dynasty", "Mercury", "Homestead", "RougeRogue", "Emerald Rogue", "Yellow Gen II Graphics", "Shin Pokémon Red", "Shin Pokémon Blue", "Green (Translated)", "Crystal Clear", "Prism", "Polished Crystal"]
+others = "varies"
+[feature.on]
+android = "1.7.3"
+ios = "1.7.3"
+desktop = { since = "1.7.3", state = "part", note = "Fewer ROM hacks than on Android." }
+homebrew = { since = "1.7.3", state = "part", note = "Fewer ROM hacks than on Android." }
+vita = { since = "1.7.3", state = "part", note = "Fewer ROM hacks than on Android." }
+
+[[feature]]
 id = "turbo"
 group = "look"
 label = "TURBO A AND B"
@@ -2843,7 +2922,7 @@ vita = "1.7.3"
 [[not-feature]]
 why = "How something looks or where it sits: a choice, not something to have or lack"
 labels = ["DUAL-SCREEN LAUNCHER", "IN GAME", "FONT TYPE", "FONT SIZE", "MENU BAR", "MENU BAR SIZE", "TAB BAR", "HOME TAB", "CLICK SOUND", "POKéMON PICTURES", "ITEM POPUPS", "TWEAKS", "CHALLENGE ICONS", "ROTATION", "QUALITY OF LIFE", "BATTLE", "DESCRIPTIONS", "GROUP TABS", "GAME NAMES", "GAME PATHS", "SUPPORTED ONLY", "HIDDEN GAMES"]
-new = ["APP_FONT", "PIXEL_SMALL", "FONT_SIZE", "MORE_FONT_SIZES", "HOME_TAB", "HOME_ACTIONS", "REORDER_TABS", "TAB_ICONS_NAMED", "MORE_TAB", "TAB_BAR_PLACE", "TAB_ICONS", "GAME_LOOK", "LIBRARY_VIEWS", "GAME_NAMES", "GAME_PATHS", "SUPPORTED_ONLY", "ITEM_POPUPS", "POKEMON_PICTURES", "RA_ICONS", "SETTINGS_LOOK", "CAMERA_NOTCH", "GAME_ROTATION", "IOS_CLICK_SOUND", "IOS_SHOWN_SETTINGS", "IOS_GAME_SCREEN", "IPAD_APP_UI"]
+new = ["APP_FONT", "PIXEL_SMALL", "FONT_SIZE", "MORE_FONT_SIZES", "HOME_TAB", "HOME_ACTIONS", "REORDER_TABS", "TAB_ICONS_NAMED", "MORE_TAB", "TAB_BAR_PLACE", "TAB_ICONS", "GAME_LOOK", "LIBRARY_VIEWS", "GAME_NAMES", "GAME_PATHS", "SUPPORTED_ONLY", "ITEM_POPUPS", "POKEMON_PICTURES", "RA_ICONS", "SETTINGS_LOOK", "CAMERA_NOTCH", "IOS_CAMERA_NOTCH", "GAME_ROTATION", "IOS_CLICK_SOUND", "IOS_SHOWN_SETTINGS", "IOS_GAME_SCREEN", "IPAD_APP_UI"]
 
 [[not-feature]]
 why = "Buttons, shortcuts and pages for things that have a row of their own"

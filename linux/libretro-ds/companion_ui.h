@@ -2,6 +2,7 @@
 #pragma once
 #include "companion.h"
 #include "map_view.h"
+#include "area_cart.h"
 #include "dex_view.h"
 #include "bag_view.h"
 #include "battle_taps.h"
@@ -78,6 +79,8 @@ struct DsCompanionUi {
     QolPage, BattlePage,
     // SPEED ON SCREEN, under FPS / CPU: the host draws it (PD_ENV_SET_SPEED_CHIP).
     SpeedChip,
+    // COMPANION's MAP OPENS ON and MAP ITEMS (the AREA map), where the cart's maps read.
+    MapOpensOn, MapItems,
     Rows };
   pd_settings settings{};
   // A host whose picture can EXPAND (the desktop core, the aarch64 DS core's): its SETTINGS gain ASPECT, and it lays the
@@ -191,7 +194,9 @@ struct DsCompanionUi {
   int layout=0, autoBattles=1, companionButton=0, screenButton=1, penSpeed=1, expShare=0;
   int shinyOdds=0; // SHINY ODDS: an index into pd_shiny_odds[]
   // GAME CLOCK / SEASON per DsGame (GameClock.Time / Season ids: 0 = REAL), and the running game's.
-  int clockFor[9]={},seasonFor[9]={}; // by DsGame
+  int clockFor[DS_GAMES]={},seasonFor[DS_GAMES]={}; // by DsGame
+  // INSTANT TEXT and REUSABLE TMS look for Platinum's and HeartGold's own code: not in Gen 5, nor in Diamond / Pearl.
+  bool gen4_patches()const{return !ds_unova(game) && !ds_diamond_pearl(game);}
   int game_clock()const{return clockFor[int(game)];}
   int game_season()const{return ds_unova(game)?seasonFor[int(game)]:0;}
   bool cpuBoost=false;
@@ -229,6 +234,8 @@ struct DsCompanionUi {
   // SPEED OPTIONS / DISPLAY OPTIONS / TWEAKS: their own page over the list, and the row picked on it.
   enum SubPage { SubNone, SubSpeed, SubDisplay, SubTweaks, SubQol, SubBattle };
   int subPage=SubNone, subRow=0;
+  // The page build_order last put a row on, and its place there; SubNone for a row of the list itself.
+  static int page_with(int row,int& at);
   std::string path,error;
   // Per-game settings (SETTINGS FOR): the cart's id (its SHA-1, set by the core before init), its own file
   // (<pokedaisy-ds>/games/<id>.ini), SETTINGS FOR's THIS GAME, and the keys it holds (" key key ").
@@ -257,6 +264,10 @@ struct DsCompanionUi {
   void update_battle();
   void draw(pd_canvas*,const DsCompanion&,bool,const DsMapArt&,const std::vector<std::vector<uint32_t>>&);
   bool control(unsigned pressed); // true closes the companion
+  // The running cart's AREA maps: after set_game, with the cart's file (null = none).
+  void open_areas(const char* romPath);
+  // The HUD minimap's AREA map, where MAP would open on it now; false = the region map.
+  bool area_minimap(const DsCompanion&,const DsMapArt&,pd_area_minimap*);
   // A save / battle read while the game runs: Nuzlocke's encounter and faint checks. The core calls it every half second
   // (only while the run is on), so an encounter counts whether or not the companion is open.
   void nuz_tick(const DsCompanion&, const pd_snapshot&);
@@ -291,6 +302,11 @@ private:
   std::vector<ds_touch_hit> hits; // what the last draw laid out, for the pointer
   size_t overlayHits=0;           // where the choice windows' own targets start in it
   int tapX=0, tapY=0, tapId=-1, tapFrameId=-1, placeFirst=0;
+  std::shared_ptr<DsAreaCart> areas;
+  bool areaPane=false;   // MAP drew an AREA map last, whose buttons are the shared frame's
+  bool areaButton=false; // ... or its region map has AREA MAP
+  int area_picked() const;
+  bool leave_map();
   DsMapViewport mapView{};   // where the MAP tab drew the map last, for a click on it
   // A pull of one of those lists.
   int bagAtKey=-1; // the pocket and order that scroll belongs to

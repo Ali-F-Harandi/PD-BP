@@ -45,6 +45,23 @@ class Gen2MusicTest {
         assertNull(Gen1Music.current(r, GEN2_MUSIC_CRYSTAL_REV1))
     }
 
+    /** FF SOUNDS: wChannel5Flags1 - wChannel8Flags1 (what WaitSFX polls: C1CC, C1FE, C230, C262) and wLowHealthAlarm. */
+    @Test fun effectChannelsAreTheOnesTheGameWaitsOn() {
+        val crystal = GEN2_MUSIC_CRYSTAL_REV1.effectChannels
+        assertEquals(listOf(0xC1CC, 0xC1FE, 0xC230, 0xC262), List(4) { crystal.flags + it * crystal.stride })
+        assertEquals(1, crystal.mask)
+        assertEquals(0xC2A6, crystal.alarm)
+        assertEquals(0xC1A6, Gen1Music.forSha1(TelemetrySampler.GOLD_SHA1)!!.effectChannels.alarm)
+        // A hack's alarm isn't looked up; its channels are the engine's.
+        assertEquals(0, Gen1Music.forSha1(TelemetrySampler.CRYSTAL_LEGACY_V1_3_1_SHA1)!!.effectChannels.alarm)
+        val polished = Gen1Music.forSha1(TelemetrySampler.POLISHED_CRYSTAL_SHA1S.first())!!.effectChannels
+        assertEquals(0xCB86 + 4 * 0x24 to 0x24, polished.flags to polished.stride)
+        // Gen 1: wChannelSoundIDs' CHAN5-8.
+        val red = Gen1Music.forSha1(TelemetrySampler.RED_SHA1)!!.effectChannels
+        assertEquals(listOf(0xC02A, 1, 0xFF, 0), listOf(red.flags, red.stride, red.mask, red.alarm))
+        assertNull(SteadyMusicSource.forCartridge(gba = true) { null }!!.effectChannels)
+    }
+
     // GitHub #390: every Gen 2 game but Crystal had no table, so STEADY played the sped-up game audio.
     @Test fun gen2GamesHaveTheirMusicTables() {
         val games = TelemetrySampler.CRYSTAL_CLEAR_SHA1S + TelemetrySampler.POLISHED_CRYSTAL_SHA1S +

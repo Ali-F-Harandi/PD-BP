@@ -305,17 +305,21 @@ static const struct pd_area* areaShown; // what ui_map_tab drew (for ui_map_act)
 static bool areaShownPlace;             // ... a picked place's, not the player's
 static int areaFloorShown = -1, areaHereFloor = -1;
 static int areaImgW, areaImgH;
+static float areaTile = 16; // a step of the drawn map in its picture's pixels
 
-static const struct pd_area_tables* area_tables(const struct pd_game* g, const struct pd_host_info* host) {
+static const struct pd_area_tables* area_tables(const struct pd_ui* ui, const struct pd_game* g, const struct pd_host_info* host) {
+    if (ui->areaLent) return &ui->areaLent->tables;
     return host && host->areaMapSupported && g ? pd_area_tables_for(g, host->romCrc) : NULL;
 }
 
+static unsigned area_rom(const struct pd_area_tables* t, const struct pd_game* g) { return t && t->ds ? t->dsId : pd_rom_id(g); }
+
 // A place's AREA map (picked on the region map), when it has one worth showing; NULL otherwise.
-static const struct pd_area* place_area(const struct pd_game* g, const struct pd_host_info* host, int mapsec) {
+static const struct pd_area* place_area(const struct pd_ui* ui, const struct pd_game* g, const struct pd_host_info* host, int mapsec) {
     static struct { const struct pd_area_tables* t; unsigned rom; int sec; bool ok; struct pd_area area; } cache = { .sec = -1 };
-    const struct pd_area_tables* t = area_tables(g, host);
+    const struct pd_area_tables* t = area_tables(ui, g, host);
     if (!t || mapsec < 0) return NULL;
-    unsigned rom = pd_rom_id(g);
+    unsigned rom = area_rom(t, g);
     if (cache.t != t || cache.rom != rom || cache.sec != mapsec) {
         cache.t = t;
         cache.rom = rom;
@@ -328,10 +332,11 @@ static const struct pd_area* place_area(const struct pd_game* g, const struct pd
 }
 
 // The player's area, when it's worth a map and they're on one of its floors; NULL otherwise.
-static const struct pd_area* player_area(const struct pd_game* g, const struct pd_snapshot* s, const struct pd_host_info* host) {
-    const struct pd_area_tables* t = area_tables(g, host);
+static const struct pd_area* player_area(const struct pd_ui* ui, const struct pd_game* g, const struct pd_snapshot* s,
+                                         const struct pd_host_info* host) {
+    const struct pd_area_tables* t = area_tables(ui, g, host);
     if (!t || !s || !s->posOk) return NULL;
-    unsigned rom = pd_rom_id(g);
+    unsigned rom = area_rom(t, g);
     if (areaHere.t != t || areaHere.rom != rom || areaHere.group != s->mapGroup || areaHere.num != s->mapNum) {
         areaHere.t = t;
         areaHere.rom = rom;
@@ -345,7 +350,7 @@ static const struct pd_area* player_area(const struct pd_game* g, const struct p
 
 static const struct pd_area_marker* area_markers(const struct pd_game* g, const struct pd_area_tables* t, int group,
                                                  int num, int* n) {
-    unsigned rom = pd_rom_id(g);
+    unsigned rom = area_rom(t, g);
     if (areaMarks.rom != rom || areaMarks.group != group || areaMarks.num != num) {
         areaMarks.rom = rom;
         areaMarks.group = group;
@@ -357,7 +362,7 @@ static const struct pd_area_marker* area_markers(const struct pd_game* g, const 
 }
 
 static const uint32_t* area_image(const struct pd_game* g, const struct pd_area_tables* t, int group, int num) {
-    unsigned rom = pd_rom_id(g);
+    unsigned rom = area_rom(t, g);
     if (areaImg.rom != rom || areaImg.group != group || areaImg.num != num) {
         free(areaImg.px);
         areaImg.rom = rom;
@@ -390,7 +395,7 @@ static bool area_shows(struct pd_ui* ui, const struct pd_game* g, const struct p
     if (!ui->settings || !ui->settings->mapItems || a->outdoor) return false;
     if (ui->areaHeldGroup == s->mapGroup && ui->areaHeldNum == s->mapNum) return true;
     int n;
-    const struct pd_area_marker* m = area_markers(g, area_tables(g, host), s->mapGroup, s->mapNum, &n);
+    const struct pd_area_marker* m = area_markers(g, area_tables(ui, g, host), s->mapGroup, s->mapNum, &n);
     if (!pd_area_markers_left(m, n, s)) return false;
     ui->areaHeldGroup = s->mapGroup;
     ui->areaHeldNum = s->mapNum;
@@ -427,9 +432,18 @@ static void draw_marker(struct pd_canvas* c, bool hidden, int cx, int cy, int ce
     }
 }
 
+// The player's head on an AREA map, [size] square; NULL = none.
+static const uint32_t* area_head(const struct pd_ui* ui, const struct pd_game* g, const struct pd_snapshot* s, int* size) {
+    *size = ui->areaLent ? ui->areaLent->headSize : 16;
+    if (ui->areaLent) return ui->areaLent->head;
+    const struct pd_map_art* art = pd_map_art(g);
+    const int gender = s->gender == 1 ? 1 : 0;
+    return art && art->hasHead[gender] ? art->head[gender] : NULL;
+}
+
 static void area_pane(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s,
                       const struct pd_host_info* host, const struct pd_area* a) {
-    const struct pd_area_tables* t = area_tables(g, host);
+    const struct pd_area_tables* t = area_tables(ui, g, host);
     const int here = pd_area_index(a, s->mapGroup, s->mapNum);
     if (ui->areaFloor >= a->count) ui->areaFloor = -1;
     const int shown = ui->areaFloor >= 0 ? ui->areaFloor : here >= 0 ? here : 0;
@@ -444,6 +458,7 @@ static void area_pane(struct pd_ui* ui, struct pd_canvas* c, const struct pd_gam
         return;
     }
     const int iw = areaImg.w, ih = areaImg.h;
+    areaTile = (float) pd_area_tile(t);
     areaImgW = iw;
     areaImgH = ih;
     // The room: the tab under a bar of buttons, a row of floor chips under it when the area has more than one.
@@ -453,11 +468,12 @@ static void area_pane(struct pd_ui* ui, struct pd_canvas* c, const struct pd_gam
     // ZOOM: the game's own size around the player (or the floor's middle), within the map; else fitted, centred.
     const bool onFloor = shown == here;
     // A Game Boy town or route has the maps it joins round it: the map itself starts at the floor's origin.
-    const int ox = f->originX * 16, oy = f->originY * 16;
-    const int fx = onFloor ? ox + s->x * 16 + 8 : iw / 2, fy = onFloor ? oy + s->y * 16 + 8 : ih / 2;
+    const int tile = pd_area_tile(t), mid = tile / 2, up = 16 / tile; // a DS map's step is half as big: shown twice the size
+    const int ox = f->originX * tile, oy = f->originY * tile;
+    const int fx = onFloor ? ox + s->x * tile + mid : iw / 2, fy = onFloor ? oy + s->y * tile + mid : ih / 2;
     int l = 0, tp = 0, r = iw, b = ih;
-    if (ui->areaZoom && (iw > aw || ih > ah)) {
-        int cw = iw < aw ? iw : aw, ch = ih < ah ? ih : ah;
+    if (ui->areaZoom && (iw * up > aw || ih * up > ah)) {
+        int cw = iw * up < aw ? iw : aw / up, ch = ih * up < ah ? ih : ah / up;
         l = fx - cw / 2;
         tp = fy - ch / 2;
         if (l < 0) l = 0;
@@ -484,20 +500,20 @@ static void area_pane(struct pd_ui* ui, struct pd_canvas* c, const struct pd_gam
     pd_clip(c, view.x, view.y, view.w, view.h);
     draw_page(c, px);
     // A pixel of the markers' and the head's art: never below a canvas pixel.
-    const int scale = view.w / mw > 1 ? view.w / mw : 1;
+    const int scale = view.w / (mw * up) > 1 ? view.w / (mw * up) : 1;
     int nm = 0;
     const struct pd_area_marker* m = ui->settings && ui->settings->mapItems ? area_markers(g, t, f->group, f->num, &nm) : NULL;
     for (int i = 0; i < nm; i++)
-        draw_marker(c, m[i].hidden, sx(ox + m[i].x * 16 + 8), sy(oy + m[i].y * 16 + 8), scale, pd_area_marker_taken(&m[i], s));
-    const struct pd_map_art* art = pd_map_art(g);
-    const int gender = s->gender == 1 ? 1 : 0;
+        draw_marker(c, m[i].hidden, sx(ox + m[i].x * tile + mid), sy(oy + m[i].y * tile + mid), scale, pd_area_marker_taken(&m[i], s));
+    int headSize;
+    const uint32_t* head = area_head(ui, g, s, &headSize);
     if (onFloor) {
         int cx = sx(fx), cy = sy(fy);
-        if (art && art->hasHead[gender]) {
-            for (int y = 0; y < 16 * scale; y++)
-                for (int x = 0; x < 16 * scale; x++) {
-                    uint32_t p = art->head[gender][(y / scale) * 16 + x / scale];
-                    if (p != PD_MAP_CLEAR) pd_fill(c, cx - 8 * scale + x, cy - 8 * scale + y, 1, 1, p);
+        if (head) {
+            for (int y = 0; y < headSize * scale; y++)
+                for (int x = 0; x < headSize * scale; x++) {
+                    uint32_t p = head[(y / scale) * headSize + x / scale];
+                    if (p != PD_MAP_CLEAR) pd_fill(c, cx - headSize * scale / 2 + x, cy - headSize * scale / 2 + y, 1, 1, p);
                 }
         } else {
             cursor_pixels(c, cx - 8, cy - 8, 16, 16, false, CURSOR);
@@ -507,10 +523,11 @@ static void area_pane(struct pd_ui* ui, struct pd_canvas* c, const struct pd_gam
     ui_add_hit(ui, view.x, view.y, view.w, view.h, HIT_MAP);
     // The bar: the place and the floor (or the tapped marker's item), then ME, REGION MAP and ZOOM at its right.
     char title[96];
-    const char* place = pd_mapsec_name(g, a->mapsec);
+    const struct pd_area_lent* lent = ui->areaLent;
+    const char* place = lent ? lent->place(lent->ctx, f->num) : pd_mapsec_name(g, a->mapsec);
     if (ui->areaMarker >= 0 && ui->areaMarker < nm) {
         const struct pd_area_marker* k = &m[ui->areaMarker];
-        snprintf(title, sizeof title, "%s%s%s", pd_item_name(g, k->item), k->hidden ? " " : "",
+        snprintf(title, sizeof title, "%s%s%s", lent ? lent->item(lent->ctx, k->item) : pd_item_name(g, k->item), k->hidden ? " " : "",
                  k->hidden ? pd_tr("(hidden)") : "");
         if (pd_area_marker_taken(k, s)) {
             size_t len = strlen(title);
@@ -563,10 +580,10 @@ bool pd_ui_map_area_shown(void) { return areaShown != NULL; }
 bool pd_ui_area_minimap(struct pd_ui* ui, const struct pd_game* g, const struct pd_snapshot* s,
                         const struct pd_host_info* host, struct pd_area_minimap* out) {
     static struct { unsigned rom; int group, num; uint32_t* px; int w, h; } mini = { .group = -1 };
-    const struct pd_area* a = s ? player_area(g, s, host) : NULL;
+    const struct pd_area* a = s ? player_area(ui, g, s, host) : NULL;
     if (!a || !area_shows(ui, g, s, a, host)) return false;
-    const struct pd_area_tables* t = area_tables(g, host);
-    unsigned rom = pd_rom_id(g);
+    const struct pd_area_tables* t = area_tables(ui, g, host);
+    unsigned rom = area_rom(t, g);
     if (mini.rom != rom || mini.group != s->mapGroup || mini.num != s->mapNum) {
         free(mini.px);
         mini.px = NULL;
@@ -576,23 +593,25 @@ bool pd_ui_area_minimap(struct pd_ui* ui, const struct pd_game* g, const struct 
         int w, h;
         pd_area_gb_palettes(s->gbBgPalsOk ? s->gbBgPals : NULL);
         uint32_t* full = pd_area_render(g, t, s->mapGroup, s->mapNum, &w, &h);
-        if (full) mini.px = pd_area_shrink(full, w, h, 4, &mini.w, &mini.h);
+        if (full) mini.px = pd_area_shrink(full, w, h, pd_area_tile(t) / 4, &mini.w, &mini.h);
         free(full);
     }
     if (!mini.px) return false;
     const int i = pd_area_index(a, s->mapGroup, s->mapNum);
     *out = (struct pd_area_minimap) { mini.px, mini.w, mini.h, 4, s->x, s->y, NULL, 0, i >= 0 ? a->floors[i].label : "",
-                                      i >= 0 ? a->floors[i].originX : 0, i >= 0 ? a->floors[i].originY : 0 };
+                                      i >= 0 ? a->floors[i].originX : 0, i >= 0 ? a->floors[i].originY : 0, NULL, 0, s };
+    out->head = area_head(ui, g, s, &out->headSize);
     if (ui->settings && ui->settings->mapItems) out->markers = area_markers(g, t, s->mapGroup, s->mapNum, &out->markerCount);
     return true;
 }
 
-void ui_map_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s,
-                const struct pd_host_info* host) {
+// The MAP tab's AREA map where it comes before the region map: the player's place with a map of its own (a town, a route, a
+// cave, a building; MAP OPENS ON picks which map comes first, the other a button away), or a picked place's. True = drawn;
+// [here]: the player's area, NULL = none. A new place drops the floor and marker picked in the last.
+static bool area_first(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s,
+                       const struct pd_host_info* host, const struct pd_area** here) {
     lastGame = g;
-    // The player's place with a map of its own (a town, a route, a cave, a building): MAP OPENS ON picks which map comes
-    // first, the other a button away. A new place drops the floor and marker picked in the last.
-    const struct pd_area* area = s ? player_area(g, s, host) : NULL;
+    const struct pd_area* area = *here = s ? player_area(ui, g, s, host) : NULL;
     static int lastG = -1, lastN = -1;
     if (s && (s->mapGroup != lastG || s->mapNum != lastN)) {
         lastG = s->mapGroup;
@@ -604,18 +623,49 @@ void ui_map_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, 
     areaShownPlace = false;
     // A place picked on the region map, its AREA map opened from there: REGION MAP / BACK come back.
     if (ui->areaPlace >= 0) {
-        const struct pd_area* pa = place_area(g, host, ui->areaPlace);
+        const struct pd_area* pa = place_area(ui, g, host, ui->areaPlace);
         if (pa) {
             area_pane(ui, c, g, s, host, pa);
             areaShownPlace = true;
-            return;
+            return true;
         }
         ui->areaPlace = -1;
     }
-    if (area && area_shows(ui, g, s, area, host)) {
-        area_pane(ui, c, g, s, host, area);
-        return;
+    if (!area || !area_shows(ui, g, s, area, host)) return false;
+    area_pane(ui, c, g, s, host, area);
+    return true;
+}
+
+bool pd_ui_area_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s, bool* here) {
+    const struct pd_area* a = NULL;
+    *here = false;
+    if (!ui->areaLent) { // the cart that lent them is gone, and what was drawn last with it
+        areaShown = NULL;
+        areaHere.ok = false;
+        return false;
     }
+    const bool drawn = area_first(ui, c, g, s, NULL, &a);
+    *here = a != NULL;
+    return drawn;
+}
+
+bool pd_ui_area_has(const struct pd_ui* ui, int place) { return ui->areaLent && place_area(ui, NULL, NULL, place) != NULL; }
+
+void pd_ui_area_open(struct pd_ui* ui, int place) {
+    if (place >= 0) {
+        ui->areaPlace = place;
+    } else {
+        ui->areaPickGroup = areaHere.area.floors[0].group;
+        ui->areaPickNum = areaHere.area.floors[0].num;
+        ui->areaPickShow = 1;
+    }
+    ui->areaFloor = ui->areaMarker = -1;
+}
+
+void ui_map_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s,
+                const struct pd_host_info* host) {
+    const struct pd_area* area;
+    if (area_first(ui, c, g, s, host, &area)) return;
     const struct pd_map_art* art = pd_map_art(g);
     if (!art) {
         // Retail FireRed / Emerald (and the Game Boy games it draws) have their art in the ROM; a hack whose map this
@@ -684,7 +734,7 @@ void ui_map_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, 
     // AREA MAP: the player's place has a map of its own (outdoors or in), its own map a button away; or the place picked
     // on the map has one (the app's pick card).
     if ((area && ui->mapPage < 0 && ui->mapSel < 0 && ui->mapDungeon < 0) ||
-        (ui->mapSel >= 0 && place_area(g, host, ui->mapDungeon >= 0 ? ui->mapDungeon : ui->mapSel))) {
+        (ui->mapSel >= 0 && place_area(ui, g, host, ui->mapDungeon >= 0 ? ui->mapDungeon : ui->mapSel))) {
         buttonRight = view.x + view.w - 4;
         buttonTop += 26;
         map_button(ui, c, "AREA MAP", HIT_MAP_AREA);
@@ -815,10 +865,10 @@ bool ui_map_act(struct pd_ui* ui, int id) {
                 return true;
             }
             const struct pd_area_floor* sf = &a->floors[areaFloorShown];
-            float tx = (crop.l + (float) (ui->touchX0 - view.x) * (crop.r - crop.l) / view.w) / 16.0f - sf->originX;
-            float ty = (crop.t + (float) (ui->touchY0 - view.y) * (crop.b - crop.t) / view.h) / 16.0f - sf->originY;
+            float tx = (crop.l + (float) (ui->touchX0 - view.x) * (crop.r - crop.l) / view.w) / areaTile - sf->originX;
+            float ty = (crop.t + (float) (ui->touchY0 - view.y) * (crop.b - crop.t) / view.h) / areaTile - sf->originY;
             // Within 0.75 of a tile, or 6 canvas pixels on a map fitted small.
-            float tilePx = (float) view.w * 16.0f / (float) (crop.r - crop.l);
+            float tilePx = (float) view.w * areaTile / (float) (crop.r - crop.l);
             ui->areaMarker = pd_area_marker_hit(areaMarks.m, areaMarks.count, tx, ty, tilePx > 8 ? 0.75f : 6.0f / tilePx);
             return true;
         }
@@ -842,16 +892,8 @@ bool ui_map_act(struct pd_ui* ui, int id) {
             return false;
         }
     }
-    if (id == HIT_MAP_AREA && ui->mapSel >= 0) {
-        ui->areaPlace = ui->mapDungeon >= 0 ? ui->mapDungeon : ui->mapSel;
-        ui->areaFloor = ui->areaMarker = -1;
-        return true;
-    }
-    if (id == HIT_MAP_AREA && areaHere.ok) {
-        ui->areaPickGroup = areaHere.area.floors[0].group;
-        ui->areaPickNum = areaHere.area.floors[0].num;
-        ui->areaPickShow = 1;
-        ui->areaFloor = ui->areaMarker = -1;
+    if (id == HIT_MAP_AREA && (ui->mapSel >= 0 || areaHere.ok)) {
+        pd_ui_area_open(ui, ui->mapDungeon >= 0 && ui->mapSel >= 0 ? ui->mapDungeon : ui->mapSel);
         return true;
     }
     const struct pd_map_art* art = pd_map_art(lastGame);

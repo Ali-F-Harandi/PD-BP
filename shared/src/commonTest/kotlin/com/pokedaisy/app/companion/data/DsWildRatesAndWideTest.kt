@@ -29,7 +29,7 @@ class DsWildRatesAndWideTest {
         }
 
         // Diamond / Pearl (USA): rev 5 only (pk_nds_field.cpp's DIAMOND_PEARL_US).
-        for (code in listOf("ADAE", "APAE")) {
+        for (code in listOf("ADAE", "APAE", "ADAI", "APAI")) {
             assertTrue(WideTables.ndsKnows(code, 5), "$code rev 5 should support DS EXPAND")
             assertFalse(WideTables.ndsKnows(code, 0), "$code rev 0 isn't mapped")
         }

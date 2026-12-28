@@ -154,7 +154,10 @@ static bool in_rom(const struct pd_game* g, uint32_t addr) {
 static void entry_category(const struct pd_game* g, const uint8_t* e, char* out, size_t outLen) {
     const struct pd_config* cfg = g->cfg;
     out[0] = 0;
-    if (cfg->entryCategoryPtr) {
+    if (cfg->entryCategoryNames) {
+        const uint8_t* s = pd_rom_at(g, cfg->entryCategoryNames + (uint32_t) u16(e) * (uint32_t) cfg->entryCategoryLen, (size_t) cfg->entryCategoryLen);
+        if (s) pd_gen3_text(s, (size_t) cfg->entryCategoryLen, out, outLen);
+    } else if (cfg->entryCategoryPtr) {
         uint32_t p = u32(e);
         const uint8_t* s = in_rom(g, p) ? pd_rom_at(g, p, (size_t) cfg->entryCategoryLen + 1) : NULL;
         if (s) pd_gen3_text(s, (size_t) cfg->entryCategoryLen + 1, out, outLen);

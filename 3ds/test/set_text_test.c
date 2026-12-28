@@ -59,7 +59,15 @@ static long read_save(void* ctx, const char* file, uint8_t* buf, long max) {
     memcpy(buf, saveBytes, (size_t) saveLen);
     return saveLen;
 }
-static const struct pd_library_host HOST = { .read_rom = read_rom, .load_rom = load_rom, .read_save = read_save, .dsSaves = true };
+#ifdef PD_N3DS_SAVES
+#include "../../linux/n3ds/save_cart.h"
+static bool ctr_cart(void* ctx, const char* file, int language, struct pd_ctr_cart* out) { return (void) ctx, n3ds_save_cart(file, language, out); }
+#endif
+static const struct pd_library_host HOST = { .read_rom = read_rom, .load_rom = load_rom, .read_save = read_save, .dsSaves = true,
+#ifdef PD_N3DS_SAVES
+    .ctr_cart = ctr_cart,
+#endif
+};
 
 static void parsing(void) {
     struct pd_set s[4];
@@ -139,6 +147,10 @@ static bool same_lines(const struct pd_set_lines* l, char* theirs, const char* o
     return ok;
 }
 
+static void plain(char* s) { // the carts' own apostrophe
+    for (char* q; (q = strstr(s, "\xE2\x80\x99"));) q[0] = '\'', memmove(q + 1, q + 3, strlen(q + 3) + 1);
+}
+
 static void saves(const char* path) {
     long len = 0;
     char* text = (char*) slurp(path, &len);
@@ -146,7 +158,8 @@ static void saves(const char* path) {
     char *at = text, *sav = next_line(&at), *rom = next_line(&at);
     free(saveBytes), free(romBytes);
     saveBytes = sav ? slurp(sav, &saveLen) : NULL;
-    romBytes = rom ? slurp(rom, &romLen) : NULL;
+    const bool ctr = rom && strstr(rom, ".3ds") != NULL; // too big to hold: its cart is read by the host
+    romBytes = ctr ? calloc(1, romLen = 0x200) : rom ? slurp(rom, &romLen) : NULL;
     const char* slash = strrchr(path, '/');
     const char* title = slash ? slash + 1 : path;
     if (!saveBytes || !romBytes) { check(false, "its save and its ROM"); return; }
@@ -159,8 +172,9 @@ static void saves(const char* path) {
     g->named = g->supported = true;
     g->size = romLen;
     const bool ds = strstr(rom, ".nds") != NULL, gba = strstr(rom, ".gba") != NULL;
-    g->console = ds ? PD_CONSOLE_DS : gba ? PD_CONSOLE_GBA : PD_CONSOLE_GBC;
+    g->console = ctr ? PD_CONSOLE_3DS : ds ? PD_CONSOLE_DS : gba ? PD_CONSOLE_GBA : PD_CONSOLE_GBC;
     memcpy(g->code, romBytes + (ds ? 0x0C : gba ? 0xAC : 0x13F), 4);
+    if (ctr) snprintf(g->code, sizeof g->code, "%s", strstr(rom, "Sun") || strstr(rom, "Moon") ? "BND" : "EKJ");
     static struct pd_save save, before;
     struct pd_game names;
     const char* why;
@@ -170,7 +184,7 @@ static void saves(const char* path) {
         const struct pd_save_layout* f = pd_save_layout_for(g->code);
         why = f ? pd_save_parse(&save, saveBytes, (size_t) saveLen, f) : "not a game it edits";
     } else {
-        if (!ds) {
+        if (!ds && !ctr) {
             struct pd_sha1 sha;
             pd_sha1_init(&sha);
             pd_sha1_update(&sha, romBytes, (size_t) romLen);
@@ -202,11 +216,14 @@ static void saves(const char* path) {
         snprintf(name, sizeof name, "%s, place %d", title, place);
         if (!lib_set_mon(s, &names, place, &m)) { check(false, name); continue; }
         pd_set_write(&m, mine, sizeof mine);
-        for (char* q; (q = strstr(theirs, "\xE2\x80\x99"));) q[0] = '\'', memmove(q + 1, q + 3, strlen(q + 3) + 1); // the DS carts' own apostrophe
+        plain(theirs), plain(mine);
         if (strcmp(mine, theirs) && texts++ < 3) printf("  %s\n--- app\n%s--- C\n%s", name, theirs, mine);
         pd_set_check(&m, &lines);
+        plain(look);
+        for (int i = 0; i < lines.count; i++) plain(lines.at[i].text);
         looks += !same_lines(&lines, look, "*", name);
         int changes = 0;
+        if (!set[0]) continue; // only to look at
         if (gba) before = save;
         const char* no = lib_set_paste(s, &names, place, mine, true, &lines, &changes);
         stays += no || changes || lines.count || (gba && memcmp(&before, &save, sizeof save));

@@ -8,7 +8,7 @@ keywords: [instant text, text speed, dialogue, ff, turbo, speed up, skip, grind,
 
 Pokémon games have a lot of walking, text and grinding. Fast-forward runs the game several times faster so you get through it quicker, and PokeDaisy tries to get out of your way when speed would be a problem: in menus, on the map, and with the music.
 
-You'll find all the speed settings under `FF / SPEED` at the top of the companion's `SETTINGS`. The ones you set once and leave, `SCENE SPEEDS`, `FF MODE` and `FF MUSIC`, are a tap further in, on its `SPEED OPTIONS` page. Most of them are on the top screen's Settings too.
+You'll find all the speed settings under `FF / SPEED` at the top of the companion's `SETTINGS`. The ones you set once and leave, `SCENE SPEEDS`, `FF MODE`, `FF MUSIC` and `FF SOUNDS`, are a tap further in, on its `SPEED OPTIONS` page. Most of them are on the top screen's Settings too.
 
 ![The companion's SETTINGS tab, with the FF / SPEED group at the top: FF, FF SPEED, GAME SPEED, REWIND and SPEED OPTIONS](shots/companion-settings.png "The FF / SPEED group in the companion's SETTINGS")
 
@@ -86,9 +86,11 @@ For a slow pace that lasts, use `GAME SPEED` at `0.5×` or `0.25×` instead.
 
 Sped-up game music turns into chipmunk noise. `FF MUSIC` picks what you hear while fast-forwarding:
 
-- **`STEADY`** (the default) keeps the song playing at its normal speed and pitch while the game races. You hear the music alone: the game's own sounds, like attacks and cries, come back at normal speed. The song loops where the game loops it, and it carries on through menus when `SMART` slows the game down, instead of starting over.
+- **`STEADY`** (the default) keeps the song playing at its normal speed and pitch while the game races. You hear the music alone: the game's own sounds, like attacks and cries, come back at normal speed (or see `FF SOUNDS` below). The song loops where the game loops it, and it carries on through menus when `SMART` slows the game down, instead of starting over.
 - **`SPED-UP`** plays the game's own sound at the game's speed.
 - **`OFF`** is silence while fast-forwarding.
+
+Turn on **`FF SOUNDS`**, right below it, to hear a Game Boy or Game Boy Color game's own sounds over `STEADY`'s music: attacks, cries, jingles, menu clicks and the low HP alarm. They play at the game's speed, so they're a little higher at `1.5×` and very short at `4×`. It's off by default. It works on Android, in every Game Boy game that has `STEADY` music. GBA and DS games mix their music and sounds together, so it isn't in the companion's `SETTINGS` there; pick `SPED-UP` to hear everything in those.
 
 `FF MUSIC` counts for a `GAME SPEED` above `1×` too. `GAME SPEED` is kept for each game, so when a game starts at another speed than `1×`, or with fast-forward still on, a message says so and what you'll hear.
 

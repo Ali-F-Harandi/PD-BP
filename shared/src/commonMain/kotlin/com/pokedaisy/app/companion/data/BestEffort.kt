@@ -181,6 +181,7 @@ object BestEffort {
             Candidate("PHOENIX_RED", GameKind.FIRERED, NATIVE_PHOENIX_RED, FIRERED, "Pokémon Phoenix Red", strict = true),
             Candidate("FIRERED_REIGNITED", GameKind.FIRERED, NATIVE_FIRERED_REIGNITED, FIRERED, "Pokémon FireRed Reignited", strict = true),
             Candidate("FRLG_PLUS", GameKind.FIRERED, NATIVE_FRLG_PLUS, FIRERED, "Pokémon FireRed & LeafGreen+", strict = true),
+            Candidate("AZUL_AGUA", GameKind.FIRERED, NATIVE_AZUL_AGUA, FIRERED, "Pokémon Azul Agua", strict = true),
             Candidate("GHOST_GREY", GameKind.FIRERED, NATIVE_GHOST_GREY, FIRERED, "Pokémon Ghost Grey"),
             Candidate("SWORD_SHIELD", GameKind.SWORD_SHIELD, NATIVE_SWORD_SHIELD, FIRERED, "Sword and Shield Ultimate Plus"),
             Candidate("GS_CHRONICLES", GameKind.GS_CHRONICLES, NATIVE_GS_CHRONICLES, FIRERED, "Pokémon GS Chronicles"),

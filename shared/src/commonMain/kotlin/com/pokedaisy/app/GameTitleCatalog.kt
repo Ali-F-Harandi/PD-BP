@@ -244,6 +244,7 @@ object GameTitleCatalog {
         TelemetrySampler.AZOTH_BETA_33_EN_SHA1 to "Pokémon Azoth",
         TelemetrySampler.AZOTH_BETA_32_EN_SHA1 to "Pokémon Azoth",
         TelemetrySampler.FRLG_PLUS_V1_5_1_SHA1 to "Pokémon FireRed & LeafGreen+",
+        TelemetrySampler.AZUL_AGUA_V1_4_BETA_SHA1 to "Pokémon Azul Agua",
         TelemetrySampler.FIRERED_REIGNITED_V2_19_5_SHA1 to "Pokémon FireRed Reignited",
         TelemetrySampler.PISCES_V1_5_4_SHA1 to "Pokémon Pisces",
         TelemetrySampler.PLATINUM_EMERALD_V0_52_1_SHA1 to "Pokémon Platinum Emerald",

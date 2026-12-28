@@ -47,6 +47,10 @@ code ends with IMPORT FILE, which reads a usrcheat.dat
 through `usrcheat.h` (header only, the app's `UsrCheat.kt` in C; `linux-usrcheat-test`) and adds the codes OFF. A save
 writes back only the entries it read, so `CHEAT_MAX` (256) must stay above what the app's own files hold.
 
+**`ds-settings` (`linux/libretro-ds/test/settings.cpp`) only runs here**: CI has no RAM fixtures and skips it, so it went stale from
+2026-11-29 to 2026-12-27 without anyone noticing. Run it after a change to the DS companion's settings, their pages or `pd_style.c`'s RETRO
+colours. A row on the QUALITY OF LIFE or BATTLE page isn't in `order`: the test reaches it with `open_row` / `go_to_row`, never `ui.setting=`.
+
 ## The game list's folders, waits and pickers
 
 - `host.ini` repeats `rom_dir=`, `rom_file=` and `also_look_in=` lines. An empty `rom_dir=` is DATA/roms, which stays in
@@ -98,3 +102,13 @@ Discord, so a refused connect is normal.
 - An entry is ours by PokeDaisy's own file name, the data folder and the game in its launch options, so a newer version's file updates it
   in place. Two games with one title need two numbers (`appid`): the artwork in `config/grid` goes by it.
 - Not on a Mac (never tried with Steam there). `POKEDAISY_STEAM_DIR` names a Steam folder: tests always set it, this Mac has a real one.
+
+**LINK PLAY on the computers** (a `.gba2` pair file, armGBA's own linked consoles; Android's is `helpers`): only the games, `linkOnly` in
+`libretro/pd_libretro.c`. The companion, HUD and EXPAND know one console, so `haveGame` stays false, armGBA's picture goes to the frontend
+as it is and each port reads its own buttons. Until 2026-12-27 the picture was blank (the capture holds 256x160) and ports 1 to 3 read 0. What a later
+change would trip on: each game runs and draws on a thread of its own, so nothing global in the draw hook (`pd_agba_view.c` `line()`) before
+the "not the view's machine" check, and armGBA's interpreter tables are filled with one do-nothing instruction before the threads run
+(about 1 start in 30 crashed without it). The core hides armGBA's link options, so the host answers the layout by name in `GET_VARIABLE`:
+two games side by side in a window wider than 3:2, else stacked (`linkSide`, `panel_follow`), told again only when that changes, so a layout picked with
+R2 stays (armGBA's own button for it, reached only once FAST FORWARD isn't on R2, its default).
+`libretro/test/link_play_test.c`, in `scripts/ci/libretro.sh`.

@@ -19,7 +19,7 @@ struct layout {
 static const struct layout HGSS = { 0xF628, 0xF700, 0x12310, 0x64, 0x90, 0, 0x1000, 0x12000, 0x12008, 18, false, true,
                                     0x644, { 165, 50, 101, 12, 40, 64, 24, 30 }, 0x12B8, 0x337, 0x1234 };
 static const struct layout PLATINUM = { 0xCF2C, 0xCF2C, 0x121E4, 0x68, 0x98, 4, 30 * 0x88, 0, 4 + 18 * 30 * 0x88, 18, true, false,
-                                        0x630, { 165, 50, 100, 12, 40, 64, 15, 30 }, 0x1328, 0x319, 0x1280 };
+                                        0x630, { 165, 50, 100, 12, 40, 64, 15, 30 }, 0x1328, 0x31B, 0x1280 };
 static const struct layout DIAMOND = { 0xC100, 0xC100, 0x121E0, 0x64, 0x90, 4, 30 * 0x88, 0, 4 + 18 * 30 * 0x88, 18, true, false,
                                        0x624, { 165, 50, 100, 12, 40, 64, 15, 30 }, 0x12DC, 0x139, 0x1238 };
 // The Gen 4 struct's pockets as pd_ds_pocket.

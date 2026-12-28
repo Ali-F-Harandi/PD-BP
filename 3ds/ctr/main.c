@@ -517,22 +517,23 @@ static bool is_backup_of(const char* name, const char* base) {
 
 // Save files are sacred (CLAUDE.md): every start - and every state load -
 // copies the save into BACKUP_DIR first, keeping the newest MAX_BACKUPS per game.
-static void backup_save(const char* base, const char* savePath) {
+// false = there is a save and it couldn't be copied.
+static bool backup_save(const char* base, const char* savePath) {
     struct stat st;
-    if (stat(savePath, &st) || st.st_size == 0) return;
+    if (stat(savePath, &st) || st.st_size == 0) return true;
     char stamp[32];
     time_t now = time(NULL);
     // The 3DS clock is local time; gmtime keeps it as it is.
     strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", gmtime(&now));
     char to[512];
     snprintf(to, sizeof(to), "sdmc:" BACKUP_DIR "/%s-%s.sav", base, stamp);
-    copy_file(savePath, to);
+    if (!copy_file(savePath, to)) return false;
 
     // Prune: the names sort by time, so the oldest come first.
     char* names[64];
     int n = 0;
     DIR* d = opendir("sdmc:" BACKUP_DIR);
-    if (!d) return;
+    if (!d) return true;
     struct dirent* e;
     while ((e = readdir(d)) && n < 64) {
         if (is_backup_of(e->d_name, base)) names[n++] = strdup(e->d_name);
@@ -547,6 +548,7 @@ static void backup_save(const char* base, const char* savePath) {
         }
         free(names[i]);
     }
+    return true;
 }
 
 // --- the game ---
@@ -730,6 +732,13 @@ static void backup_job(const char* base, const char* savePath) {
 static void backup_for_load(void* ctx) {
     const struct game_files* f = ctx;
     pd_writer_call(backup_job, f->base, f->saveSd);
+}
+
+// SAVE GAME: the file as it was before the game writes over it, here and now, after the writes queued before it.
+static bool backup_for_save(void* ctx) {
+    const struct game_files* f = ctx;
+    pd_writer_drain();
+    return backup_save(f->base, f->saveSd);
 }
 
 static void settings_changed(void* ctx) {
@@ -1145,6 +1154,7 @@ static bool run_game_now(const char* file) {
     mkdir("sdmc:" BASE_DIR "/kits", 0777);
     files.romAhead = pager_active() ? pager_ahead : NULL;
     files.lookDir = "sdmc:" BASE_DIR;
+    files.backupForSave = backup_for_save;
     files.companionIntervalMs = host_is_new_3ds() ? 0 : PD_SNAPSHOT_INTERVAL_MS;
 #ifdef PD_DEV
     files.clock = svcGetSystemTick;

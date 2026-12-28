@@ -6,32 +6,32 @@ name = "Platinum"
 system = "DS"
 official = true
 manual = [
-  "Pokémon Platinum: the USA releases (revisions 0 and 1), the European English one (revision 10), and the French, Spanish and German ones (revision 0).",
+  "Pokémon Platinum: the USA releases (revisions 0 and 1), the European English one (revision 10), and the French, Spanish, German and Italian ones (revision 0).",
 ]
 
   [[game.tabs]]
-  versions = "USA rev 0 / 1, Europe rev 10, FR/ES/DE rev 0"
+  versions = "USA rev 0 / 1, Europe rev 10, FR/ES/DE/IT rev 0"
   yes = ["Party", "Bag", "Map", "Dex", "Guide"]
   part = ["Battle"]
 
   [[game.features]]
   versions = "USA rev 1"
-  yes = ["EXPAND 14", "Battle buttons 26", "POKéMON switch 50", "Field items 61", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63"]
-  no = ["One-press picks", "Trainer card", "FLASH", "Area map 36"]
+  yes = ["EXPAND 14", "Battle buttons 26", "POKéMON switch 50", "Field items 61", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63", "Area map 36"]
+  no = ["One-press picks", "Trainer card", "FLASH"]
   na = ["Player look"]
 
   [[game.features]]
   versions = "France rev 0"
-  yes = ["EXPAND 14", "Battle buttons 26", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52"]
-  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  yes = ["EXPAND 14", "Battle buttons 26", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Area map 36"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
   [[game.features]]
-  versions = "Spain, Germany rev 0, USA rev 0, Europe rev 10"
+  versions = "Spain, Germany, Italy rev 0, USA rev 0, Europe rev 10"
   notes = [31]
-  yes = ["EXPAND 14", "Battle buttons 26", "POKéMON switch 50", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52"]
+  yes = ["EXPAND 14", "Battle buttons 26", "POKéMON switch 50", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Area map 36"]
   part = ["Bike / surf 31", "Wild pin 31"]
-  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH"]
   na = ["Player look"]
 
 [[game]]
@@ -39,20 +39,19 @@ name = "Diamond / Pearl"
 system = "DS"
 official = true
 manual = [
-  "Pokémon Diamond and Pearl: the USA releases (revision 5). The companion reads their party, bag, money, the place you're in and their battles, with icons from your cart. `EXPAND`, the battle buttons, `WILD ENCOUNTERS`, `PC`, `FLY`, `QUICK HATCH` and `DS LAYOUT`'s floating touch screen work in them; their Pokédex, guide and map picture come later.",
+  "Pokémon Diamond and Pearl: the USA releases (revision 5), the English ones sold in Europe (revision 13), the French, Spanish, German and Italian ones (revision 5), the Korean ones, and the Japanese ones (Diamond's first release and revision 5, Pearl's first release and revisions 1, 5 and 6). The companion has their party, bag, Town Map, Pokédex, guide and battles, with the pictures and pages read from your cart, and each version with its own wild Pokémon. `EXPAND`, the battle buttons, `CATCH`, `WILD ENCOUNTERS`, `PC`, `FLY`, `QUICK HATCH`, `EXP SHARE` and `DS LAYOUT`'s floating touch screen work in them. The Japanese ones don't show the chance `CATCH` gives.",
 ]
 
   [[game.tabs]]
-  versions = "USA rev 5"
-  yes = ["Party", "Bag"]
-  part = ["Map"]
-  no = ["Battle", "Dex", "Guide"]
+  versions = "USA, FR/ES/DE/IT rev 5, Europe rev 13, KO, JP"
+  yes = ["Party", "Bag", "Map", "Dex", "Guide"]
+  part = ["Battle"]
 
   [[game.features]]
-  versions = "USA rev 5"
+  versions = "USA, FR/ES/DE/IT rev 5, Europe rev 13, KO, JP"
   notes = [67]
-  yes = ["EXPAND 67", "Battle buttons 67", "POKéMON switch 67", "FLY 67", "Field reads 67", "Wild encounters 67", "PC anywhere 67"]
-  no = ["One-press picks", "Field items", "Trainer card", "Bike / surf", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map", "Wild pin"]
+  yes = ["EXPAND 67", "Battle buttons 67", "POKéMON switch 67", "FLY 67", "Field reads 67", "Wild encounters 67", "PC anywhere 67", "Area map 36"]
+  no = ["One-press picks", "Field items", "Trainer card", "Bike / surf", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -70,28 +69,28 @@ manual = [
 
   [[game.features]]
   versions = "USA"
-  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "Field items 61", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63"]
-  no = ["One-press picks", "Trainer card", "FLASH", "Area map 36"]
+  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "Field items 61", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63", "Area map 36"]
+  no = ["One-press picks", "Trainer card", "FLASH"]
   na = ["Player look"]
 
   [[game.features]]
   versions = "France rev 0"
-  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52"]
-  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Area map 36"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
   [[game.features]]
   versions = "Spain, Italy, Japan, Korea rev 0; Europe rev 10"
   notes = [31]
-  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52"]
+  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Area map 36"]
   part = ["Shiny odds 54", "Wild pin 31"]
-  no = ["One-press picks", "Field items", "Trainer card", "TMs from the bag", "FLASH", "Area map 36"]
+  no = ["One-press picks", "Field items", "Trainer card", "TMs from the bag", "FLASH"]
   na = ["Player look"]
 
   [[game.features]]
   versions = "Germany rev 0"
-  yes = ["EXPAND 14", "Battle buttons 25", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52"]
-  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  yes = ["EXPAND 14", "Battle buttons 25", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Area map 36"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -109,28 +108,28 @@ manual = [
 
   [[game.features]]
   versions = "USA"
-  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "Field items 61", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63"]
-  no = ["One-press picks", "Trainer card", "FLASH", "Area map 36"]
+  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "Field items 61", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63", "Area map 36"]
+  no = ["One-press picks", "Trainer card", "FLASH"]
   na = ["Player look"]
 
   [[game.features]]
   versions = "France rev 0"
-  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52"]
-  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Area map 36"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
   [[game.features]]
   versions = "Spain, Italy, Japan, Korea rev 0; Europe rev 10"
   notes = [31]
-  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52"]
+  yes = ["EXPAND 14", "Battle buttons 24", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Area map 36"]
   part = ["Shiny odds 54", "Wild pin 31"]
-  no = ["One-press picks", "Field items", "Trainer card", "TMs from the bag", "FLASH", "Area map 36"]
+  no = ["One-press picks", "Field items", "Trainer card", "TMs from the bag", "FLASH"]
   na = ["Player look"]
 
   [[game.features]]
   versions = "Germany rev 0"
-  yes = ["EXPAND 14", "Battle buttons 25", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52"]
-  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  yes = ["EXPAND 14", "Battle buttons 25", "POKéMON switch 50", "FLY 14", "Field reads 14", "Bike / surf 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 52", "Area map 36"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -149,24 +148,24 @@ manual = [
 
   [[game.features]]
   versions = "USA/Europe"
-  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "Field items 61", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63"]
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "Field items 61", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63", "Area map 36"]
   part = ["Bike / surf 14"]
-  no = ["One-press picks", "Trainer card", "FLASH", "Area map 36"]
+  no = ["One-press picks", "Trainer card", "FLASH"]
   na = ["Player look"]
 
   [[game.features]]
   versions = "France"
-  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16"]
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Area map 36"]
   part = ["Bike / surf 14"]
-  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
   [[game.features]]
   versions = "Germany, Spain, Italy, Japan, Korea"
   notes = [31]
-  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16"]
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Area map 36"]
   part = ["Bike / surf 14"]
-  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -184,24 +183,24 @@ manual = [
 
   [[game.features]]
   versions = "USA/Europe"
-  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "Field items 61", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63"]
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "Field items 61", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63", "Area map 36"]
   part = ["Bike / surf 14"]
-  no = ["One-press picks", "Trainer card", "FLASH", "Area map 36"]
+  no = ["One-press picks", "Trainer card", "FLASH"]
   na = ["Player look"]
 
   [[game.features]]
   versions = "France"
-  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16"]
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Area map 36"]
   part = ["Bike / surf 14"]
-  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
   [[game.features]]
   versions = "Germany, Spain, Italy, Japan, Korea"
   notes = [31]
-  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16"]
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Area map 36"]
   part = ["Bike / surf 14"]
-  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -219,17 +218,17 @@ manual = [
 
   [[game.features]]
   versions = "USA/Europe"
-  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "Field items 61", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63"]
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "Field items 61", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63", "Area map 36"]
   part = ["Bike / surf 14"]
-  no = ["One-press picks", "Trainer card", "FLASH", "Area map 36"]
+  no = ["One-press picks", "Trainer card", "FLASH"]
   na = ["Player look"]
 
   [[game.features]]
   versions = "France, Germany, Spain, Italy, Korea; Japan rev 1"
   notes = [31]
-  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16"]
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Area map 36"]
   part = ["Bike / surf 14"]
-  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -247,17 +246,17 @@ manual = [
 
   [[game.features]]
   versions = "USA/Europe"
-  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "Field items 61", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63"]
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "Field items 61", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Shiny odds 54", "TMs from the bag 109", "Wild pin 63", "Area map 36"]
   part = ["Bike / surf 14"]
-  no = ["One-press picks", "Trainer card", "FLASH", "Area map 36"]
+  no = ["One-press picks", "Trainer card", "FLASH"]
   na = ["Player look"]
 
   [[game.features]]
   versions = "France, Germany, Spain, Italy, Korea; Japan rev 1"
   notes = [31]
-  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16"]
+  yes = ["EXPAND 14", "Battle buttons 27", "POKéMON switch 75", "FLY 14", "Field reads 14", "Wild encounters 14", "PC anywhere 14", "Reusable TMs 16", "Area map 36"]
   part = ["Bike / surf 14"]
-  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -330,8 +329,8 @@ manual = [
 
   [[game.features]]
   versions = "4.0.3 English 1.0.0"
-  yes = ["EXPAND 14", "Battle buttons 29", "FLY 29", "Field reads 29", "Bike / surf 14", "Wild encounters 29", "PC anywhere 29", "Reusable TMs 16"]
-  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  yes = ["EXPAND 14", "Battle buttons 29", "FLY 29", "Field reads 29", "Bike / surf 14", "Wild encounters 29", "PC anywhere 29", "Reusable TMs 16", "Area map 36"]
+  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -349,8 +348,8 @@ manual = [
 
   [[game.features]]
   versions = "1.0.15 (+ Zoomed In)"
-  yes = ["EXPAND 37", "Battle buttons 37", "FLY 37", "Field reads 37", "Wild encounters 37", "PC anywhere 37"]
-  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Bike / surf", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  yes = ["EXPAND 37", "Battle buttons 37", "FLY 37", "Field reads 37", "Wild encounters 37", "PC anywhere 37", "Area map 36"]
+  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Bike / surf", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -368,8 +367,8 @@ manual = [
 
   [[game.features]]
   versions = "0.9.6.4"
-  yes = ["EXPAND 120", "Battle buttons 120", "POKéMON switch 120", "FLY 120", "Field reads 120", "Bike / surf 120", "Wild encounters 120", "PC anywhere 120", "Reusable TMs 120"]
-  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  yes = ["EXPAND 120", "Battle buttons 120", "POKéMON switch 120", "FLY 120", "Field reads 120", "Bike / surf 120", "Wild encounters 120", "PC anywhere 120", "Reusable TMs 120", "Area map 36"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -386,9 +385,9 @@ manual = [
 
   [[game.features]]
   versions = "1.05 (+ Classic)"
-  yes = ["EXPAND 43", "Field reads 43"]
+  yes = ["EXPAND 43", "Field reads 43", "Area map 36"]
   part = ["Battle buttons 43", "FLY 43", "Bike / surf 43", "Wild encounters 43", "PC anywhere 43"]
-  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -403,9 +402,9 @@ manual_with = "Sacred Gold"
 
   [[game.features]]
   versions = "1.05"
-  yes = ["EXPAND 43", "Field reads 43"]
+  yes = ["EXPAND 43", "Field reads 43", "Area map 36"]
   part = ["Battle buttons 43", "FLY 43", "Bike / surf 43", "Wild encounters 43", "PC anywhere 43"]
-  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -423,9 +422,9 @@ manual = [
 
   [[game.features]]
   versions = "1.3.0 (+ Classic, shiny rate, Speed Up), 1.2.0"
-  yes = ["EXPAND 32", "Battle buttons 32", "FLY 32", "Field reads 32", "PC anywhere 32"]
+  yes = ["EXPAND 32", "Battle buttons 32", "FLY 32", "Field reads 32", "PC anywhere 32", "Area map 36"]
   part = ["Bike / surf 32", "Wild encounters 32"]
-  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -444,9 +443,9 @@ manual = [
   [[game.features]]
   versions = "1.2.0"
   notes = [76]
-  yes = ["EXPAND 76", "FLY 76", "Field reads 76", "PC anywhere 76"]
+  yes = ["EXPAND 76", "FLY 76", "Field reads 76", "PC anywhere 76", "Area map 36"]
   part = ["Bike / surf 76", "Wild encounters 76"]
-  no = ["Battle buttons 76", "One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["Battle buttons 76", "One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -464,9 +463,9 @@ manual = [
   [[game.features]]
   versions = "1.1.3, 1.1.2 Fairy Type"
   notes = [76]
-  yes = ["EXPAND 76", "FLY 76", "Field reads 76", "PC anywhere 76"]
+  yes = ["EXPAND 76", "FLY 76", "Field reads 76", "PC anywhere 76", "Area map 36"]
   part = ["Bike / surf 76", "Wild encounters 76"]
-  no = ["Battle buttons 76", "One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["Battle buttons 76", "One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -485,9 +484,9 @@ manual = [
   [[game.features]]
   versions = "4.0 (+ HC, TC6)"
   notes = [107]
-  yes = ["FLY 107", "Field reads 107", "PC anywhere 107"]
+  yes = ["FLY 107", "Field reads 107", "PC anywhere 107", "Area map 36"]
   part = ["EXPAND 107", "Bike / surf 107", "Wild encounters 107"]
-  no = ["Battle buttons 107", "One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["Battle buttons 107", "One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -506,9 +505,9 @@ manual = [
   [[game.features]]
   versions = "Nightmare"
   notes = [130]
-  yes = ["EXPAND 130", "Battle buttons 130", "FLY 130", "Field reads 130", "PC anywhere 130"]
+  yes = ["EXPAND 130", "Battle buttons 130", "FLY 130", "Field reads 130", "PC anywhere 130", "Area map 36"]
   part = ["Bike / surf 130", "Wild encounters 130"]
-  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -526,9 +525,9 @@ manual = [
   [[game.features]]
   versions = "0.7.4 beta"
   notes = [131]
-  yes = ["EXPAND 131", "Battle buttons 131", "POKéMON switch 131", "FLY 131", "Field reads 131", "PC anywhere 131"]
+  yes = ["EXPAND 131", "Battle buttons 131", "POKéMON switch 131", "FLY 131", "Field reads 131", "PC anywhere 131", "Area map 36"]
   part = ["Bike / surf 131", "Wild encounters 131"]
-  no = ["One-press picks", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["One-press picks", "Field items", "Trainer card", "Reusable TMs", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -546,9 +545,9 @@ manual = [
 
   [[game.features]]
   versions = "3.1 Clean / Full"
-  yes = ["EXPAND 103", "Battle buttons 27", "FLY 103", "Field reads 14", "Wild encounters 103", "PC anywhere 103", "Reusable TMs 16"]
+  yes = ["EXPAND 103", "Battle buttons 27", "FLY 103", "Field reads 14", "Wild encounters 103", "PC anywhere 103", "Reusable TMs 16", "Area map 36"]
   part = ["Bike / surf 14"]
-  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -564,9 +563,9 @@ manual_with = "Blaze Black"
 
   [[game.features]]
   versions = "3.1 Clean / Full"
-  yes = ["EXPAND 103", "Battle buttons 27", "FLY 103", "Field reads 14", "Wild encounters 103", "PC anywhere 103", "Reusable TMs 16"]
+  yes = ["EXPAND 103", "Battle buttons 27", "FLY 103", "Field reads 14", "Wild encounters 103", "PC anywhere 103", "Reusable TMs 16", "Area map 36"]
   part = ["Bike / surf 14"]
-  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["One-press picks", "POKéMON switch", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -584,9 +583,9 @@ manual = [
 
   [[game.features]]
   versions = "1.4.1, + Classic / EVless / Classic EVless"
-  yes = ["EXPAND 35", "Battle buttons 35", "POKéMON switch 75", "FLY 35", "Field reads 35", "Wild encounters 35", "PC anywhere 35", "Reusable TMs 16"]
+  yes = ["EXPAND 35", "Battle buttons 35", "POKéMON switch 75", "FLY 35", "Field reads 35", "Wild encounters 35", "PC anywhere 35", "Reusable TMs 16", "Area map 36"]
   part = ["Bike / surf 14"]
-  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -602,9 +601,9 @@ manual_with = "Blaze Black 2 Redux"
 
   [[game.features]]
   versions = "1.4.1, + Classic / EVless / Classic EVless"
-  yes = ["EXPAND 35", "Battle buttons 35", "POKéMON switch 75", "FLY 35", "Field reads 35", "Wild encounters 35", "PC anywhere 35", "Reusable TMs 16"]
+  yes = ["EXPAND 35", "Battle buttons 35", "POKéMON switch 75", "FLY 35", "Field reads 35", "Wild encounters 35", "PC anywhere 35", "Reusable TMs 16", "Area map 36"]
   part = ["Bike / surf 14"]
-  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["One-press picks", "Field items", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -623,9 +622,9 @@ manual = [
   [[game.features]]
   versions = "2.1"
   notes = [106]
-  yes = ["EXPAND 106", "Battle buttons 27", "POKéMON switch 75", "Field items 106", "FLY 106", "Field reads 14", "Wild encounters 106", "PC anywhere 106", "Reusable TMs 16", "Shiny odds 106"]
+  yes = ["EXPAND 106", "Battle buttons 27", "POKéMON switch 75", "Field items 106", "FLY 106", "Field reads 14", "Wild encounters 106", "PC anywhere 106", "Reusable TMs 16", "Shiny odds 106", "Area map 36"]
   part = ["Bike / surf 14"]
-  no = ["One-press picks", "Trainer card", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]
+  no = ["One-press picks", "Trainer card", "TMs from the bag", "FLASH", "Wild pin"]
   na = ["Player look"]
 
 [[game]]
@@ -643,7 +642,7 @@ manual = [
 
   [[game.features]]
   versions = "1.0, 1.0.8, 1.0.9, 1.0.10, 1.1.0, Definitive (1.0.9, 1.1.0), Overworld Encounters"
-  yes = ["EXPAND 71", "Battle buttons 71", "POKéMON switch 75", "FLY 71", "Field reads 71", "Wild encounters 71", "PC anywhere 71"]
+  yes = ["EXPAND 71", "Battle buttons 71", "POKéMON switch 75", "FLY 71", "Field reads 71", "Wild encounters 71", "PC anywhere 71", "Area map 36"]
   part = ["Field items 71", "Shiny odds 71", "TMs from the bag 71 109"]
-  no = ["One-press picks", "Trainer card", "Bike / surf", "Reusable TMs", "FLASH", "Area map", "Wild pin"]
+  no = ["One-press picks", "Trainer card", "Bike / surf", "Reusable TMs", "FLASH", "Wild pin"]
   na = ["Player look"]

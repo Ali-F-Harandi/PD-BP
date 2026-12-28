@@ -130,7 +130,7 @@ inline void ds_companion_backdrop(pd_canvas* c,DsGame game,pd_tab tab,int pocket
     for(int y=0;y<c->h;y+=32)fill(0,y,c->w,1,0x414141);
     for(int y=1;y<c->h;y+=32)
       for(int x=31;x<c->w;x+=32)fill(x,y,1,1,0x101820);
-  }else if(game==DsGame::Platinum){
+  }else if(ds_sinnoh(game)){
     for(int y=0;y<c->h;++y)fill(0,y,c->w,1,y%2?0x798292:0x383849);
   }else if(game==DsGame::Johto){
     // Preserve the flat HGSS preview using the first teal swatch in Android's Theme.kt.

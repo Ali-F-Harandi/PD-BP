@@ -38,6 +38,18 @@ size_rule = re.search(r'val size = maxOf\(4 \+ 4 \* flagBytes \+ (0x[0-9A-Fa-f]+
 assert size_rule and 'val d = r.readCoreMemory(body + off, size)' in dex, "Gen4Dex.kt's dex read changed"
 fields['dexSize'] = max(4 + 4 * flag_bytes + int(size_rule[1], 0), 4 + 2 * flag_bytes, int(size_rule[2], 0))
 fields['bodyOff'] = number(reader, 'bodyOff')
+# Diamond / Pearl: Platinum's reader on their own offsets (GEN4_DIAMOND_US, one for both). They read no Repel counter
+# (repelStepsOff is null there), and the rest of the Town Map's offsets are Platinum's defaults.
+diamond = re.search(r'val GEN4_DIAMOND_US = Gen4Config\((.*?)\n\)', reader, re.S)[1]
+assert 'val GEN4_PEARL_US = GEN4_DIAMOND_US.copy(pokedexTables = POKEDEX_PEARL)' in reader and 'repelStepsOff = null' in diamond
+assert 'dexFlagBytes' not in diamond and 'dexSeenOff' not in diamond and 'pocketSizes' not in diamond
+for name in ('saveDataPtr', 'bodyOff', 'trainerOff', 'partyOff', 'bagOff', 'locationOff', 'pokedexOff', 'nationalDexOff'):
+    fields['diamond_' + name] = number(diamond, name)
+diamond_town = diamond.split('townMap = Gen4TownMap(')[1].split('\n    )')[0]
+assert set(re.findall(r'\b(\w+) = ', diamond_town)) == {
+    'fieldSystemPtr', 'offPlayerAvatar', 'offAvatarMapObject', 'varsOff', 'mainMatrixHeaders', 'headerPlaces', 'grid'}
+for name in ('fieldSystemPtr', 'offPlayerAvatar', 'offAvatarMapObject', 'varsOff'):
+    fields['diamond_' + name] = number(diamond_town, name)
 fields['monSize'] = number(reader, 'GEN4_MON_SIZE')
 fields['boxSize'] = number(reader, 'GEN4_BOX_SIZE')
 orders = re.findall(r'"([ABCD]{4})"', re.search(r'GEN4_BLOCK_ORDERS = arrayOf\((.*?)\n\)', reader, re.S)[1])
@@ -56,7 +68,7 @@ maps = {'species': string_map('speciesNamesPlatinum'),
         'places': string_map('mapPlacesPlatinum')}
 town = (data / 'Gen4TownMapPlatinum.kt').read_text()
 art = (data / 'NdsArt.kt').read_text()
-model = (data / 'RegionMapModel.kt').read_text().split('private val platinumTownMap:')[1].split('\n}')[0]
+model = (data / 'RegionMapModel.kt').read_text().split('private fun sinnohTownMap(')[1].split('\n}')[0]
 map_cfg = re.search(r'data class Gen4TownMap\((.*?)\n\)', reader, re.S)[1]
 fields['fieldSystemPtr'] = number(config.split('townMap = Gen4TownMap(')[1], 'fieldSystemPtr')
 for key in ['offLocation','offPlayerAvatar','offAvatarMapObject','offObjectX','offObjectZ','offExitLocation','varsOff','numVars','firstArrivalFlag']:
@@ -73,12 +85,13 @@ map_headers = [int(n) for n in re.findall(r'\d+',re.search(r'mainMatrixHeadersPl
 marks = re.findall(r'TownMapMark\((\d+), (\d+), (\d+), (\d+), (\d+), (true|false)\)',town)
 assert len(marks)==20
 maps['mapSections'] = string_map('placeNamesPlatinum',source=town)
-map_art_section=art.split('private fun townMap(narc:')[1].split('private fun townMapBlack')[0]
+map_art_section=art.split('private fun townMap(')[1].split('private fun townMapBlack')[0]
 asset_members=[int(n) for n in re.findall(r'narc.member\((\d+)\)',map_art_section.split('/**')[0])]
 assert asset_members==[0,2,19,16,17,10,11]
 screens=[int(n) for n in re.search(r'for \(screen in intArrayOf\(([^)]*)\)',map_art_section)[1].split(',')]
 map_path=re.search(r'file\(f, header, "([^"]*tmap_gra.narc)"\)',art)[1]
 icon_path = re.search(r'val iconPath = if \(platinum\) "([^"]+)"', art)[1]
+diamond_icon_path = re.search(r'diamondPearl -> "(/poketool/icongra/[^"]+)"', art)[1]
 icon_base = int(re.search(r'icon\(narc.member\((\d+) \+ species\)', art)[1])
 icon_egg = int(re.search(r'private const val EGG = (\d+)', art)[1])
 icon_palettes = [int(n) for n in re.findall(r'\d+', re.search(r'val iconPalettesPlatinum: ByteArray = byteArrayOf\((.*?)\n\)', tables, re.S)[1])]
@@ -91,13 +104,31 @@ charmap = (data / 'Gen4Charmap.kt').read_text()
 def literal(name):
     return json.loads('"'+re.search(name+r'\s*=\s*"((?:\\.|[^"\\])*)"', charmap)[1]+'"')
 codes, values = literal('GEN4_CHAR_CODES'), literal('GEN4_CHAR_VALUES').split('\0')
-chars = {ord(c): v for c, v in zip(codes, values) if v and v.isascii() and v.isprintable()}
+# What the companion's fonts draw: ASCII and the European carts' letters (Latin-1, French's oe, the quotes and the gender
+# signs), and the Japanese and Korean carts' (gen_names_font.py). By code, for a binary search.
+names_font = {chr(int(n, 16)) for n in re.findall(r'^    \{0x([0-9A-F]+),', (root / 'linux/names_font_gen.c').read_text(encoding='utf-8'), re.M)}
+chars = {ord(c): v for c, v in zip(codes, values) if v and (v in names_font or v.isprintable() and (v.isascii() or all('\u00a1' <= x <= '\u00ff' or x in 'Œœ‘’“”…♂♀' for x in v)))}
+# The Japanese and Korean carts' own circled gender signs, drawn as the plain ones: no font here has them.
+chars.update({ord(c): {'\u329a': '\u2642', '\u329b': '\u2640'}[v] for c, v in zip(codes, values) if v in ('\u329a', '\u329b')})
+chars[0xf1] = '\u30fc' # Gen4Text: the Japanese long vowel, which the table writes as a full-width hyphen
+chars = dict(sorted(chars.items()))
 identity = (root / 'shared/src/commonMain/kotlin/com/pokedaisy/app/GameTitleCatalog.kt').read_text()
 sha = re.search(r'"([a-f0-9]{40})" to "Pokémon Platinum"', identity)[1]
 unova = (data / 'Gen5TablesBlack.kt').read_text()
 johto = (data / 'Gen4TablesHeartGold.kt').read_text()
 unova_items = (data / 'Gen5ItemsBlack.kt').read_text()
 sequels = (data / 'Gen5TablesBlack2.kt').read_text()
+diamond_tables = (data / 'Gen4TablesDiamond.kt').read_text()
+diamond_town_map = (data / 'Gen4TownMapDiamond.kt').read_text()
+# The Town Map is drawn from Platinum's grid, marks and overworld headers in all three: theirs are the same, and so are the
+# names of the places on it.
+assert bytes.fromhex(''.join(re.findall(r'"([A-F0-9]+)"', diamond_town_map.split('const val TOWN_MAP_GRID_DIAMOND =')[1].split('/**')[0]))) == map_grid
+assert re.findall(r'TownMapMark\((\d+), (\d+), (\d+), (\d+), (\d+), (true|false)\)', diamond_town_map) == marks
+diamond_names = string_map('placeNamesDiamond', source=diamond_town_map)
+assert all(diamond_names[n] == maps['mapSections'][n] for n in set(memoryview(map_grid).cast('H')) - {0xffff})
+maps['diamondPlaces'] = string_map('mapPlacesDiamond', source=diamond_tables)
+diamond_place_ids = {int(a): int(b) for a, b in re.findall(r'(\d+) to (\d+)', re.search(r'val mapPlaceIdsDiamond: Map<Int, Int> = mapOf\((.*?)\n\)', diamond_tables, re.S)[1])}
+assert set(maps['diamondPlaces']) <= set(diamond_place_ids) and len(diamond_place_ids) == 559
 maps['unovaSpecies'] = string_map('speciesNamesBlack', source=unova)
 maps['unovaMoves'] = string_map('moveDataBlack', True, unova)
 maps['johtoItems'] = string_map('itemNamesHeartGold', source=johto)
@@ -129,7 +160,8 @@ out = ['// Generated by linux/dsperate/gen_data.py from shared Kotlin data. GPL-
        '#pragma once', '#include <cstdint>',
        'namespace pd_ds_data {', f'inline constexpr char sha1[] = "{sha}";']
 for key, title in [('heartGold', 'HeartGold'), ('soulSilver', 'SoulSilver'), ('black', 'Black'),
-                   ('white', 'White'), ('black2', 'Black 2'), ('white2', 'White 2')]:
+                   ('white', 'White'), ('black2', 'Black 2'), ('white2', 'White 2'),
+                   ('diamond', 'Diamond'), ('pearl', 'Pearl')]:
     digest = re.search(r'"([a-f0-9]{40})" to "Pokémon '+title+r'"', identity)[1]
     out.append(f'inline constexpr char {key}Sha1[] = "{digest}";')
 out += [f'inline constexpr {"int32_t" if value < 0 else "uint32_t"} {name} = {value};' for name, value in fields.items()]
@@ -142,10 +174,10 @@ for key, src, var in [('johto', johto, 'HeartGold'), ('unova', unova_items, 'Bla
                       ('sequel', sequels, 'Black2')]:
     values = re.search(r'val iconPalettes'+var+r': ByteArray = byteArrayOf\((.*?)\n\)', src, re.S)[1]
     out.append(f'inline constexpr uint8_t {key}IconPalettes[] = {{{values}}};')
-for key, src, var in [('platinum', tables, 'Platinum'), ('johto', johto, 'HeartGold'),
+for key, src, var in [('platinum', tables, 'Platinum'), ('diamond', diamond_tables, 'Diamond'), ('johto', johto, 'HeartGold'),
                       ('unova', unova_items, 'Black'), ('sequel', sequels, 'Black2')]:
     pairs = re.search(r'val itemIcons'+var+r': Map<Int, Int> = mapOf\((.*?)\n\)', src, re.S)[1]
-    names = maps[{'platinum': 'items', 'johto': 'johtoItems', 'unova': 'unovaItems', 'sequel': 'unovaItems'}[key]]
+    names = maps[{'platinum': 'items', 'diamond': 'items', 'johto': 'johtoItems', 'unova': 'unovaItems', 'sequel': 'unovaItems'}[key]]
     balls = {i for i, name in names.items() if name.endswith(' Ball')
              and name not in ('Smoke Ball', 'Light Ball', 'Iron Ball')}
     members = [(int(i), value) for i, value in re.findall(r'(\d+) to (0x[0-9A-Fa-f]+|\d+)', pairs) if int(i) in balls or names.get(int(i)) == "Repel"]
@@ -160,6 +192,7 @@ for key, src, suffix in [('unova', unova, 'BLACK'), ('sequel', sequels, 'BLACK2'
 for name, entries in maps.items():
     out += [f'inline constexpr const char* {name}[] = {{'+', '.join(json.dumps(entries.get(i, ''), ensure_ascii=True) for i in range(max(entries)+1))+'};']
 out += ['inline constexpr char iconPath[] = '+json.dumps(icon_path)+';',
+        'inline constexpr char diamondIconPath[] = '+json.dumps(diamond_icon_path)+';',
         f'inline constexpr int iconBase = {icon_base}, iconEgg = {icon_egg};',
         'inline constexpr uint8_t iconPalettes[] = {'+', '.join(map(str,icon_palettes))+'};']
 out += ['inline constexpr char mapPath[] = '+json.dumps(map_path)+';',
@@ -167,6 +200,8 @@ out += ['inline constexpr char mapPath[] = '+json.dumps(map_path)+';',
         'inline constexpr int mapScreens[] = {'+', '.join(map(str,screens))+'};',
         'inline constexpr uint16_t mapGrid[] = {'+', '.join(str(int.from_bytes(map_grid[i:i+2],'little')) for i in range(0,len(map_grid),2))+'};',
         'inline constexpr int mainHeaders[] = {'+', '.join(map(str,map_headers))+'};',
+        'inline constexpr int diamondMainHeaders[] = {'+', '.join(re.findall(r'\d+', re.search(
+            r'mainMatrixHeadersDiamond: Set<Int> = setOf\((.*?)\n\)', diamond_town_map, re.S)[1]))+'};',
         'struct MapMark {int x,y,shape,palette,arrival;bool hidden;};',
         'inline constexpr MapMark mapMarks[] = {'+', '.join('{'+','.join(m)+'}' for m in marks)+'};']
 johto_town = (data / 'Gen4TownMapHeartGold.kt').read_text()
@@ -201,6 +236,7 @@ for suffix,key in [('Black','unova'),('Black2','sequel')]:
     assert zones
     out.append('inline constexpr int '+key+'MapPoints[][7] = {'+','.join('{'+','.join((*row[:-1],row[-1] or '-1'))+'}' for row in points)+'};')
     out.append('inline constexpr int '+key+'MapZones[] = {'+zones+'};')
+out.append('inline constexpr int diamondPlaceIds[] = {'+','.join(str(diamond_place_ids[i]) for i in range(559))+'};')
 out += ['struct Char { uint16_t code; const char* text; };',
         'inline constexpr Char chars[] = {'+', '.join('{'+str(k)+', '+json.dumps(v)+'}' for k,v in chars.items())+'};', '}']
 # Summary metadata comes from the same app-owned Platinum tables as names.
@@ -231,7 +267,7 @@ for suffix, source, count in (
 # Named one by one: only carts somebody has run with this reader.
 ports_src = (data / 'NdsPortsGen.kt').read_text()
 port_base = {'HEARTGOLD': 'heartGoldSha1', 'SOULSILVER': 'soulSilverSha1', 'BLACK': 'blackSha1', 'WHITE': 'whiteSha1',
-             'BLACK2': 'black2Sha1', 'WHITE2': 'white2Sha1'}
+             'BLACK2': 'black2Sha1', 'WHITE2': 'white2Sha1', 'DIAMOND': 'diamondSha1', 'PEARL': 'pearlSha1'}
 johto_de = re.search(r'val GEN4_HEARTGOLD_DE = gen4HeartGoldFamily\(([^)]*)\)', reader)[1]
 assert johto_de == re.search(r'val GEN4_SOULSILVER_DE = gen4HeartGoldFamily\(([^)]*)\)', reader)[1]
 port_rows = []
@@ -242,6 +278,13 @@ for code in ('IRBD', 'IRAD', 'IRED', 'IRDD'):
     kind, digest, save, system = re.search(r'NdsPort\("'+code+r'", 0, GameKind\.(\w+), "[^"]*", "([a-f0-9]{40})", '
                                            r'saveData = (0x[0-9A-Fa-f]+), system = (0x[0-9A-Fa-f]+)', ports_src).groups()
     port_rows.append((digest, kind, code, int(save, 0), int(system, 0)))
+# Every Diamond / Pearl port (Android runs them as PLATINUM; Pearl's codes are APA and the language's letter). Japanese
+# Pearl has two builds under one code: the digest tells them apart.
+diamond_rows = re.findall(r'NdsPort\("(\w{4})", \d+, GameKind\.PLATINUM, "[^"]*", "([a-f0-9]{40})", '
+                          r'saveData = (0x[0-9A-Fa-f]+), system = (0x[0-9A-Fa-f]+),[^\n]*diamondPearl = true', ports_src)
+assert len(diamond_rows) == ports_src.count('diamondPearl = true')
+for code, digest, save, system in diamond_rows:
+    port_rows.append((digest, 'PEARL' if code.startswith('APA') else 'DIAMOND', code, int(save, 0), int(system, 0)))
 # saveData: Gen 4's SaveData pointer, Gen 5's save control; system: Gen 4's FieldSystem pointer, Gen 5's GameSystem.
 out.insert(-1, 'struct Port { const char* sha1; const char* base; const char* code; uint32_t saveData, system; };')
 out.insert(-1, 'inline constexpr Port ports[] = {'+', '.join(

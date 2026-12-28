@@ -73,6 +73,25 @@ class GameScreenScreenshotTest {
         installTestHosts(paparazzi.context)
         paparazzi.snapshot { Scene(wings = true, ds = true, sidePanel = SidePanelState(enabled = true)) }
     }
+    // An iPhone sideways (its notch and home bar 59 / 21 points): EXPAND's picture to the screen's edges, the buttons, the HUD
+    // and the companion clear of them, and every dim over all of it (a Discord report, 2026-12-25: black bars round the game).
+    private fun iphone(scene: @Composable () -> Unit) {
+        paparazzi.unsafeUpdateConfig(deviceConfig = upright.copy(screenWidth = 1179, screenHeight = 2556,
+            density = Density.XXHIGH, orientation = ScreenOrientation.LANDSCAPE))
+        installTestHosts(paparazzi.context)
+        paparazzi.snapshot { scene() }
+    }
+    private val notch = ScreenBleed(left = 177, right = 177, bottom = 63)
+    @Test fun iphoneHud() = iphone { Scene(hud = true, sidePanel = SidePanelState(enabled = true), notch = notch) }
+    @Test fun iphoneQuickMenu() = iphone { Scene(quick = true, sidePanel = SidePanelState(enabled = true), notch = notch) }
+    @Test fun iphoneBattleButtons() = iphone { Scene(battleOverlay = true, sidePanel = SidePanelState(enabled = true), notch = notch) }
+    /** Little height between the touch controls' rows: each button's word whole, its icon only where both fit. */
+    @Test fun iphoneBattleButtonsGen5() = iphone { Scene(battleOverlay = true, battleStyle = com.pokedaisy.app.companion.BattleStyle.GEN5, sidePanel = SidePanelState(enabled = true), notch = notch) }
+    @Test fun iphoneMoveList() = iphone { Scene(battleOverlay = true, battleWindow = BattleButtonsWindow.MOVES, sidePanel = SidePanelState(enabled = true), notch = notch) }
+    @Test fun iphonePartyList() = iphone { Scene(battleOverlay = true, battleWindow = BattleButtonsWindow.PARTY, sidePanel = SidePanelState(enabled = true), notch = notch) }
+    @Test fun iphoneWindow() = iphone { Scene(sidePanel = SidePanelState(enabled = true, open = true), notch = notch) }
+    @Test fun iphoneDockedPanel() = iphone { Scene(notch = notch) }
+    @Test fun iphoneOpenPanel() = iphone { Scene(sidePanel = SidePanelState(enabled = true, open = true, window = false, widthFraction = .4f), notch = notch) }
     @Test fun controller() = paparazzi.snapshot { Scene(visible = false) }
     @Test fun gameBoy() = paparazzi.snapshot { Scene(gameBoy = true) }
     @Test fun landscape() {
@@ -100,11 +119,15 @@ class GameScreenScreenshotTest {
         visible: Boolean = true, gameBoy: Boolean = false, portraitHidden: Boolean = false, quick: Boolean = false, hud: Boolean = false, battleOverlay: Boolean = false, wings: Boolean = false,
         ds: Boolean = false,
         sidePanel: SidePanelState = SidePanelState(enabled = true, open = true, window = false, docked = true),
+        notch: ScreenBleed = ScreenBleed.NONE, battleWindow: BattleButtonsWindow? = null,
+        battleStyle: com.pokedaisy.app.companion.BattleStyle = com.pokedaisy.app.companion.BattleStyle.GEN4,
     ) {
         AppTheme {
             val style = TouchControlsStyle(xyButtons = false, extras = setOf(TouchButton.FF) +
                 if (quick) setOf(TouchButton.QUICK_MENU) else emptySet())
-            BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+            val edges = with(LocalDensity.current) { PaddingValues(notch.left.toDp(), notch.top.toDp(), notch.right.toDp(), notch.bottom.toDp()) }
+            androidx.compose.runtime.CompositionLocalProvider(LocalScrimBleed provides edges) {
+            BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).padding(edges)) {
                 val dp = LocalDensity.current.density
                 val portrait = maxHeight >= maxWidth && sidePanel.book == null
                 val state = androidx.compose.runtime.remember { GameScreenState(side = sidePanel,
@@ -123,7 +146,8 @@ class GameScreenScreenshotTest {
                 }
                 GameScreen(state, gameHeight = { (it / if (gameBoy) (160f / 144) else 1.5f).toInt() },
                     game = {
-                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                        if (notch != ScreenBleed.NONE) Box(Modifier.fillMaxSize().background(Color(0xFF38684B)))
+                        else BoxWithConstraints(Modifier.fillMaxSize()) {
                             val aspect = if (gameBoy) 160f / 144 else 1.5f
                             val width = minOf(maxWidth, maxHeight * aspect)
                             Box(Modifier.size(width, width / aspect).align(if (portrait) androidx.compose.ui.Alignment.TopCenter else androidx.compose.ui.Alignment.Center)
@@ -144,8 +168,9 @@ class GameScreenScreenshotTest {
                             val frame = fittedGamePicture(maxWidth.value * dp, maxHeight.value * dp, 1.5f, false)
                             val placed = TouchGeometry.place(style, maxWidth.value * dp, maxHeight.value * dp, dp, false)
                             val clear = TouchGeometry.hudClear(placed, frame.left, frame.right)
-                            BattleButtons(BattleButtonsScreenshotTest.battle, true, BattleButtonsScreenshotTest.input, true,
-                                core = frame, clearTop = clear.first, clearBottom = clear.second,
+                            BattleButtons(BattleButtonsScreenshotTest.battle, true, BattleButtonsScreenshotTest.input, true, style = battleStyle,
+                                core = frame, clearTop = clear.first, clearBottom = clear.second, initialWindow = battleWindow,
+                                allowPictureOverlap = notch != ScreenBleed.NONE, // as iOS
                                 avoid = placed.items.map { androidx.compose.ui.geometry.Rect(it.left, it.top, it.right, it.bottom) })
                         }
                         if (wings) {
@@ -158,9 +183,10 @@ class GameScreenScreenshotTest {
                                 })
                         }
                         if (quick) QuickMenu(menu, SampleCompanion.snapshot, actions, offered, FieldHudLook.GLASS) },
-                    controlsOnTop = { wings },
+                    controlsOnTop = { wings }, bleed = notch,
                     controls = { if (visible) TouchControls(style, portrait, TouchInput(), Modifier.fillMaxSize(),
                         gameAspect = if (gameBoy) 160f / 144 else 1.5f, gameBoy = gameBoy, ds = ds) })
+            }
             }
         }
     }

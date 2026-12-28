@@ -273,6 +273,8 @@ class Gen5GameData(
     /** Black 2 / White 2's MEMORY LIST in the cart's own words, and where each memory is seen ([SaveMemoryLink]). */
     val memoryTitles: List<String> = emptyList(),
     val memoryHints: List<String> = emptyList(),
+    /** What it hatches with and what the tutors teach, from the cart ([com.pokedaisy.app.companion.data.DsMoves]); null = not read. */
+    private val others: com.pokedaisy.app.companion.data.DsMoves? = null,
 ) : SaveGameData {
     private fun p(s: Int): ByteArray? = (personal.getOrNull(s) ?: formPersonal?.invoke(s))?.takeIf { it.size >= 0x1A }
     override fun speciesName(species: Int): String? = this.species.getOrNull(species)?.takeIf { species in 1..LAST_SPECIES && it.isNotBlank() }
@@ -337,7 +339,7 @@ class Gen5GameData(
         }
     }
 
-    /** What [species] (or what it evolved from) could know at [level]: level-up moves to then, and its TMs / HMs. */
+    /** What [species] (or what it evolved from) could know at [level]: level-up moves to then, its TMs / HMs and the tutors' moves. */
     fun learnable(species: Int, level: Int): Set<Int> {
         if (species == SMEARGLE) return (1 until movePp.size).filter { it != STRUGGLE && movePp[it] > 0 }.toSet()
         val out = HashSet<Int>()
@@ -348,10 +350,14 @@ class Gen5GameData(
             personal.getOrNull(s)?.takeIf { it.size >= 0x28 + 13 }?.let { r ->
                 for (bit in tmMoves.indices) if ((r[0x28 + bit / 8].toInt() shr (bit % 8)) and 1 == 1) out += tmMoves[bit]
             }
+            others?.tutors(s)?.let { out += it }
             s = preEvolution.getOrElse(s) { 0 }
         }
         return out
     }
+
+    /** What [species] can have hatched with; null = this cart's aren't read. */
+    fun eggMoves(species: Int): Set<Int>? = others?.takeIf { it.eggs(species) != null }?.let { o -> familyEggMoves(species, preEvolution) { o.eggs(it).orEmpty() } }
 
     companion object {
         const val LAST_SPECIES = 649
@@ -750,6 +756,7 @@ class Gen5SaveEditor(val file: Gen5SaveFile, val game: Gen5GameData) : MonSaveEd
     }
 
     override fun learnable(at: MonRef): Set<Int> = data.mon(at)?.let { (mon, level) -> game.learnable(mon.species, level) } ?: emptySet()
+    override fun eggMoves(at: MonRef): Set<Int>? = data.mon(at)?.let { (mon, _) -> game.eggMoves(mon.species) }
 
     override fun setMoves(at: MonRef, moves: List<Int>) {
         val (mon, level) = editable(at)

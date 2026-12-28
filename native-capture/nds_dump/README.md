@@ -31,6 +31,8 @@ cmake --build build-gl -j
 DYLD_LIBRARY_PATH=<angle> build-gl/nds_dump ROM.nds SAVE.sav --jit < script.txt
 ```
 
+`NDS_GBA_ROM=<game.gba>` and `NDS_GBA_SAVE=<file.sav>` put a GBA game in Slot 2. The GBA save is written like the DS one: give it a copy.
+
 ## Script commands
 
 One per line from stdin; `#` starts a comment. Numbers take `0x` hex. Keys are `A B SELECT START RIGHT LEFT UP DOWN R L

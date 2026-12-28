@@ -30,7 +30,7 @@ def main():
             f"{{{alt[0] or 0}, {alt[1] or 0}, {alt[2] or 0}}}, {r['floorNumOff']}, {r['metatileSize']}, "
             f"0x{r['metatileMask']:X}, {'true' if r.get('mapSecWide') else 'false'}, "
             f"0x{r.get('itemBallScript', 0):08X}u, {r.get('hiddenFlagBase', -1)}, "
-            f"{'true' if r.get('hiddenIdWide') else 'false'}, false}}, // {r['name']}")
+            f"{'true' if r.get('hiddenIdWide') else 'false'}, {'true' if r.get('groundBalls') else 'false'}, false, NULL, NULL, 0, 0}}, // {r['name']}")
     out += ["};", f"const int pd_area_tables_count = {len(rows)};", ""]
     data = "\n".join(out)
     if "--check" in sys.argv:

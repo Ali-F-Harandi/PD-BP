@@ -11,6 +11,8 @@ struct PkNdsHost {
     // The emulated DS stopped (powered off, a bad exception region).
     void (*onStop)(PkNdsHost* host, int reason);
     void* user;
+    // The game wrote the save of the GBA cart in Slot 2 (its whole save memory). Null: nobody listens.
+    void (*onGbaSave)(PkNdsHost* host, const uint8_t* savedata, uint32_t savelen);
 };
 
 typedef void (*PkNdsLogFn)(int level, const char* message);

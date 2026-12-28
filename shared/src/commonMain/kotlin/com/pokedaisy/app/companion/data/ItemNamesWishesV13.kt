@@ -725,6 +725,7 @@ val itemNamesWishesV13: Map<Int, String> = mapOf(
     719 to "Powder Jar",
     720 to "Wailmer Pail",
     721 to "Poké Radar",
+    722 to "POKéBLOCK Case",
     723 to "Soot Sack",
     724 to "Poké Flute",
     725 to "Fame Checker",

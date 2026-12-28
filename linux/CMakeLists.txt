@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(pokedaisy_linux C)
+project(pokedaisy_linux C CXX)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 # Build only the pinned emulator library, never another platform frontend.
@@ -77,7 +77,7 @@ string(REGEX MATCH "\"[^\"]+\"" POCKET_VERSION "${POCKET_VERSION_LINE}")
 # Bug reports' build number: the app's versionCode.
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../app/build.gradle.kts POCKET_BUILD_LINE REGEX "versionCode = [0-9]+")
 string(REGEX MATCH "[0-9]+" POCKET_BUILD "${POCKET_BUILD_LINE}")
-add_executable(pokedaisy-linux main.c battery.c library.c system_theme.c support_ask.c update.c update_files.c licenses.c test_runs.c bug_report.c cover_png.c steam.c side_bars.c save_writer.c save_journal.c vault_files.c rom_zip.c texture_pack.c shared_save.c status_bar.c web.c ra.c settings_file.c
+add_executable(pokedaisy-linux main.c battery.c library.c system_theme.c support_ask.c update.c update_files.c licenses.c test_runs.c bug_report.c cover_png.c steam.c side_bars.c save_writer.c save_journal.c vault_files.c rom_zip.c texture_pack.c shared_save.c status_bar.c names_font_gen.c web.c ra.c settings_file.c
   discord.c pick.c osk.c browse.c kit_files.c screenscraper.c second_panel.c)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   include(CheckIncludeFile)
@@ -89,6 +89,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 include(screenscraper.cmake)
 pd_screenscraper(pokedaisy-linux)
+# The save tools on the 3DS games' saves: what they need from a cart is read in C++ (n3ds/cart.cpp, the 3DS companion's too),
+# its library linked in, so the program asks for nothing it didn't before.
+target_sources(pokedaisy-linux PRIVATE n3ds/cart.cpp n3ds/save_cart.cpp)
+target_compile_definitions(pokedaisy-linux PRIVATE PD_N3DS_SAVES)
+set_target_properties(pokedaisy-linux PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+if(NOT APPLE)
+  target_link_options(pokedaisy-linux PRIVATE -static-libstdc++ -static-libgcc)
+endif()
 # DISCORD STATUS (discord.h): another application id than discord.h's own, for a fork's build.
 set(POCKET_DISCORD_APP_ID "" CACHE STRING "PokeDaisy's Discord application id (discord.h's default when empty)")
 target_compile_definitions(pokedaisy-linux PRIVATE POCKET_DISCORD)

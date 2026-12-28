@@ -32,7 +32,23 @@ data class Gen1MusicTables(
     val musicChannelFlags: List<Long> = emptyList(),
     /** How far before a channel's flags byte its MusicID sits: 3 in Crystal's struct, 7 in Polished Crystal's. */
     val musicIdBack: Int = 3,
-)
+    /** Gen 2's wLowHealthAlarm (bit 7 = on): the alarm plays on the first hardware channel with no effect channel on, and
+     * the music leaves that channel alone meanwhile. 0 = not looked up (Gen 1's alarm holds CHAN5 like any effect). */
+    val lowHealthAlarm: Long = 0L,
+) {
+    /** FF SOUNDS: the effect channels, CHAN5-8, right after the four music ones and laid out like them. */
+    val effectChannels: GbEffectChannels
+        get() = if (crystal) {
+            val stride = (musicChannelFlags[1] - musicChannelFlags[0]).toInt()
+            GbEffectChannels(musicChannelFlags[0].toInt() + 4 * stride, stride, 1, lowHealthAlarm.toInt())
+        } else GbEffectChannels(channelSoundIds.toInt() + 4, 1, 0xFF, 0)
+}
+
+/**
+ * Which hardware channels a game's sound effects hold (pk_gb_audio.h's pk_gb_effects): a byte per channel from [flags],
+ * [stride] apart, an effect on it while (byte and [mask]) isn't 0; [alarm] is [Gen1MusicTables.lowHealthAlarm].
+ */
+data class GbEffectChannels(val flags: Int, val stride: Int, val mask: Int, val alarm: Int)
 
 val GEN1_MUSIC_YELLOW = Gen1MusicTables(
     sha1 = TelemetrySampler.YELLOW_SHA1,
@@ -151,6 +167,8 @@ val GEN1_MUSIC_YELLOW_LEGACY = GEN1_MUSIC_YELLOW.copy(sha1 = TelemetrySampler.YE
  * Checked headless (mgba_dump gbpark / gbcall / `gbloop N crystal`): NEW BARK TOWN loops at 37.6 s, CHERRYGROVE CITY 22.9 s,
  * the Johto wild battle 36.6 s after a 15.7 s intro, ROUTE 29 62.3 s; HEAL ends by itself - once the render core starts each
  * song from silence (Gen1MusicRenderer: _PlayMusic leaves the channels a song doesn't use playing the last one's).
+ * wLowHealthAlarm is wChannel1 + 0x1A5 in every retail cart, Gold / Silver's too (its `ld hl; set 7, [hl]` and the first
+ * channel's `bit 7, a; ret nz` found in each language's ROM); the hacks' isn't checked, so theirs is left out.
  */
 private fun crystalMusic(
     sha1: String,
@@ -158,6 +176,7 @@ private fun crystalMusic(
     spin: Int = 0x28B2,
     channel1: Long = 0xC101L,
     lastSong: Int = 0x66,
+    lowHealthAlarm: Long = channel1 + 0x1A5,
 ) = Gen1MusicTables(
     sha1 = sha1,
     playMusic = playMusic,
@@ -171,6 +190,7 @@ private fun crystalMusic(
     songs = (1..lastSong).map { 0 to it },
     crystal = true,
     musicChannelFlags = (0 until 4).map { channel1 + 3 + 0x32L * it },
+    lowHealthAlarm = lowHealthAlarm,
 )
 
 val GEN2_MUSIC_CRYSTAL = crystalMusic(TelemetrySampler.CRYSTAL_SHA1)
@@ -183,15 +203,15 @@ val GEN2_MUSIC_CRYSTAL_FR = crystalMusic(TelemetrySampler.CRYSTAL_FR_SHA1, playM
 val GEN2_MUSIC_CRYSTAL_IT = crystalMusic(TelemetrySampler.CRYSTAL_IT_SHA1, playMusic = 0x3B85, spin = 0x2894)
 val GEN2_MUSIC_CRYSTAL_ES = crystalMusic(TelemetrySampler.CRYSTAL_ES_SHA1, playMusic = 0x3B65, spin = 0x2890)
 /** Crystal Legacy v1.3.1: Crystal's sound engine, songs and channels; bank 0 moved PlayMusic and SaveScreen's park. */
-val GEN2_MUSIC_CRYSTAL_LEGACY = crystalMusic(TelemetrySampler.CRYSTAL_LEGACY_V1_3_1_SHA1, playMusic = 0x3B62, spin = 0x287B)
+val GEN2_MUSIC_CRYSTAL_LEGACY = crystalMusic(TelemetrySampler.CRYSTAL_LEGACY_V1_3_1_SHA1, playMusic = 0x3B62, spin = 0x287B, lowHealthAlarm = 0L)
 /** Ambrosia v3.2.1: Crystal's sound engine and channels with 110 songs; bank 0 moved PlayMusic (its .sym) and SaveScreen's park
  * (the `18 FE` after the same `ld a, [..]; and a; jr z`). */
-val GEN2_MUSIC_AMBROSIA = crystalMusic(TelemetrySampler.AMBROSIA_V3_2_1_SHA1, playMusic = 0x3C35, spin = 0x2954, lastSong = 0x6E)
+val GEN2_MUSIC_AMBROSIA = crystalMusic(TelemetrySampler.AMBROSIA_V3_2_1_SHA1, playMusic = 0x3C35, spin = 0x2954, lastSong = 0x6E, lowHealthAlarm = 0L)
 /** Ambrosia v3.2.0: 3.2.1's bank 0 (PlayMusic and the park at the same places), two songs fewer (3.2.1 added the HGSS
  * Cerulean City and Mart themes). */
-val GEN2_MUSIC_AMBROSIA_V3_2_0 = crystalMusic(TelemetrySampler.AMBROSIA_V3_2_0_SHA1, playMusic = 0x3C35, spin = 0x2954, lastSong = 0x6C)
+val GEN2_MUSIC_AMBROSIA_V3_2_0 = crystalMusic(TelemetrySampler.AMBROSIA_V3_2_0_SHA1, playMusic = 0x3C35, spin = 0x2954, lastSong = 0x6C, lowHealthAlarm = 0L)
 /** Ambrosia v3.2.2: 3.2.1's sound engine with bank 0 three bytes later from its start on, and five songs more. */
-val GEN2_MUSIC_AMBROSIA_V3_2_2 = crystalMusic(TelemetrySampler.AMBROSIA_V3_2_2_SHA1, playMusic = 0x3C38, spin = 0x2957, lastSong = 0x73)
+val GEN2_MUSIC_AMBROSIA_V3_2_2 = crystalMusic(TelemetrySampler.AMBROSIA_V3_2_2_SHA1, playMusic = 0x3C38, spin = 0x2957, lastSong = 0x73, lowHealthAlarm = 0L)
 
 /**
  * Crystal Clear (v2.5.11, v2.6.0, each with its Color Filter build: the same bank 0): Crystal's engine and channels, its bank 0
@@ -199,7 +219,7 @@ val GEN2_MUSIC_AMBROSIA_V3_2_2 = crystalMusic(TelemetrySampler.AMBROSIA_V3_2_2_S
  * the park is 0x28C8, the `18 FE` inside the same `jr z` / `cp` as Crystal's. Checked headless on both versions (gbpark / gbcall /
  * `gbloop N crystal`): song 2 loops at 24.1 s after 5.2 s.
  */
-private fun crystalClearMusic(sha1: String) = crystalMusic(sha1, playMusic = 0x3CDC, spin = 0x28C8)
+private fun crystalClearMusic(sha1: String) = crystalMusic(sha1, playMusic = 0x3CDC, spin = 0x28C8, lowHealthAlarm = 0L)
 private val GEN2_MUSIC_CRYSTAL_CLEAR = listOf(
     TelemetrySampler.CRYSTAL_CLEAR_V2_5_11_SHA1, TelemetrySampler.CRYSTAL_CLEAR_V2_5_11_COLOR_FILTER_SHA1,
     TelemetrySampler.CRYSTAL_CLEAR_V2_6_0_SHA1, TelemetrySampler.CRYSTAL_CLEAR_V2_6_0_COLOR_FILTER_SHA1,

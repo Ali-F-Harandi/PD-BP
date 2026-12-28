@@ -475,6 +475,8 @@ Pick `MY THEME` to keep your theme while you play too, in every game, X and Y in
 
 On a phone whose front camera sits in the screen, the game runs right up to the edge, so the camera can hide part of it, or the HUD's party when it's on that side. Set `CAMERA NOTCH` (on the `DISPLAY OPTIONS` page) to `AVOID` and the game, its HUD and the touch controls keep clear of the camera, with black where it is. The row only shows on a screen with a camera in it.
 
+On an iPhone held sideways the game's picture runs out to the screen's edges too, but the HUD, the touch controls and the companion always keep clear of the notch and the home bar, whatever `CAMERA NOTCH` says. `AVOID` keeps the picture clear of the notch as well.
+
 ## Light companion for slow devices
 
 On a slower handheld, the companion can keep the device so busy that your button presses reach the game late: you press a button and nothing happens for a moment, often right after `FIGHT` while the companion draws your moves. `LIGHT COMPANION` makes the companion easier on the device:

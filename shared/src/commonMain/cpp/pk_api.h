@@ -102,6 +102,10 @@ void pk_api_set_tint(int red, int green, int blue);
 /** GAME CLOCK: the game's clock [seconds] off the device's (0 = the device's time), from now and after every reset / state
  * load. Any thread before the game starts; the emu thread while it runs. */
 void pk_api_set_clock_offset(int64_t seconds);
+/** Gold / Silver / Crystal's cartridge clock, seconds since its zero (-1: no such cart), and setting it (pk_host.h).
+ * Game thread, between frames. */
+int64_t pk_api_gb_clock(void);
+bool pk_api_gb_clock_set(int64_t seconds);
 
 /** Replace the appearance overlay atomically on the game thread. The CRCs are bit patterns.
  * Each block consumes its length from data. Returns the count, or -1 after rolling back a failed replacement.
@@ -204,6 +208,9 @@ const int16_t* pk_api_audio(int* count);
 /** The rate the sound is resampled to, in samples per emulated second: PK_API_SAMPLE_RATE normally, a little off it
  * while frames are paced by the display, so the device still gets PK_API_SAMPLE_RATE a real second. */
 void pk_api_set_audio_rate(double rate);
+/** A Game Boy game's sound effects without its music (pk_gb_audio.h's pk_gb_effects, bus addresses); [flags] 0 = all of
+ * its sound again. Nothing for another system's game. Game thread only. */
+void pk_api_gb_effects_only(uint16_t flags, uint16_t stride, uint8_t mask, uint16_t alarm);
 /** Keep [entries] rewind snapshots, sampled every two game frames; zero/negative frees the history.
  * Game thread only. Uses the existing mGBA diff ring without battery-save data. Reconfiguring releases rewind. */
 void pk_api_set_rewind(int entries);

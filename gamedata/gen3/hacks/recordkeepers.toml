@@ -13,7 +13,14 @@
 # - gBagPockets 0x02006D78: Emerald's five pockets, each one slot in SaveBlock1 (POTION x5 / POKE BALL x10, as given).
 # - Battle (a scripted wild RATTATA): gBattleTypeFlags 0x020000BC, gBattlersCount 0x020000C2, gBattlerPositions 0x02000164,
 #   gBattlerPartyIndexes 0x02000168, gBattleMons 0x0200073C ([RECORDKEEPERS_BATTLE_MON]: 0x6C bytes). Its battle screen is its
-#   own (the moves at once, L / R switch the active battler): no battle input, and gBattleStruct isn't mapped (no NEXT pill).
+#   own: the moves at once, L / R switch the active battler, no FIGHT / BAG menu. gBattleStruct isn't mapped (no NEXT pill).
+# - Battle input (headless, the tutorial's battle against Celebi, 2026-12-26): gBattlerControllerFuncs 0x0300231C (100 pool
+#   words), HandleInputChooseMove 0x08053851 there while the moves are up, in four runs of the intro. gMoveSelectionCursor
+#   0x02000560: the one byte of RAM that followed RIGHT / LEFT / RIGHT; a written 0 or 1 + A used the first or second move, and
+#   so did the walk by key presses. HandleInputChooseTarget 0x08051D99 is what the move handler hands over to (its pool words at
+#   0x08053FA4 / 0x08054164). From the code only, as this battle never shows an action menu: HandleInputChooseAction
+#   0x080568E1 (its one pool word is at 0x08056678) and gActionSelectionCursor 0x0200055C (the word before the move cursor's in
+#   the pools at 0x08050F6C / 0x080535F0). No bag or party pick: those handlers aren't known.
 # - Icons: gSpeciesInfo 0x086BCFE8 (0x128-byte entries: iconSprite +0x6C, iconPalIndex in +0x96's low 3 bits - Bulbasaur 4,
 #   Charmander 0, Wartortle 2, Caterpie 1: the expansion's - into gMonIconPaletteTable 0x090C4450, six SpritePalettes, tags
 #   56000-56005; +0x100 / +0x104 are the battle palettes, which drew the icons black and white),
@@ -47,12 +54,15 @@ battlerPartyIndexes = 0x02000168
 battlerPositions = 0x02000164
 battleMons = 0x0200073C
 battleMonLayout = 'RECORDKEEPERS_BATTLE_MON'
-battlerControllerFuncs = 0
-handleInputChooseAction = 0
-handleInputChooseMove = 0
+battlerControllerFuncs = 0x0300231C
+handleInputChooseAction = 0x080568E1
+handleInputChooseMove = 0x08053851
 completeWhenChoseItem = 0
 waitForMonSelection = 0
-handleInputChooseTarget = 0
+handleInputChooseTarget = 0x08051D99
+actionCursor = 0x0200055C
+moveCursor = 0x02000560
+partyMenu = 0
 eggSpecies = 1530
 monIconTable = 0x086BD054  # gSpeciesInfo[0].iconSprite
 monIconStride = 0x128

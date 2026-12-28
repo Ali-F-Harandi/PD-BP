@@ -29,7 +29,7 @@ test-old3ds:
 	cmake --build $(BUILD)/old3ds-tests -j4
 	ctest --test-dir $(BUILD)/old3ds-tests --output-on-failure
 
-.PHONY: ds-bench-host preview library-preview docs-shots test-scroll test-save test-save-gb test-missions test-lib-saves 3ds-dev cia test-shiny test-shiny-odds test-party-refill test-hunt test-roms test-gbguide test-gbdex test-dex test-font test-card-scale test-tr 3ds decomps fixture-roms azahar-test azahar-battle-test tables clean
+.PHONY: ds-bench-host preview library-preview docs-shots test-scroll test-save test-save-gb test-save-import test-gba-slot test-missions test-lib-saves 3ds-dev cia test-shiny test-shiny-odds test-party-refill test-hunt test-roms test-gbguide test-gbdex test-dex test-font test-card-scale test-tr 3ds decomps fixture-roms azahar-test azahar-battle-test tables clean
 
 $(BUILD)/pd_font_test: $(CORE_SRC) $(wildcard core/*.h) test/font_test.c
 	@mkdir -p $(BUILD)
@@ -345,6 +345,28 @@ test-save: $(BUILD)/pd_save_test
 	$(BUILD)/pd_save_test "BPRE=$(LIBRARY_SAVES)/Pokemon - FireRed Version (USA, Europe) (Rev 1).srm" \
 		"BPEE=$(LIBRARY_SAVES)/Pokemon - Emerald Version (USA, Europe).srm" "AXVE=$(LIBRARY_SAVES)/Pokemon - Ruby Version (USA, Europe) (Rev 1).sav"
 
+# IMPORT SAVE's reading of other emulators' files (pd_save_import.c): made-up saves, then the player's own. SAVE_IMPORT_CASES: the
+# folder the app's GbaSaveImportRealTest wrote (GBA_IMPORT_OUT), to give the same answers and bytes.
+SAVE_IMPORT_CASES ?=
+$(BUILD)/pd_save_import_test: core/pd_save_import.c core/pd_save_import.h $(CORE_SRC) test/save_import_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/save_import_test.c -lm
+
+test-save-import: $(BUILD)/pd_save_import_test
+	$(BUILD)/pd_save_import_test "BPRE:retail=$(LIBRARY_SAVES)/Pokemon - FireRed Version (USA, Europe) (Rev 1).srm" \
+		"BPEE:retail=$(LIBRARY_SAVES)/Pokemon - Emerald Version (USA, Europe).srm" "AXVE:retail=$(LIBRARY_SAVES)/Pokemon - Ruby Version (USA, Europe) (Rev 1).sav" \
+		"AXPE:retail=$(LIBRARY_SAVES)/Pokemon - Sapphire Version (USA, Europe) (Rev 1).sav" "BPRE:hack=$(LIBRARY_SAVES)/Pokemon - Unbound (v2.1.1.1).sav" \
+		$(if $(SAVE_IMPORT_CASES),"cases=$(SAVE_IMPORT_CASES)")
+
+# GBA SLOT's rules (pd_gba_slot.c): made-up saves, then a real migration's. GBA_SLOT_CASE: CODE=the GBA save before=after.
+GBA_SLOT_CASE ?=
+$(BUILD)/pd_gba_slot_test: core/pd_gba_slot.c core/pd_gba_slot.h $(CORE_SRC) test/gba_slot_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/gba_slot_test.c -lm
+
+test-gba-slot: $(BUILD)/pd_gba_slot_test
+	$(BUILD)/pd_gba_slot_test $(if $(GBA_SLOT_CASE),"$(GBA_SLOT_CASE)")
+
 # The Game Boy saves' core (pd_save_gb.c) on the player's own carts and saves (skipped where there are none). SAVE_GB_EDITED /
 # SAVE_GB_TRADED: folders the app's GbSaveRealTest wrote (GB_EDIT_OUT, GB_TRADE_OUT), to compare with byte for byte.
 GB_ROMS ?= $(LIBRARY_ROMS)/../gbc
@@ -436,6 +458,7 @@ tables:
 	python3 tools/gen_save_tables.py
 	python3 tools/gen_ds_items.py
 	python3 tools/gen_set_names.py
+	python3 tools/gen_gen8_names.py
 	python3 tools/gen_area_maps.py
 
 # The repo is mounted whole: the build needs third_party/mgba next to 3ds/.
@@ -600,9 +623,9 @@ $(BUILD)/pd_ds_save_test: core/pd_save_ds.c core/pd_save_ds.h test/ds_save_test.
 test-ds-save: $(BUILD)/pd_ds_save_test
 	$(BUILD)/pd_ds_save_test
 
-$(BUILD)/pd_ds_art_test: core/pd_ds_art.c core/pd_ds_art.h core/pd_ds_art_tables.h core/pd_nds.c core/pd_nds.h core/pd_save_ds.c core/pd_save_ds.h core/pd_experience.c core/pd_experience_gen.c core/pd_experience.h core/pd_ds_items_gen.c core/pd_ds_items_gen.h desktop/pd_png.c test/ds_art_test.c
+$(BUILD)/pd_ds_art_test: core/pd_ds_art.c core/pd_ds_art.h core/pd_ds_moves.c core/pd_ds_moves.h core/pd_ds_art_tables.h core/pd_nds.c core/pd_nds.h core/pd_save_ds.c core/pd_save_ds.h core/pd_experience.c core/pd_experience_gen.c core/pd_experience.h core/pd_ds_items_gen.c core/pd_ds_items_gen.h desktop/pd_png.c test/ds_art_test.c
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -o $@ core/pd_ds_art.c core/pd_nds.c core/pd_save_ds.c core/pd_experience.c core/pd_experience_gen.c core/pd_ds_items_gen.c desktop/pd_png.c test/ds_art_test.c
+	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE -o $@ core/pd_ds_art.c core/pd_ds_moves.c core/pd_nds.c core/pd_save_ds.c core/pd_experience.c core/pd_experience_gen.c core/pd_ds_items_gen.c desktop/pd_png.c test/ds_art_test.c
 
 .PHONY: test-ds-art
 test-ds-art: $(BUILD)/pd_ds_art_test
@@ -621,6 +644,26 @@ test-bps: $(BUILD)/pd_bps_test
 $(BUILD)/pd_ds_tools_test: $(CORE_SRC) $(wildcard core/*.h) test/ds_tools_test.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/ds_tools_test.c -lm
+
+# The DS carts' egg and tutor moves (pd_ds_moves.c). DS_MOVES: the folder the app's DsMovesTest wrote (DS_MOVES_OUT), to compare with.
+DS_MOVES ?=
+$(BUILD)/pd_ds_moves_test: $(CORE_SRC) $(wildcard core/*.h) test/ds_moves_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/ds_moves_test.c -lm
+
+.PHONY: test-ds-moves
+test-ds-moves: $(BUILD)/pd_ds_moves_test
+	$(if $(DS_MOVES),$(BUILD)/pd_ds_moves_test $(DS_MOVES)/*.txt,@echo "DS_MOVES=<folder> not given: nothing compared")
+
+# The DS games' AREA maps (pd_area_ds.c). DS_AREAS: the folder the app's DsAreaMapTest wrote (DS_AREA_OUT), to compare with.
+DS_AREAS ?=
+$(BUILD)/pd_area_ds_test: core/pd_area_ds.c core/pd_nds.c core/pd_save_ds.c $(wildcard core/*.h) test/area_ds_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ core/pd_area_ds.c core/pd_nds.c core/pd_save_ds.c test/area_ds_test.c
+
+.PHONY: test-area-ds
+test-area-ds: $(BUILD)/pd_area_ds_test
+	$(if $(DS_AREAS),$(BUILD)/pd_area_ds_test $(DS_AREAS)/*.txt,@echo "DS_AREAS=<folder> not given: nothing compared")
 
 .PHONY: test-ds-tools
 test-ds-tools: $(BUILD)/pd_ds_tools_test
@@ -657,6 +700,64 @@ $(BUILD)/pd_journey_page_test: $(CORE_SRC) $(wildcard core/*.h) test/journey_pag
 .PHONY: test-journey-page
 test-journey-page: $(BUILD)/pd_journey_page_test
 	$(BUILD)/pd_journey_page_test $(SET_SHOTS) $(JOURNEY_PAGES)
+
+# WONDER CARDS (pd_gifts.c). GIFTS: the folder the app's GiftCardsRealTest wrote (GIFT_DUMP), to compare with.
+GIFTS ?=
+$(BUILD)/pd_gifts_test: $(CORE_SRC) $(wildcard core/*.h) test/gifts_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/gifts_test.c -lm
+
+.PHONY: test-gifts
+test-gifts: $(BUILD)/pd_gifts_test
+	$(BUILD)/pd_gifts_test $(if $(GIFTS),"$(GIFTS)"/*.txt)
+
+# Its page, by its keys: GIFT_PAGES="CODE=save=rom=card file ..." (SET_SHOTS: a folder for its pictures).
+$(BUILD)/pd_gifts_page_test: $(CORE_SRC) $(wildcard core/*.h) test/gifts_page_test.c desktop/pd_png.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/gifts_page_test.c desktop/pd_png.c -lm
+
+.PHONY: test-gifts-page
+test-gifts-page: $(BUILD)/pd_gifts_page_test
+	$(BUILD)/pd_gifts_page_test $(SET_SHOTS) $(GIFT_PAGES)
+
+# MEMORY LINK (pd_memory_link.c). LINKS: the folder the app's SaveMemoryLinkRealTest wrote (MEMORY_LINK_DUMP), to compare with.
+LINKS ?=
+$(BUILD)/pd_memory_link_test: $(CORE_SRC) $(wildcard core/*.h) test/memory_link_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/memory_link_test.c -lm
+
+.PHONY: test-memory-link
+test-memory-link: $(BUILD)/pd_memory_link_test
+	$(BUILD)/pd_memory_link_test $(if $(LINKS),"$(LINKS)")
+
+# Its rows, by their keys: LINK_PAGES="CODE=save=rom from=CODE=save=rom ..." (SET_SHOTS: a folder for the pictures).
+$(BUILD)/pd_memory_link_page_test: $(CORE_SRC) $(wildcard core/*.h) test/memory_link_page_test.c desktop/pd_png.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/memory_link_page_test.c desktop/pd_png.c -lm
+
+.PHONY: test-memory-link-page
+test-memory-link-page: $(BUILD)/pd_memory_link_page_test
+	$(BUILD)/pd_memory_link_page_test $(SET_SHOTS) $(LINK_PAGES)
+
+# LOOK AT A SAVE (pd_gen8_save.c). GEN8: the folder the app's Gen8SaveDumpTest wrote (GEN8_DUMP), to compare with.
+GEN8 ?=
+$(BUILD)/pd_gen8_save_test: $(CORE_SRC) $(wildcard core/*.h) test/gen8_save_test.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/gen8_save_test.c -lm
+
+.PHONY: test-gen8-save
+test-gen8-save: $(BUILD)/pd_gen8_save_test
+	python3 tools/gen_gen8_names.py --check
+	$(BUILD)/pd_gen8_save_test $(if $(GEN8),"$(GEN8)")
+
+# Its page, by its keys: VIEW_PAGES="save [other save] [ICONS=CODE=rom]" (SET_SHOTS: a folder for the pictures, "-" for none).
+$(BUILD)/pd_view_page_test: $(CORE_SRC) $(wildcard core/*.h) test/view_page_test.c desktop/pd_png.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(CORE_SRC) test/view_page_test.c desktop/pd_png.c -lm
+
+.PHONY: test-view-page
+test-view-page: $(BUILD)/pd_view_page_test
+	$(BUILD)/pd_view_page_test $(SET_SHOTS) $(VIEW_PAGES)
 
 # The page they're on, by its keys: SET_PAGES="CODE=save=rom ..." (SET_SHOTS: a folder for its pictures).
 SET_SHOTS ?= -

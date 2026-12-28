@@ -14,9 +14,9 @@ class DsHmFreeTest {
         for ((code, rev) in listOf("CPUE" to 1, "IPKE" to 0, "IPGE" to 0, "IRBO" to 0, "IRAO" to 0, "IREO" to 0, "IRDO" to 0))
             assertTrue(code, DsHmFree.proved(code, rev))
         // The other Gen 4 builds, each read from its cart (scripts/gen_ds_hm_ports.py).
-        for ((code, rev) in listOf("CPUE" to 0, "CPUE" to 10, "CPUF" to 0, "CPUS" to 0, "IPKJ" to 0, "IPGK" to 0, "IPKS" to 0, "IPGD" to 0, "IPKE" to 10))
+        for ((code, rev) in listOf("CPUE" to 0, "CPUE" to 10, "CPUF" to 0, "CPUS" to 0, "CPUI" to 0, "IPKJ" to 0, "IPGK" to 0, "IPKS" to 0, "IPGD" to 0, "IPKE" to 10))
             assertTrue(code, DsHmFree.proved(code, rev))
-        assertEquals(18, DsHmFree.GEN4_BUILDS.size)
+        assertEquals(19, DsHmFree.GEN4_BUILDS.size)
         // German Platinum (its cart wasn't read), Gen 5 in another language, a revision nobody saw.
         assertFalse(DsHmFree.proved("CPUD", 0))
         assertFalse(DsHmFree.proved("IRBF", 0))

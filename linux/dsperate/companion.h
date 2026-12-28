@@ -8,8 +8,12 @@
 
 // N3ds: a 3DS game, whose names and tables come from external.h. Boundless: the hack Boundless Black 2 (boundless.h), a Black 2
 // with its own species, moves, items, zones and types: whatever goes by Black 2's own tables stays off for it. Saved by
-// number (GAME CLOCK, the hunt's file), so a new one goes last.
-enum class DsGame { Unsupported, Platinum, Johto, Black, White, Black2, White2, N3ds, Boundless };
+// number (GAME CLOCK, the hunt's file), so a new one goes last. Diamond, Pearl: Platinum's species, moves, items and engine on
+// their own save offsets, places and art files (ds_sinnoh is the three).
+enum class DsGame { Unsupported, Platinum, Johto, Black, White, Black2, White2, N3ds, Boundless, Diamond, Pearl };
+inline constexpr int DS_GAMES=int(DsGame::Pearl)+1;
+bool ds_diamond_pearl(DsGame game);
+bool ds_sinnoh(DsGame game);
 bool ds_unova(DsGame game);
 bool ds_unova_sequel(DsGame game);
 // Whether [id] is a species a [game] can have, and the last id there is (Boundless Black 2's forms included).
@@ -56,6 +60,7 @@ struct DsCompanion {
   std::vector<uint8_t> eventFlags;
   int seenCount=0, caughtCount=0;
   int mapX=-1,mapY=-1,mapSkin=0,mapUnlock=0,playerGender=0;
+  int tileX=-1,tileY=-1; // the player's own tile, in their map's matrix (the AREA map's)
   uint64_t arrivals=0;
   int repelSteps=0, money=0, badges=0, map=0;
   int hours=-1, minutes=0; // the play time, where the reader has it (a 3DS game's); -1 = not read
@@ -90,6 +95,10 @@ bool ds_read_boxes(const uint8_t* ram, size_t size, DsGame game, DsCompanion& ou
 // (Mail held, the last POKéMON that can fight). A withdraw / swap needs [art] (the cart's base stats and growth rates)
 // to give the Pokemon its real level and stats; without it the move is refused. The host checks the field is free first.
 struct DsDexArt;
+// Every party record whole and encrypted. The game decrypts them in place whenever it looks at one, and on the field every
+// second frame ends in the middle of that: a move then would put a broken record in the box, or have the game encrypt
+// whatever took its place. ds_box_move refuses until it's settled; the hosts run the game on to the next such frame first.
+bool ds_party_settled(const uint8_t* ram, size_t size, DsGame game);
 bool ds_box_move(const uint8_t* ram, size_t size, DsGame game, int action, int partySlot, int box, int slot, std::string& error,
                  const DsDexArt* art=nullptr);
 bool ds_box_move_to(const uint8_t* ram, size_t size, DsGame game, int fromBox, int fromSlot, int toBox, int toSlot,
@@ -98,6 +107,10 @@ const char* ds_species(int id,DsGame game=DsGame::Platinum);
 const char* ds_move(int id,DsGame game=DsGame::Platinum);
 const char* ds_item(int id,DsGame game=DsGame::Platinum);
 const char* ds_place(int id,DsGame game=DsGame::Platinum);
+// The same in English whatever the cart's language: what the guide's pages file a place under.
+const char* ds_place_english(int id,DsGame game);
+// The Gen 4 character table's text for [code], "" where it has none a font here draws.
+const char* ds_gen4_char(uint16_t code);
 
 const char* ds_nature(int id);
 const char* ds_status(const DsMon& mon);

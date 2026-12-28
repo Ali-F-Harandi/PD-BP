@@ -85,6 +85,10 @@ class QuickMenuScreenshotTest {
     /** SOFT RESET's question, NO picked to begin with. */
     @Test fun softResetConfirm() = shot(confirm = QuickAction.SOFT_RESET)
 
+    @Test fun saveGame() = shot(moves = QuickAction.entries.filter { it.shown }.indexOf(QuickAction.SAVE_GAME))
+
+    @Test fun saveGameConfirm() = shot(confirm = QuickAction.SAVE_GAME)
+
     /** On FLY, which nobody knows: dimmed, saying why. */
     @Test fun dimmed() = shot(moves = 1)
 

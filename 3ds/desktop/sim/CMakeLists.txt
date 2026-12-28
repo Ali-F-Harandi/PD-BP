@@ -34,7 +34,7 @@ file(GLOB HOST_SOURCES "${REPO}/3ds/host/*.c")
 add_executable(pd_sim pd_sim.c "${REPO}/3ds/ctr/rom_pager.c" ${HOST_SOURCES} ${CORE_SOURCES} "${REPO}/3ds/desktop/pd_png.c"
     "${REPO}/shared/src/commonMain/cpp/pk_host.c" "${REPO}/shared/src/commonMain/cpp/pk_call.c" "${REPO}/shared/src/commonMain/cpp/pk_cheats.c" "${REPO}/shared/src/commonMain/cpp/pk_gb_field.c"
     "${REPO}/shared/src/commonMain/cpp/pk_wide.c" "${REPO}/shared/src/commonMain/cpp/pk_wide_gb.c"
-    "${REPO}/linux/fly.c" "${REPO}/linux/flash.c" "${REPO}/linux/flight.c" "${REPO}/shared/src/commonMain/cpp/pk_flight.c" "${REPO}/linux/tm_teach.c" "${REPO}/linux/field_items.c" "${REPO}/linux/gb_field.c" "${REPO}/linux/wild.c" "${REPO}/linux/hud.c"
+    "${REPO}/linux/fly.c" "${REPO}/linux/flash.c" "${REPO}/linux/flight.c" "${REPO}/shared/src/commonMain/cpp/pk_flight.c" "${REPO}/linux/tm_teach.c" "${REPO}/linux/field_items.c" "${REPO}/linux/game_save.c" "${REPO}/linux/gb_field.c" "${REPO}/linux/wild.c" "${REPO}/linux/hud.c"
     "${REPO}/linux/quick_menu.c" "${REPO}/linux/status_bar.c" "${REPO}/linux/kit_files.c" "${REPO}/third_party/mgba/src/third-party/zlib/contrib/puff/puff.c" ${PD_ARMGBA_GLUE} ${PD_GPSP_GLUE} ${PD_GB_GLUE})
 target_include_directories(pd_sim PRIVATE "${REPO}/third_party/mgba/include" "${REPO}/third_party/mgba/src"
     "${CMAKE_CURRENT_BINARY_DIR}/mgba/include" "${REPO}/3ds/core" "${REPO}/linux" "${REPO}/shared/src/commonMain/cpp" "${REPO}/third_party/mgba/src/third-party/zlib/contrib/puff")

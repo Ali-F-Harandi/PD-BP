@@ -86,6 +86,7 @@ private fun rawAreas(guide: GuideId): List<String> = when (guide) {
     GuideId.KIT -> emptyList()
     // The DS games: item balls and hidden items (scripts/gen_gen4_guide.py), keyed by place - see [areaSection].
     GuideId.PLATINUM -> PT_AREAS_RAW
+    GuideId.DIAMOND, GuideId.PEARL -> DP_AREAS_RAW
     GuideId.HEARTGOLD, GuideId.SOULSILVER -> HG_AREAS_RAW
     // Black's and White's item balls (scripts/gen_gen5_guide.py), keyed by the zone's place.
     GuideId.BLACK -> BLACK_AREAS_RAW
@@ -116,7 +117,7 @@ internal val hgHeaderPlaces: Map<Int, Int> by lazy {
  * the map's own, where the Town Map / Pokégear block can be another place's (a cave under a route).
  */
 fun areaSection(game: GameKind?, mapNum: Int, regionSec: Int): Int = when (game) {
-    GameKind.PLATINUM -> mapPlaceIdsPlatinum[mapNum] ?: regionSec
+    GameKind.PLATINUM -> (if (diamondPearl) mapPlaceIdsDiamond else mapPlaceIdsPlatinum)[mapNum] ?: regionSec
     GameKind.HEARTGOLD, GameKind.SOULSILVER -> hgHeaderPlaces[mapNum] ?: regionSec
     GameKind.BLACK, GameKind.WHITE -> mapPlaceIdsBlack[mapNum] ?: regionSec
     GameKind.BLACK2, GameKind.WHITE2 -> mapPlaceIdsBlack2[mapNum] ?: regionSec
@@ -130,7 +131,7 @@ fun areaSection(game: GameKind?, mapNum: Int, regionSec: Int): Int = when (game)
  */
 fun areaSectionName(game: GameKind?, section: Int): String? {
     val (ids, names) = when (game) {
-        GameKind.PLATINUM -> mapPlaceIdsPlatinum to mapPlacesPlatinum
+        GameKind.PLATINUM -> if (diamondPearl) mapPlaceIdsDiamond to mapPlacesDiamond else mapPlaceIdsPlatinum to mapPlacesPlatinum
         GameKind.HEARTGOLD, GameKind.SOULSILVER -> hgHeaderPlaces to mapPlacesHeartGold
         GameKind.BLACK, GameKind.WHITE -> mapPlaceIdsBlack to mapPlacesBlack
         GameKind.BLACK2, GameKind.WHITE2 -> mapPlaceIdsBlack2 to mapPlacesBlack2

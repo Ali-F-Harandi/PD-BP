@@ -26,7 +26,7 @@ Everything below works as the rest of this manual describes, in the same games:
   `WITHDRAW`) and the Pokémon Center's `HEAL THE PARTY`, `NICKNAME`, `FORGET A MOVE` and `RELEARN A MOVE`.
 - **The game screen**: `ASPECT` with `EXPAND` and `ZOOM`, `SHADERS` (`FILTER`, `GRID`, `GBA COLORS`, `UNLIT SCREEN`,
   `SMOOTHING`), `OVERLAY` with your own borders, `SIDE BARS`, the HUD and `BATTLE BUTTONS`.
-- **The quick menu**: `PC`, `HEAL`, `FLY`, `TAKE OFF`, `FLASH`, the keep-away spray, `BIKE`, `ROD`, `WILD`, the current
+- **The quick menu**: `PC`, `HEAL`, `FLY`, `TAKE OFF`, `FLASH`, the keep-away spray, `BIKE`, `ROD`, `WILD`, `SAVE GAME`, the current
   state's save and load, `FF` and `TURBO A` where the game supports them, and `SOFT RESET` in GBA and Game Boy games
   (it asks first). In a DS game whose touch screen floats over the game, `TOUCH SCREEN` brings it up or closes it.
 - **Speed and sound**: `FF`, `FF MODE`, `SCENE SPEEDS`, `GAME SPEED`, `REWIND` and `FF MUSIC`. On iPhone and iPad

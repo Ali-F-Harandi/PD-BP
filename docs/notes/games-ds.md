@@ -17,6 +17,14 @@ HG / SS clears the leaders' trainer flags for rematches; `readGen4Progress` adds
 HG / SS's hidden items go by the entry's own index in `sHiddenItemParam` (its last number), not its place in the table: until 2026-12-26 the
 GUIDE read them by place, so most had another one's item and flag.
 
+**Diamond / Pearl's MAP, DEX, GUIDE and CATCH (USA rev 5, 2026-12-24)**: Platinum's code with `diamondPearl` (and `pearlVersion`, for the
+wild sets). `scripts/gen_dp_world.py` writes everything from pret/pokediamond; its script reader has the 16 commands whose arguments
+aren't Platinum's (`DP_COMMANDS`), so check that list first when a gift is missing. pokediamond names the player's house the rival's
+and the other way round. One rom-art folder serves every DS game: the Town Map's drawing is Platinum's to the pixel, so they share it, but the player's
+heads (`sinnohHead`) and the DEX pictures have names of their own, and Pearl has its own built marker (its DEX pages aren't Diamond's). HMs:
+SURF goes with the Relic Badge, DEFOG with the Fen Badge, HM04 is on the Lost Tower's top floor, HM05 in the Great Marsh.
+`linux/dsperate/gen_data.py` reads `sinnohTownMap` and `NdsArt.townMap` by name.
+
 **DSperate, the second DS core (DS CORE, SCREEN group on both screens, `Prefs.dsCore` AUTO / MELONDS / DSPERATE, NEW tag;
 2026-11-10)**: `third_party/dsperate` (the Linux port's submodule) is built into the APK too, for weak devices (AUTO = DSperate
 where `DevicePerformance.looksWeak` or a 32-bit process: `companion/DsCoreSettings.kt`). `nds/pk_nds_core.cpp` hands pk_nds.h's
@@ -56,7 +64,32 @@ file with the retail cart's code at every address a helper's native table names 
 the retail carts at hand; `--hack FILE` says what a hack proves). `DsWildRates.cartFeatures` / `expShareUnproven` gate EXP SHARE, NO
 HMS NEEDED, TRADE EVOS and the bag on it: Renegade Platinum, Sacred Gold / Storm Silver and the Redux pair prove all (a Gen 5 hack's
 bag stays off anyway: its USE goes by the app's list of retail item effects), Heartfelt Gold the party move checks and the PC / FLY calls.
+A cart whose address was only worked out (German Platinum's EXP routine) goes in `DsExpRoutine.UNSEEN_CARTS`: the row is offered only where
+the player's own file has the routine there. A plain cart in the `EXP_GAMES` tables gets no such check. Diamond / Pearl's routine is Platinum's
+but for two constants, so its masked checksum differs.
 Windows are one routine each, by RAM address (the Redux battle overlay loads lower and keeps its code in place). `DsRetailCodeTest`; docs/DEVELOPMENT.md's "DS hacks proven by their code".
+
+**Diamond / Pearl in the computers' companion** (2026-12-27; `linux/dsperate/companion.cpp`'s `Sinnoh`, `ds-diamond-test`): Platinum's reader
+with their own offsets, all 20 carts told apart by SHA-1, since one game code can have two builds. Names come off the cart (`cart_names.h`: `ds_name_lines` reads the
+app's `NAMES_DIAMOND*` banks, `ds_use_names` puts them under `ds_species` / `ds_move` / `ds_item` / `ds_place`, English where the cart has no line); the other
+DS games still show English, whatever their cart. The guide files its places by their English names: `ds_place_english`, never `ds_place`. The kana and
+Hangul are `linux/names_font_gen.c` (`linux/gen_names_font.py`, needs Pillow, not in `gen-check`), looked in after the menus' own letters; the DS cores and
+the host each set it (`pd_font_names_set`), because the host draws the status bar and the HUD itself: a letter that is `?` in only one of them is that. The battle strip and the BATTLE tab's taps are Platinum's but for two offsets (`battle_taps.cpp`'s `diamond_pearl()`: the panel's text object at BattleInput +0x4CC, the bag's cursor at FieldSystem +0x94), and the strip's words are English. A party status no Pokémon can have is a half-decrypted record (`sane()`, the app's `dsStatusValid`): the HUD showed FRZ now and then on a healthy party; a read refused for it leaves the last good one up, in Platinum too. `GUIDE` is `gen_guide.py`'s `dp*` tables, one set for both versions but the wild Pokémon (`diamond*` / `pearl*`), from `GuideDiamond.kt`: a boss helper with a new name there has to be known to `boss_data`. The Town Map (grid, marks, places) is Platinum's, asserted in `gen_data.py`; only the heads differ, and their front pictures are scrambled
+from the last word back. `FLY` offers the towns the game's own check answers for, as Platinum's. A frame can end halfway through a party record, which reads as no party: `read_party()` looks again a frame later. What Android leaves off (Repel, INSTANT TEXT, REUSABLE TMS) is off here too. To compare with the
+app: `DiamondCaptureTest` writes its answers for a folder of captures (`DIAMOND_RAM`), and the test takes that folder as its third argument.
+**A live box move has two traps**, both in `ds_box_move`; the details are in `saves.md`.
+
+**AREA MAP** (`DsAreaMap.kt`, 2026-12-24; docs/DEVELOPMENT.md's "AREA maps" has the files): a plan from the cart's movement grids in our own
+colours, not the game's picture. The grid doesn't say whether a blocked tile is a tree, a house or a cliff. Gen 5's rail maps (the
+"NG" land files) have no grid and get no map; the Underground is left out by size. Gen 5's hidden items are in code, so they aren't marked. Most Gen 4 rooms leave the rest of their block walkable: `inside` drops plain floor that runs to the
+edge with no door by it, or every room counts as larger than a screen. HeartGold / SoulSilver's region map is its own view
+(`PokegearMapView`): a new map button goes there as well as in `MapButtons`. `playerHeadAsset` (MapScreen.kt) picks the head for every map, the HUD's too.
+On the computers and the Switch (2026-12-27): `3ds/core/pd_area_ds.c` is the same reader and drawing, `linux/dsperate/area_cart.cpp` holds
+the cart's open file and lends it to the shared MAP page (`pd_ui.areaLent`), whose region map is the DS companion's own (`map_view.cpp`). A
+change to `DsAreaMap.kt` or `DsAreaPaint.kt` goes there too: `DsAreaMapTest` with `DS_AREA_OUT=<folder>`, then `make -C 3ds test-area-ds
+DS_AREAS=<folder>` compares every cart's maps, pictures and items. The player's tile is `DsCompanion.tileX` / `tileY`, by the live object where
+there is one. `ds-areas-test` (linux/libretro-ds) goes through the pages on the RAM captures. HeartGold / SoulSilver's region map
+names no place by the maps' own number, so only the player's place opens from there.
 
 **NO HMS NEEDED on the other Gen 4 DS carts (2026-12-02)**: `scripts/gen_ds_hm_ports.py <nds dir>` finds the helper's two party move
 checks in each Platinum / HeartGold / SoulSilver cart's ARM9 (the US routine with its calls left open, one place each), reads the
@@ -76,10 +109,13 @@ isn't loaded from a pool), HG / SS ES / IT / KR / Europe rev 10 all 23, Japanese
 
 **DS language ports (2026-11-07)**: every cart after the French ones is a row of `gamedata/nds/ports.toml` (Spanish / Italian HG / SS,
 Europe rev 10 of both, Japanese / Korean HG / SS, German / Spanish / Italian / Japanese / Korean B/W, B2/W2 in FR / DE / ES / IT / KR and
-JP rev 1, Spanish Platinum: bases `heartgold` / `platinum` / `black` / `black2`, callSet 100 / 300 / 200 + n), not a hand-written table: `scripts/gen_nds_ports.py`
+JP rev 1, Spanish / Italian Platinum, Diamond / Pearl in every language (Europe's English ones: header rev 13; Japanese Pearl's rev 1 / 6 aren't rev 0 / 5's build): bases `heartgold` / `platinum` / `black` / `black2` / `diamond`, callSet 100 / 300 / 200 / 200 / 400 + n), not a hand-written table: `scripts/gen_nds_ports.py`
 (`make gamedata`, `make check`) writes `pk_nds_ports_gen.h` (the native field / touch / call tables built from the US ones) and
 `NdsPortsGen.kt` (`DsPorts`: configs, detection, titles, DS LAYOUT). A new cart: its row, then headless beside its US cart (docs/DEVELOPMENT.md's "Language ports"). Korean HG / SS saves have their own
 footer magic (0x20070903); JP / KR text banks are numbered their own way (`NdsArt`'s `*_JA` / `*_KO`).
+A dump with an encrypted secure area (0x4000 to 0x47FF; another SHA-1 than No-Intro's decrypted one) doesn't boot on our cores: the
+row's SHA-1 is the decrypted dump's. Three helpers keep a table of their own per cart, easy to miss on a new port: EXP SHARE
+(`EXP_GEN4_CARTS`), CATCH (`gen_ds_catch_code.py`) and the task queue's black screen fix (`TASK_QUEUE_GAMES`).
 
 **DS RESOLUTION** (SCREEN group on both screens, `Prefs.dsResolution`, ORIGINAL default / 2x-8x, NEW tag; GitHub discussion #241):
 melonDS's OpenGL renderer ported to OpenGL ES in our patch (`MELONDS_GLES`; ES 3.2 or 3.0 + draw_buffers_indexed) on an EGL
@@ -220,6 +256,12 @@ DS pixel (`dsTextMetrics`: both fonts' capitals are 9). **DS CPU BOOST** (SCREEN
 `ARM9ClockShift` 2 as melonDS's DSi mode, switched live (`pk_nds.cpp`'s `setArm9Shift`, states and STEADY's copy always at 1:
 melonDS stores raw timestamps) - HG walking held a frame 3-4 refreshes every few steps (headless and on the RP6; the app's
 `repeats` / `unshown` on the fps line were 0), steady 30 fps boosted; HG uses the cycles (work 3.8 -> 7.3 ms on the RP6).
+**GBA SLOT** (`pk_nds_slot2.h`, every DS core on Android / iOS; rules in `saves`): the cart is put in after `pk_nds_init`, off between games. The DS games
+read it by its header (language and game must match, `main_menu.c`'s DetectInsertedGBACart; migrating wants the National Pokedex too), so only retail
+Gen 3 carts are offered. A cart with no save chip is an empty slot to them, so a game never saved on gets an erased one (`GbaSlotSave.chipOf`).
+The field's cart number (Diamond Rev 5 0x021C491E: Sapphire 1, Ruby 2, Emerald 3, FireRed 4, LeafGreen 5) is set at CONTINUE, with the National Pokedex. The migration is six in one go, answered YES by touch (A is NO). Test with a ROM: `pk_nds_slot2_test ROM SAVE GBA_ROM GBA_SAVE`
+(`PK_NDS_CORE`), `native-capture/dsp_dump`'s `dsp_slot2_test` for DSperate; `nds_dump` takes `NDS_GBA_ROM` / `NDS_GBA_SAVE`. On the computers
+only the melonDS core has it (`pd_ds_core.cpp`'s `slot_*`, `PD_ENV_*_GBA_SLOT*` in `pd_env.h`); DSperate's libretro build doesn't.
 LARGE + SMALL / PIP: the HUD's CORNERS go `DsCornerLayout` (buttons bottom left, party in two columns under the minimap,
 three to a row above PIP's inset: `dsCorner` / `dsClearBottom`). Upright keeps the old dock (`DsTouchPane`). docs/DEVELOPMENT.md's "DS LAYOUT".
 
@@ -276,3 +318,8 @@ could heal it: a hack whose tables aren't known stayed without wild Pokemon on t
 cores swap the two (`pk_nds_main_first`, `pk_nds_main_screen.h`), so "top" / "bottom" in DS code mean main / other there (`romPlaysLower`);
 a new DS feature that assumes the top screen is the world checks it. Its ids start at 0: the shared tables take id + 1. A settings
 row that can't act in it goes in `SharedSetting.NOT_IN_CONQUEST`.
+
+**HeartGold's X menu and scripts' questions on two screens (2026-12-23)**: the companion makes way from the menu or question
+opening until the field is free again. `PK_NDS_FIELD_OVERWORLD_TOUCH` (Task_StartMenu anywhere in the field's task chain, so HG / SS / Origin and the hacks on
+their code; or `fieldScriptMenu`: a YES / NO, a menu, a Mart's list, the bank) starts it, never a plain text box; `DsBottomBattle.overworldHoldsTouchScreen` latches it, since the menu's screens are child processes that don't
+read the task. `PK_NDS_FIELD_TOUCH` alone can't: other games set it, and a menu's screens do.

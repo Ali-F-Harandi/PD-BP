@@ -206,6 +206,13 @@ kotlin = 'Int'
 type = 'int'
 default = 0xB9
 
+# pokeemerald-expansion's gTMHMItemMoveIds from its first TM ({u16 item, u16 move} up to a 0 item): the move each machine
+# teaches (ExpansionMachines); 0 = not located.
+[field.machineItems]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
 # gEvolutionTable: 5 {u16 method, u16 param, u16 target, pad} per species
 # (see [EvolutionSource]); 0 = not located for this game yet. Found by
 # searching the retail ROMs for BULBASAUR's row (LEVEL 16 -> IVYSAUR).
@@ -248,6 +255,12 @@ default = 12
 kotlin = 'Boolean'
 type = 'bool'
 default = false
+
+# The entry starts with a u16 id into this table of category names, entryCategoryLen bytes each (Azul Agua). 0 = its text.
+[field.entryCategoryNames]
+kotlin = 'Long'
+type = 'long'
+default = 0
 
 # gBaseStats' shape, where it isn't vanilla's 28-byte one.
 [field.baseStats]

@@ -1,6 +1,7 @@
 package com.pokedaisy.app.companion.ui
 
 import com.pokedaisy.app.companion.QuickAction
+import com.pokedaisy.app.companion.data.Gen2Clock
 import kotlin.test.*
 
 /** The QUICK MENU's button: a press opens it for the D-pad + A; letting go never runs anything. */
@@ -108,6 +109,34 @@ class QuickMenuStateTest {
         m.key(MenuKey.B)
         assertFalse(m.open)
         assertFalse(m.gone)
+    }
+
+    /** CLOCK: its first list, then the weekdays or the hours on what it is now; B goes back one list at a time. */
+    @Test fun clock_picksADayAnHourOrTheDevicesTime() {
+        val set = mutableListOf<Gen2Clock.Pick>()
+        // A Friday, 20:15.
+        val reading = Gen2Clock.Reading(21 * 86_400L, 5 * 86_400L + 20 * 3600L + 15 * 60)
+        fun opened(single: Boolean) = QuickMenuState(single).apply {
+            onRun = { startClock(reading) }
+            onClock = { set += it }
+            start(QuickAction.CLOCK, emptyList())
+        }
+        val m = opened(single = true)
+        assertTrue(m.open && m.listing)
+        m.key(MenuKey.A)
+        assertEquals(ClockPage.DAY, m.clockPage)
+        assertEquals(4, m.pickIndex)
+        m.key(MenuKey.B)
+        assertTrue(m.open && m.listing)
+        assertNull(m.clockPage)
+        m.key(MenuKey.DOWN); m.key(MenuKey.A)
+        assertEquals(Gen2Clock.Pick.Hour(20), ClockPage.HOUR.picks[m.pickIndex])
+        m.key(MenuKey.B); m.key(MenuKey.B)
+        assertFalse(m.open)
+        assertTrue(set.isEmpty())
+        opened(true).apply { key(MenuKey.A); key(MenuKey.DOWN); key(MenuKey.A); assertFalse(open) }
+        opened(false).apply { key(MenuKey.UP); key(MenuKey.A); assertFalse(open) }
+        assertEquals(listOf(Gen2Clock.Pick.Day(6), Gen2Clock.Pick.Device), set)
     }
 
     /** HEAL asks first: NO goes back to the tiles, YES heals and closes at once. */

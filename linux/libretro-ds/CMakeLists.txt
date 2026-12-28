@@ -51,8 +51,8 @@ set(SHARED_DATA ${SHARED_KOTLIN}/companion/data)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 set(DS_DATA ${CMAKE_CURRENT_BINARY_DIR}/data_gen.h)
 set(DATA_READER ${ROOT}/linux/dsperate/gen_data.py)
-set(DATA_INPUTS ${SHARED_KOTLIN}/GameTitleCatalog.kt)
-foreach(name Gen4Reader Gen4TablesPlatinum Gen4TablesHeartGold Gen4Dex Gen4MachinesPlatinum Gen4TownMapPlatinum Gen4TownMapHeartGold PokegearMap Gen5TownMapBlack Gen5TownMapBlack2 Gen5Reader Gen5DexBlack Gen5TablesBlack Gen5ItemsBlack Gen5TablesBlack2 NdsArt NdsPortsGen RegionMapModel MonStats Gen4Charmap)
+set(DATA_INPUTS ${SHARED_KOTLIN}/GameTitleCatalog.kt ${ROOT}/linux/names_font_gen.c)
+foreach(name Gen4Reader Gen4TablesPlatinum Gen4TablesDiamond Gen4TownMapDiamond Gen4TablesHeartGold Gen4Dex Gen4MachinesPlatinum Gen4TownMapPlatinum Gen4TownMapHeartGold PokegearMap Gen5TownMapBlack Gen5TownMapBlack2 Gen5Reader Gen5DexBlack Gen5TablesBlack Gen5ItemsBlack Gen5TablesBlack2 NdsArt NdsPortsGen RegionMapModel MonStats Gen4Charmap)
   list(APPEND DATA_INPUTS ${SHARED_DATA}/${name}.kt)
 endforeach()
 add_custom_command(OUTPUT ${DS_DATA}
@@ -62,7 +62,7 @@ add_custom_command(OUTPUT ${DS_DATA}
 set(GUIDE_DATA ${CMAKE_CURRENT_BINARY_DIR}/guide_gen.h)
 set(GUIDE_READER ${ROOT}/linux/dsperate/gen_guide.py)
 set(GUIDE_INPUTS ${SHARED_DATA}/GuideGen4.kt ${SHARED_DATA}/GuideGen5.kt)
-foreach(name GuideGen4PlatinumGen GuideGen4HeartGoldGen GuideGen5BlackGen GuideGen5WhiteGen GuideGen5Black2Gen GuideGen5White2Gen GuidePlatinum GuideHeartGold GuideBlack GuideBlack2 Gen4TownMapPlatinum Gen4TablesPlatinum Gen4TownMapHeartGold Gen5TownMapWhite Gen5TownMapWhite2 Gen5TablesBlack Gen5TablesBlack2 Gen4Reader Gen5Reader)
+foreach(name Gen4FieldDiamondGen GuideGen4PlatinumGen GuideGen4HeartGoldGen GuideGen5BlackGen GuideGen5WhiteGen GuideGen5Black2Gen GuideGen5White2Gen GuidePlatinum GuideHeartGold GuideBlack GuideBlack2 Gen4TownMapPlatinum Gen4TablesPlatinum Gen4TownMapHeartGold Gen5TownMapWhite Gen5TownMapWhite2 Gen5TablesBlack Gen5TablesBlack2 Gen4Reader Gen5Reader)
   list(APPEND GUIDE_INPUTS ${SHARED_DATA}/${name}.kt)
 endforeach()
 add_custom_command(OUTPUT ${GUIDE_DATA}
@@ -83,9 +83,11 @@ add_library(pd_ds_presentation STATIC companion_ui.cpp layout.cpp battle_strip.c
   ${ROOT}/linux/dsperate/dex_view.cpp
   ${ROOT}/linux/dsperate/guide_view.cpp
   ${ROOT}/linux/dsperate/map_art.cpp
+  ${ROOT}/linux/names_font_gen.c
   ${ROOT}/linux/dsperate/battle_moves.cpp
   ${ROOT}/linux/dsperate/boundless.cpp
   ${ROOT}/linux/dsperate/map_view.cpp
+  ${ROOT}/linux/dsperate/area_cart.cpp
   ${APP}/pk_nds_field.cpp)
 add_dependencies(pd_ds_presentation ds-app-data)
 # SIDE BARS' pictures (side_bars.c): zlib's puff, as the host's covers, without its warnings.
@@ -227,6 +229,18 @@ if(BUILD_TESTING)
   target_compile_options(ds-boundless-test PRIVATE -UNDEBUG)
   target_link_libraries(ds-boundless-test PRIVATE pd_ds_presentation)
   add_test(NAME ds-boundless COMMAND ds-boundless-test ${DS_FIXTURES} ${DS_ROMS})
+  # AREA MAP, the same way: the carts and the captures that are there.
+  add_executable(ds-areas-test test/areas.cpp)
+  target_include_directories(ds-areas-test PRIVATE .)
+  target_compile_options(ds-areas-test PRIVATE -UNDEBUG)
+  target_link_libraries(ds-areas-test PRIVATE pd_ds_presentation)
+  add_test(NAME ds-areas COMMAND ds-areas-test ${DS_FIXTURES} ${DS_ROMS})
+  # Diamond and Pearl, the same way.
+  add_executable(ds-diamond-test test/diamond.cpp)
+  target_include_directories(ds-diamond-test PRIVATE .)
+  target_compile_options(ds-diamond-test PRIVATE -UNDEBUG)
+  target_link_libraries(ds-diamond-test PRIVATE pd_ds_presentation)
+  add_test(NAME ds-diamond COMMAND ds-diamond-test ${DS_FIXTURES} ${DS_ROMS})
   pd_add_fixture_test(ds-companion-parity ds-companion-parity
     ${DS_FIXTURES}/heartgold/mainram.bin ${DS_FIXTURES}/soulsilver/mainram.bin ${DS_FIXTURES}/black/mainram.bin
     ${DS_FIXTURES}/white/mainram.bin ${DS_FIXTURES}/black2/mainram.bin ${DS_FIXTURES}/white2/mainram.bin)

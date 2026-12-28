@@ -131,6 +131,20 @@ class WishesV13DecodeTest {
         }
     }
 
+    /** 1.3.2 paints some item balls into the map, picked up through a sign's script: each looked at on the drawn map. */
+    @Test
+    fun `AREA map - the balls painted into Walnut Woods and Munen Village`() {
+        val rom = RomFileReader.load(RETAIL_ROM_DIR + "Pokemon Wishes of Tomorrow (v1.3.2).gba")
+        assumeTrue("no Wishes of Tomorrow 1.3.2 in $RETAIL_ROM_DIR", rom != null)
+        val t = AREA_MAP_TABLES[0x0e1f6fbcL]!!
+        fun balls(num: Int) = AreaMarkers.read(t, AreaMap.MapId(0, num)) { a, n -> rom!!.readCoreMemory(a, n) }
+            .filter { it.kind == AreaMarkers.Kind.BALL }.map { listOf(it.x, it.y, it.item, it.flag) }
+        assertEquals(listOf(listOf(27, 25, 595, 0x44), listOf(18, 17, 598, 0x45), listOf(45, 28, 687, 0x28C)), balls(72))
+        val village = listOf(listOf(10, 20, 609, 0x468), listOf(28, 9, 54, 0x470), listOf(18, 5, 392, 0x472))
+        assertEquals(village, balls(57).filter { it in village })
+        assertEquals(village, balls(85).filter { it in village })
+    }
+
     @Test
     fun `GUIDE - HERE from the ROM, trainers`() {
         for (b in builds) {
@@ -193,5 +207,75 @@ class WishesV13DecodeTest {
     fun `detected by hash`() {
         assertTrue(TelemetrySampler.WISHES_OF_TOMORROW_V1_3_2_SHA1 in TelemetrySampler.SUPPORTED_HACK_SHA1S)
         assertTrue(TelemetrySampler.WISHES_OF_TOMORROW_V1_3_0_SHA1 in TelemetrySampler.SUPPORTED_HACK_SHA1S)
+    }
+
+    /** 1.3.2's own 1 in 256 (docs/ROM_FEATURES.md, note 127), its foe's hidden values where its battles keep them. */
+    @Test
+    fun `1_3_2 - its shiny rule`() {
+        assertEquals(256, ShinyOdds.HACK_SHINY_BELOW[TelemetrySampler.WISHES_OF_TOMORROW_V1_3_2_SHA1])
+        assertTrue(TelemetrySampler.WISHES_OF_TOMORROW_V1_3_2_SHA1 in ShinyOdds.NATIONAL_SHA1S)
+        assertFalse(TelemetrySampler.WISHES_OF_TOMORROW_V1_3_0_SHA1 in ShinyOdds.HACK_SHINY_BELOW)
+        val cfg = NATIVE_WISHES_V1_3_2
+        assertEquals(0x1F, cfg.partyMonLayout.shinyModifier)
+        val target = ShinyOdds.targetFor(cfg.copy(shinyBelow = 256), national = true)!!
+        assertEquals(0x02031EF0L, target.enemyParty)
+        assertEquals(256, target.shinyBelow)
+        // A foe at shiny value 255 and one at 256, as the game's battles had them: only the first is shiny.
+        for ((personality, shiny) in listOf(0xA00DA42FL to true, 0xA1F2A42FL to false)) {
+            val l = cfg.battleMonLayout
+            val raw = ByteArray(l.size)
+            fun put(at: Int, v: Long) { for (i in 0 until 4) raw[at + i] = (v ushr (8 * i)).toByte() }
+            put(l.species, 25)
+            put(0x4C, personality)
+            put(0x80, 0x99399DE4L)
+            assertEquals(shiny, decodeBattleMon(raw, 0, l, shinyBelow = 256)!!.shiny)
+        }
+        val file = rom(builds[0])
+        assumeTrue("${builds[0].rom} not here", file != null)
+        // SetBoxMonData's MON_DATA_IS_SHINY: movs r1, #255; ...; cmp r1, r3; adcs r2, r2.
+        val code = file!!.readCoreMemory(0x081B946AL, 12).joinToString("") { "%02x".format(it) }
+        assertEquals("ff2153400022" + "1b0c" + "9942" + "5241", code)
+    }
+
+    @Test
+    fun `1_3_2 - PC anywhere, and no FLY`() {
+        val b = builds[0]
+        val file = rom(b)
+        assumeTrue("${b.rom} not here", file != null)
+        val before = activeUnmarkedNativeConfig
+        try {
+            activeUnmarkedNativeConfig = b.cfg
+            val fns = fieldItemsForGame(GameKind.WISHES, "BPEE", 0)!!
+            val support = fieldItemSupport(fns) { a, n -> file!!.readCoreMemory(a, n) }!!
+            assertTrue(support.canPc)
+            assertFalse(support.canFly || support.canFlight || support.canUse(28) || support.canGive(28))
+            // 1.2.6 and 1.3.0 have their code elsewhere.
+            for (other in listOf(NATIVE_WISHES, NATIVE_WISHES_V1_3_0)) {
+                activeUnmarkedNativeConfig = other
+                assertNull(fieldItemsForGame(GameKind.WISHES, "BPEE", 0))
+            }
+        } finally {
+            activeUnmarkedNativeConfig = before
+        }
+    }
+
+    @Test
+    fun `1_3_2 - AREA has its last groups, and its item balls`() {
+        val b = builds[0]
+        val file = rom(b)
+        assumeTrue("${b.rom} not here", file != null)
+        val read = { a: Long, n: Int -> file!!.readCoreMemory(a, n) }
+        val t = AREA_MAP_TABLES[0x0E1F6FBCL]!!
+        assertTrue(AreaMap.matches(t, read))
+        // Groups 34 to 74 are empty; MEGA DIMENSION's maps are in 75, past them.
+        for (n in 0..18) assertTrue("75.$n", AreaMap.info(t, AreaMap.MapId(75, n), read) != null)
+        assertTrue(AreaMap.info(t, AreaMap.MapId(76, 0), read) != null)
+        assertNull(AreaMap.info(t, AreaMap.MapId(33, 1), read))
+        assertEquals(0x08351AC8L, t.itemBallScript)
+    }
+
+    @Test
+    fun `the case whose name starts with a drawn word`() {
+        assertEquals("POKéBLOCK Case", itemName(722))
     }
 }

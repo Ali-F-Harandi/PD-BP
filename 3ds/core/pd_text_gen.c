@@ -102827,6 +102827,7 @@ static const char* const pd_itemNamesDreamstone[856] = {
     [719] = "Powder Jar",
     [720] = "Wailmer Pail",
     [721] = "Poké Radar",
+    [722] = "POKéBLOCK Case",
     [723] = "Soot Sack",
     [724] = "Poké Flute",
     [725] = "Fame Checker",

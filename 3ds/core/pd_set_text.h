@@ -16,7 +16,7 @@
 
 // One Pokémon of a save. Stats in the games' order: HP, Attack, Defense, Speed, Sp. Atk, Sp. Def.
 struct pd_set_mon {
-    int gen;                  // 1 to 5: what its record has (DVs in 1 and 2, a nature from 3 on, ...)
+    int gen;                  // 1 to 7, 8 (written only): what its record has (DVs in 1 and 2, a nature from 3 on, ...)
     int species, form;        // its National Dex number (0 = none this game has)
     char speciesOwn[PD_SET_NAME], nickname[PD_SET_NAME]; // the game's own name for it, and the one it has
     bool egg, badEgg, own;    // [own]: caught by the save's trainer

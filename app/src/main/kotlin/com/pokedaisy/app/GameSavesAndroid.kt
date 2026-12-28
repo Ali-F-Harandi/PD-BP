@@ -23,6 +23,18 @@ fun GameSaves.load(context: Context, prefs: Prefs, rom: File, picked: ByteArray)
         states = { SaveStates.of(context, SaveStates.crc32(rom), prefs).files })
 }
 
+/** [picked] as [rom]'s save, for LOAD SAVE's confirmation: RetroArch's compression off, then a GBA save out of whatever
+ * another emulator put around it. A 3DS game's is judged by [load]; one that won't unpack too, which says why. */
+fun GameSaves.readFor(rom: File, picked: ByteArray?): com.pokedaisy.app.companion.SaveImportFlow.Read {
+    if (picked == null || n3dsTitleId(rom) != null) return com.pokedaisy.app.companion.SaveImportFlow.Read(picked)
+    val bytes = when (val decoded = RzipSave.decode(picked)) {
+        RzipSave.Result.NotRzip -> picked
+        is RzipSave.Result.Unpacked -> decoded.bytes
+        is RzipSave.Result.Unreadable -> return com.pokedaisy.app.companion.SaveImportFlow.Read(picked)
+    }
+    return com.pokedaisy.app.companion.SaveImportFlow.read(RomIdentity.reader(rom), bytes, MAX_BYTES)
+}
+
 /** [rom]'s title id when it's a 3DS cart, whose save LOAD SAVE puts in Azahar's folder ([com.pokedaisy.app.n3ds.N3dsSaves]). */
 fun n3dsTitleId(rom: File): Long? =
     if (rom.extension.lowercase() in com.pokedaisy.app.n3ds.N3dsCart.EXTENSIONS) com.pokedaisy.app.n3ds.N3dsCart.header(rom)?.titleId else null

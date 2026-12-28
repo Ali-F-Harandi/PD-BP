@@ -236,7 +236,9 @@ int main(int argc,char** argv){
   assert(ds_battle_base(game,"CPUE")==DsGame::Platinum);
   assert(ds_battle_base(pk_nds_field_game("IPKE",0),"IPKE")==DsGame::Johto && ds_battle_base(pk_nds_field_game("IPGE",0),"IPGE")==DsGame::Johto);
   assert(ds_battle_base(pk_nds_field_game("IRBO",0),"IRBO")==DsGame::Black && ds_battle_base(pk_nds_field_game("IREO",0),"IMWE")==DsGame::Black2);
-  assert(ds_battle_base(pk_nds_field_game("ADAE",5),"ADAE")==DsGame::Unsupported && ds_battle_base(nullptr,"CPUE")==DsGame::Unsupported);
+  assert(ds_battle_base(pk_nds_field_game("ADAE",5),"ADAE")==DsGame::Diamond && ds_battle_base(pk_nds_field_game("APAE",5),"APAE")==DsGame::Pearl);
+  assert(ds_battle_base(nullptr,"CPUE")==DsGame::Unsupported);
+  assert(ds_battle_style(diamondSha1) && ds_battle_style(diamondSha1)==ds_battle_style(pearlSha1));
   assert(!ds_battle_use_cart(std::vector<uint8_t>(1024),game,"CPUE"));
   // The games' own cursor: red brackets on the picked plate, in both Unova styles, which draw differently.
   auto cursorPixels=[&]{return std::count(stage.begin(),stage.end(),0xf80000u);};

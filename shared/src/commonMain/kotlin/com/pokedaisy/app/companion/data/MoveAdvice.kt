@@ -204,6 +204,8 @@ object MoveAdvisor {
 
     // A 3DS game numbers its types its own way (Fire is 9 there, not the old games' ???).
     private fun defendingTypes(): List<Int> = if (activeGame.isN3ds) activeTypeNames.keys.sorted()
+        // An expansion game's numbers aren't the old games' either (Steel is 9): the types no Pokémon has, by name.
+        else if (ExpansionAdvice.current != null) activeTypeNames.filterValues { it !in NO_POKEMON_TYPES }.keys.sorted()
         else activeTypeNames.keys.filter { it != TYPE_MYSTERY && it != TYPE_NONE }.sorted()
 
     /** A hit's worth to this Pokémon, before the type chart; null = a status move. */
@@ -213,7 +215,7 @@ object MoveAdvisor {
         if (info.power == 0) return null
         var p = info.power.toFloat()
         var ownType = true // fixed-damage moves ignore both the type bonus and the stats
-        when (st.effect) {
+        when (effectOf(id, st)) {
             "MULTI_HIT" -> p *= 3f // 2-5 hits, 3 on average
             "DOUBLE_HIT", "TWINEEDLE" -> p *= 2f
             "TRIPLE_KICK" -> p = 50f
@@ -264,8 +266,13 @@ object MoveAdvisor {
      * whose power the battle works out (its record says 1: HEAT CRASH, GYRO BALL). */
     // A 3DS game's moves carry no effect the advice knows: its status moves are never rated.
     // Nor do some of a CFRU game's (effect numbers the original games never had).
-    fun unsure(id: Int): Boolean = (activeGame.isDsGame || activeGame.isN3ds || CfruMoves.known) && moveStats(id)?.effect.isNullOrEmpty() &&
-        lookupMove(id).power.let { it == 0 || it == 1 }
+    // An expansion game's say for themselves, hits too ([ExpansionAdvice]).
+    fun unsure(id: Int): Boolean = ExpansionAdvice.current?.let { it.fact(id) == null } ?: ((activeGame.isDsGame || activeGame.isN3ds || CfruMoves.known) &&
+        moveStats(id)?.effect.isNullOrEmpty() &&
+        lookupMove(id).power.let { it == 0 || it == 1 })
+
+    /** [id]'s effect by the name the advice knows it by. */
+    private fun effectOf(id: Int, st: MoveStats): String = ExpansionAdvice.current?.let { it.fact(id)?.effect.orEmpty() } ?: st.effect
 
     // ---- status moves -----------------------------------------------------------
 
@@ -323,10 +330,16 @@ object MoveAdvisor {
         else -> null
     }
 
+    internal fun isSideEffect(effect: String): Boolean = sideEffect(effect) != null
+
     /** A move's effect tier for this Pokémon: a status move's own, or a hit's side effect times its chance. */
     private fun effectTier(mon: AdviceMon, id: Int): Pair<Group, Float>? {
         val st = moveStats(id) ?: return null
-        if (lookupMove(id).power == 0) return tierFor(mon, st.effect)
+        if (lookupMove(id).power == 0) return tierFor(mon, effectOf(id, st))
+        ExpansionAdvice.current?.let { a ->
+            val f = a.fact(id) ?: return null
+            return sideEffect(f.side)?.let { (g, t) -> g to t * f.chance.coerceIn(0, 100) / 100f }
+        }
         val (g, t) = sideEffect(st.effect) ?: return null
         return g to t * st.effectChance.coerceIn(0, 100) / 100f
     }
@@ -370,7 +383,7 @@ object MoveAdvisor {
             }
             if (statShare(mon, move, info.type) < 0.8f) r += AdviceReason(if (physical(move, info.type)) "RUNS ON ATTACK, ITS WEAKER STAT" else "RUNS ON SP. ATK, ITS WEAKER STAT", good = false)
             if (st != null && st.accuracy in 1..84) r += AdviceReason("ACCURACY {0}%", listOf("${st.accuracy}"), good = false)
-        } else if (st != null && tierFor(mon, st.effect).second >= 2f) {
+        } else if (st != null && tierFor(mon, effectOf(move, st)).second >= 2f) {
             r += AdviceReason("STRONG EFFECT", good = true)
         }
         if (out != null) {
@@ -395,7 +408,7 @@ object MoveAdvisor {
                 ?.let { r += AdviceReason("{0} IS BETTER", listOf(lookupMove(it).name), good = false) }
             if (statShare(mon, move, info.type) < 0.8f) r += AdviceReason(if (physical(move, info.type)) "RUNS ON ATTACK, ITS WEAKER STAT" else "RUNS ON SP. ATK, ITS WEAKER STAT", good = false)
             if (st != null && st.accuracy in 1..84) r += AdviceReason("ACCURACY {0}%", listOf("${st.accuracy}"), good = false)
-        } else if (st != null && tierFor(mon, st.effect).second <= 1f) {
+        } else if (st != null && tierFor(mon, effectOf(move, st)).second <= 1f) {
             r += AdviceReason("WEAK EFFECT", good = false)
         }
         if (r.isEmpty()) r += AdviceReason("ITS MOVES ARE BETTER", good = false)
@@ -404,3 +417,4 @@ object MoveAdvisor {
 }
 
 private const val TYPE_MYSTERY = 9
+private val NO_POKEMON_TYPES = setOf("None", "???", "Mystery", "Stellar", "")

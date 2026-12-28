@@ -155,6 +155,7 @@ int main(int argc, char** argv) {
         check(!lib_saves_dialog(&lib) && !lib_saves_unsaved(&lib), "looking changes nothing");
         for (int k = 0; k < 30; k++) key(PD_LIB_L);
         key(PD_LIB_A); // PICKED UP ON THE WAY, where the game has it
+        if (lib_saves_dialog(&lib)) key(PD_LIB_B); // Black 2 / White 2's first row is LINK A SAVE (memory_link_page_test.c)
         const bool items = lib_saves_scroll(&lib) != rows;
         if (items) {
             picture("items");

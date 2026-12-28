@@ -884,6 +884,12 @@ class SettingsActivity : ComponentActivity() {
                 val modes = FfMusicMode.entries
                 selector = Selector(tk("FF MUSIC"), modes.map { it.label }, prefs.ffMusicMode.label) { l -> prefs.ffMusicMode = modes.first { it.label == l } }
             },
+            SettingRow(tk("FF SOUNDS"), if (prefs.ffSounds) tk("ON") else tk("OFF"),
+                       labelBadge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.FF_SOUNDS),
+                       subtitle = "Game Boy sounds with the steady music") {
+                prefs.ffSounds = !prefs.ffSounds
+                revision++
+            },
     )
 
     /** DISPLAY OPTIONS: what's around the game (the status bar, the shaders, an overlay) and an upright phone's companion. */

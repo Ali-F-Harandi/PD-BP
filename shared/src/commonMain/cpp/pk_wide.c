@@ -48,6 +48,7 @@
 #define MIX_STEP 16                // map strips <-> ambient edges crossfade over 16 frames
 #define POPUP_ROWS 5               // the map-name popup's corner of BG0 (FireRed: 12 x 3 tiles at the top-left)
 #define POPUP_COLS 14
+#define TOP_BANNER_ROWS 6          // Wishes of Tomorrow 1.3.2's own map-name and quest banner: a band across the top only
 #define BANNER_ROWS 4              // expansion's Black / White-style map-name sign: a band this deep at the top and bottom
 #define AMBIENT_BAND 12            // the game's edge columns the ambient glow is spread from
 
@@ -2938,6 +2939,7 @@ static struct {
     uint32_t saveBlock1, sb1Pos;   // co-op presence: the SaveBlock1 pointer (the block itself where saveStatic) and pos's offset
     uint32_t avatarAlt;   // a game's own gPlayerAvatar where playerAvatar's usual places don't hold it (Dreamstone Mysteries, Journey)
     bool bannerSign;      // the map-name sign is expansion's Black / White banner ([textUp]; Dreamstone Mysteries)
+    bool topBanner;       // the map-name sign and quest notices are a band across the top ([textUp]; Wishes of Tomorrow 1.3.2)
     bool oxygenGauge;     // a gauge of the game's own stays on BG0 while the player walks ([bg0Tiles]; Wild Indigo)
     bool saveStatic;
     int family;
@@ -2998,6 +3000,7 @@ int pk_field_configure(uint32_t crc) {
     if (crc == 0x10dc853au) F.avatarAlt = 0x02004928;
     if (crc == 0x989e7d4bu) F.avatarAlt = F.objects + 0x260;   // Fire of Sky (its build orders EWRAM its own way)
     F.bannerSign = crc == 0xdc343b57u;   // seen on a Thor; no other game is checked for it (textUp)
+    F.topBanner = crc == 0x0e1f6fbcu;    // Wishes of Tomorrow 1.3.2, played headless
     F.oxygenGauge = crc == WILD_INDIGO_CRC;
     return F.locked != 0;
 }
@@ -4769,7 +4772,7 @@ static bool oxygenTile(const uint8_t* map, int tx, int ty, int entry) {
 }
 
 /** BG0's tiles outside the map-name popup's corner ([textUp]'s count), and [*middle] those between the top and bottom
- * [BANNER_ROWS]. Wild Indigo's gauge ([oxygenTile]) isn't counted: read as a window, it stopped AUTO-RUN and kept the
+ * [BANNER_ROWS] (all under the top [TOP_BANNER_ROWS] in a [F].topBanner game). Wild Indigo's gauge ([oxygenTile]) isn't counted: read as a window, it stopped AUTO-RUN and kept the
  * HUD off everywhere but on its ship (a player's report). */
 static int bg0Tiles(int* middle) {
     *middle = 0;
@@ -4777,6 +4780,7 @@ static int bg0Tiles(int* middle) {
     const uint8_t* vram = (const uint8_t*) G->video.vram;
     uint32_t scr = ((io(0x08) >> 8) & 31) * 0x800u;
     int hofs = io(0x10) & 0x1FF, vofs = io(0x12) & 0x1FF, n = 0;
+    int from = F.topBanner ? TOP_BANNER_ROWS : BANNER_ROWS, to = F.topBanner ? 20 : 20 - BANNER_ROWS;
     for (int ty = 0; ty < 20; ty++) {
         int row = 0;
         for (int tx = 0; tx < 30; tx++) {
@@ -4786,7 +4790,7 @@ static int bg0Tiles(int* middle) {
             if ((entry & 0x3FF) && !oxygenTile(vram + scr, rx, ry, entry)) row++;
         }
         n += row;
-        if (ty >= BANNER_ROWS && ty < 20 - BANNER_ROWS) *middle += row;
+        if (ty >= from && ty < to) *middle += row;
     }
     return n;
 }
@@ -4799,10 +4803,12 @@ static int bg0Tiles(int* middle) {
  * text boxes, signs and menus all reach the middle rows (the message box's frame from row 14, the START menu's window
  * from row 3). Read as a menu window, it stopped AUTO-RUN while it showed. Only by game: expansion's default is
  * Emerald's popup, and another hack may keep a window of its own in those bands. (Walking out of a door the camera still
- * pulls in and back out there: the sign's see-through bands also read as a screen effect, effectsUp, left as it is.) */
+ * pulls in and back out there: the sign's see-through bands also read as a screen effect, effectsUp, left as it is.)
+ * Wishes of Tomorrow 1.3.2 ([F].topBanner) draws its own: one dark band over the top 6 rows, for a map's name and a new or
+ * updated quest; its text boxes and START menu reach below it. */
 static bool textUp(void) {
     int middle, n = bg0Tiles(&middle);
-    return n >= 8 && !(F.bannerSign && middle == 0);
+    return n >= 8 && !((F.bannerSign || F.topBanner) && middle == 0);
 }
 
 /** BG0 is what the frame shows at screen pixel (x, y): it's opaque there and the frame has its colour (BG0 can sit

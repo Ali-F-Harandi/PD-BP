@@ -106,7 +106,7 @@ set_source_files_properties("${REPO}/3ds/core/pd_games_gen.c" PROPERTIES COMPILE
 add_executable(pokedaisy.elf main.c video.c backdrop.c themes_gen.c sfx.c themes_looks_gen.c audio.c host.c emu_none.c ${CORE_SOURCES} ${HOST_SOURCES}
     "${CPP}/pk_host.c" "${CPP}/pk_call.c" "${CPP}/pk_wide.c" "${CPP}/pk_gb_audio.c" "${CPP}/pk_cheats.c" "${CPP}/pk_gb_field.c"
     "${CPP}/pk_wide_gb.c" "${CPP}/pk_flight.c"
-    "${REPO}/linux/fly.c" "${REPO}/linux/flash.c" "${REPO}/linux/flight.c" "${REPO}/linux/tm_teach.c" "${REPO}/linux/field_items.c"
+    "${REPO}/linux/fly.c" "${REPO}/linux/flash.c" "${REPO}/linux/flight.c" "${REPO}/linux/tm_teach.c" "${REPO}/linux/field_items.c" "${REPO}/linux/game_save.c"
     "${REPO}/linux/gb_field.c" "${REPO}/linux/wild.c" "${REPO}/linux/hud.c" "${REPO}/linux/quick_menu.c" "${REPO}/linux/status_bar.c" "${REPO}/linux/settings_file.c"
     "${REPO}/linux/kit_files.c" "${REPO}/third_party/mgba/src/third-party/zlib/contrib/puff/puff.c")
 target_include_directories(pokedaisy.elf PRIVATE

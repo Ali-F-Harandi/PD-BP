@@ -17,7 +17,8 @@ data class TmLearner(val index: Int, val fit: TmFit, val advice: MoveAdvice?)
  * it runs on Compose's IO dispatcher and keeps what it worked out for the UI to start from.
  * The advice is for the original games ([movesAreVanilla]: their TM items are 289..346, their moves' effects known) and
  * the retail DS carts ([Gen4DexTables], their learnsets and machines from the cart, their moves' numbers from its move
- * records: [DsMoveStats]) and Radical Red (its own move table, [CfruMoves]); the DS hacks and the Game Boy games ([GbLearnsets]) get the list alone ([advises] false).
+ * records: [DsMoveStats]), Radical Red (its own move table, [CfruMoves]) and the pokeemerald-expansion hacks whose machines
+ * are located ([ExpansionMachines], [ExpansionAdvice]: Wishes of Tomorrow 1.3.2); the DS hacks and the Game Boy games ([GbLearnsets]) get the list alone ([advises] false).
  */
 object MoveLearning {
     /** Upcoming level-up moves listed, at most. */
@@ -34,8 +35,11 @@ object MoveLearning {
      * move records ([DsMoveStats]; a hack's are its own). */
     val advises: Boolean get() = gbaMachines || DsMoveStats.known()
 
-    /** A GBA game whose TMs and moves' numbers are both read: the original games, or a CFRU one ([CfruMoves]). */
-    private val gbaMachines: Boolean get() = movesAreVanilla || CfruMoves.known
+    /** A GBA game whose TMs and moves' numbers are both read: the original games, a CFRU one ([CfruMoves]) or an
+     * expansion one ([expansion]). */
+    private val gbaMachines: Boolean get() = movesAreVanilla || CfruMoves.known || expansion
+
+    private val expansion: Boolean get() = ExpansionMachines.known && ExpansionAdvice.current != null
 
     /** No verdict (a DS hack, a Game Boy game, a DS cart whose move stats didn't load): nothing drawn. */
     private fun noAdvice(move: Int) = MoveAdvice(move, Verdict.UNSURE, 0, emptyList(), 0f)
@@ -100,7 +104,8 @@ object MoveLearning {
     fun isTm(itemId: Int): Boolean = if (activeGame.isDsGame) DsMoveStats.known() &&
         (itemId in DS_TM01 until DS_HM01 + (if (activeGame.isGen5) 6 else 8) || activeGame.isGen5 && itemId in GEN5_TM93 until GEN5_TM93 + 3 ||
             boundlessMachine(itemId) != null)
-        else movesAreVanilla && itemId in VANILLA_ITEM_TM01..VANILLA_ITEM_HM08 || CfruMoves.known && cfruMachine(itemId) != null
+        else movesAreVanilla && itemId in VANILLA_ITEM_TM01..VANILLA_ITEM_HM08 || CfruMoves.known && cfruMachine(itemId) != null ||
+            expansion && itemId in ExpansionMachines.moves
 
     /** A CFRU machine item's place in gTMHMMoves (TM01..TM120, then HM01..HM08): the first 50 TMs and the HMs keep
      * FireRed's item ids, TM51 on follow each other from [CFRU_TM51]. Null = not a machine. */
@@ -126,6 +131,7 @@ object MoveLearning {
             itemId >= DS_HM01 -> "HM" + (1 + itemId - DS_HM01).pad(2)
             else -> "TM" + (1 + itemId - DS_TM01).pad(2)
         }
+        if (expansion) return ExpansionMachines.label(itemId)
         val i = gbaMachine(itemId) ?: (itemId - VANILLA_ITEM_TM01)
         if (CfruMoves.known) return DexDetails.machineLabel(i, CFRU_TMS)
         return if (i < 50) "TM${(i + 1).pad(2)}" else "HM${(i - 49).pad(2)}"
@@ -133,6 +139,7 @@ object MoveLearning {
 
     /** The move TM / HM item [itemId] teaches; null = not a TM or the table isn't read. */
     fun tmMove(t: PokedexTables, itemId: Int): Int? = if (!isTm(itemId)) null
+        else if (expansion) ExpansionMachines.moves[itemId]
         else t.gen4?.let { d -> (if (d.boundless) boundlessMachine(itemId)?.move else null)
             ?: dsMachine(d, itemId)?.let { d.moves.getOrNull(it) }?.takeIf { it > 0 } }
             ?: DexDetails.tmhmMoves(t)?.getOrNull(gbaMachine(itemId) ?: -1)?.takeIf { it > 0 && t.gen4 == null }
@@ -146,6 +153,8 @@ object MoveLearning {
                 .associate { it.item to lookupMove(it.move).name } else emptyMap()
             return if (added.isEmpty()) retail else retail + added
         }
+        // Named even where the advice can't be given.
+        if (ExpansionMachines.known) return ExpansionMachines.moves.mapValues { lookupMove(it.value).name }
         if (!gbaMachines) return emptyMap()
         val moves = DexDetails.tmhmMoves(t) ?: return emptyMap()
         if (CfruMoves.known) return ((VANILLA_ITEM_TM01..VANILLA_ITEM_HM08) + (CFRU_TM51 until CFRU_TM51 + CFRU_TMS - 50)).mapNotNull { item ->
@@ -163,7 +172,7 @@ object MoveLearning {
     )
 
     private fun hmMoves(t: PokedexTables): Set<Int> = t.gen4?.let { it.moves.drop(it.tmCount).toSet() + boundlessHmMoves(it) }
-        ?: DexDetails.tmhmMoves(t)?.takeLast(8)?.toSet() ?: VANILLA_HM_MOVES
+        ?: (if (expansion) ExpansionMachines.hmMoves() else null) ?: DexDetails.tmhmMoves(t)?.takeLast(8)?.toSet() ?: VANILLA_HM_MOVES
 
     private fun optionsKey(t: PokedexTables, g: GuideTables?, mon: MonView, bag: List<ItemView>): List<Any?> =
         listOf(t, g, activeGame, mon.species, mon.level, mon.moves.map { it.id }, mon.stats?.stats, bag.map { it.itemId }.filter(::isTm).sorted(), if (advises) null else bag.mapNotNull { machineLabel(t, it.itemId) }.sorted())

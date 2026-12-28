@@ -214,3 +214,10 @@ screens' SETTINGS) read `WebCompanionControl`; the address arrives a moment afte
 - A button press lasts 70 ms at least (a click can fall between two of the game's frames), and a finger lifted away from its last place moves there first
   (else a quick drag is a tap).
 - `AppToast` crashes over a game (its root has no lifecycle owner): `showHud` there. The port's rules: `project-rules`.
+
+**iPhone sideways: the picture to the screen's edges** (Discord, 2026-12-25: black bars round the game, none on Android): the iOS host keeps
+the whole stage in the safe area (`safeDrawingPadding`), and only the game's picture runs past it (`GameScreen(bleed)`,
+`GameScreenFrames.bled`): `frames.game` is the picture, `frames.overlay` the box the HUD and pop-ups are laid out in, so a rect for
+`gameOverlay` goes through `IosGameScreen.overGame()`. The stage isn't clipped then: a dim over the game is a `bleedingScrim`, and what
+slides off the right edge goes `LocalScrimBleed` further. No bleed upright, with a touch skin, in a DS layout with both screens up or under
+CUSTOMIZE; CAMERA NOTCH AVOID takes the sides off it.

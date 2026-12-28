@@ -845,6 +845,7 @@ struct pd_ui {
     // (-1 = none), REGION MAP / AREA MAP's pick for the area whose first floor is areaPick* (areaPickShow -1 = none, 0
     // region, 1 area), and the floor held on its AREA map by MAP ITEMS (an item still there when the player came in).
     int areaFloor, areaMarker, areaPickGroup, areaPickNum, areaPickShow, areaHeldGroup, areaHeldNum;
+    const struct pd_area_lent* areaLent; // a DS game's AREA maps (the DS companion's; NULL = the ROM in pd_game)
     int areaPlace; // a place picked on the region map whose AREA map is open (its map section), -1 = none
     bool areaZoom;
     unsigned blinkMs;
@@ -923,11 +924,20 @@ struct pd_area_minimap {
     int markerCount;
     const char* floor;
     int originX, originY; // where the map starts in the picture, in steps (a Game Boy town's joined maps round it)
+    const uint32_t* head; // the player's, [headSize] square, PD_MAP_CLEAR where it's clear; NULL = none
+    int headSize;
+    const struct pd_snapshot* s; // whose flags say what's taken
 };
 // The MAP tab's last draw showed an AREA map (a host's region-map tile cursor stays off it).
 bool pd_ui_map_area_shown(void);
 bool pd_ui_area_minimap(struct pd_ui* ui, const struct pd_game* g, const struct pd_snapshot* s,
                         const struct pd_host_info* host, struct pd_area_minimap* out);
+// A DS game's AREA map (pd_ui.areaLent), for the DS companion's own MAP tab. pd_ui_area_tab draws it where it comes first
+// (pd_ui_map_area_shown; its buttons are the shared ones) and says whether the player's place has one; _has: a place of the
+// region map (the maps' own number for it) has one; _open: AREA MAP's press for that place, -1 = the player's.
+bool pd_ui_area_tab(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s, bool* here);
+bool pd_ui_area_has(const struct pd_ui* ui, int place);
+void pd_ui_area_open(struct pd_ui* ui, int place);
 // SETTINGS' rail: LEFT from the rows takes the cursor onto the group tabs, UP / DOWN move it, A opens the group
 // (like a tap: the list jumps to its first setting), RIGHT goes back to the rows.
 bool pd_ui_settings_rail_control(struct pd_ui*, int dx, int dy, bool accept);

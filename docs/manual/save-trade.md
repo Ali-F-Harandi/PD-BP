@@ -6,7 +6,7 @@ order: 8
 keywords: [game boy, gameboy, game boy color, gbc, red, blue, yellow, gold, silver, crystal, time capsule, dvs, stat experience, gen 1, gen 2, gen 6, gen 7, 3ds, nintendo 3ds, x, y, omega ruby, alpha sapphire, sun, moon, ultra sun, ultra moon, 3ds save, heartgold, soulsilver, platinum, diamond, pearl, ds save, nds save, save editor, edit save, editor, pc boxes, boxes, trade saves, trade, trading, transfer, move pokemon between games, bag, money, coins, held item, moves, save file, ivs, evs, nature, ability, shiny, gender, level, nickname, rename, friendship, pokedex, event, ticket, mystery gift, release, sort, search, party, pal park, migrate, migration, gba to ds, missing, what am i missing, complete pokedex, living dex, pokedex helper, trade back, trade and back, trade evolution, evolve by trade, collection, all my pokemon, every save, find a pokemon, poke transfer, poketransfer, black, white, black 2, white 2, gen 5, transfer lab]
 ---
 
-PokeDaisy can open a game's save file while the game is closed: you can tidy its PC, change your Pokémon, or move Pokémon between two of your games, the way a trade would. It works with FireRed, LeafGreen, Emerald, Ruby and Sapphire saves (and some ROM hacks, see [ROM hacks](#rom-hacks)), in English and the other Western languages, with HeartGold, SoulSilver, Platinum, Black, White, Black 2 and White 2 saves on the DS (see [On the DS](#on-the-ds)), and with Red, Blue, Yellow, Gold, Silver and Crystal saves (see [On the Game Boy](#on-the-game-boy)). On Android it opens the 3DS games' saves as well (see [3DS games](#3ds-games)). The 3DS app has it too (see [On the 3DS](#on-the-3ds)).
+PokeDaisy can open a game's save file while the game is closed: you can tidy its PC, change your Pokémon, or move Pokémon between two of your games, the way a trade would. It works with FireRed, LeafGreen, Emerald, Ruby and Sapphire saves (and some ROM hacks, see [ROM hacks](#rom-hacks)), in English and the other Western languages, with HeartGold, SoulSilver, Platinum, Black, White, Black 2 and White 2 saves on the DS (see [On the DS](#on-the-ds)), and with Red, Blue, Yellow, Gold, Silver and Crystal saves (see [On the Game Boy](#on-the-game-boy)). On Android, Linux, Windows and Mac it opens the 3DS games' saves as well (see [3DS games](#3ds-games)). The 3DS app has it too (see [On the 3DS](#on-the-3ds)).
 
 Everything the editor offers is something the game itself could have: a nature, a level or a move your Pokémon could really have, never a value the game would never make.
 
@@ -60,7 +60,7 @@ Nothing is written until you tap `SAVE`.
 
 ### Check a Pokémon
 
-`CHECK`, in the same place, works on every device. It looks at whether the game could have made this Pokémon: its level and experience, IVs and EVs, nature, gender, ability, held item, and its moves with their PP. In the GBA games and Gold, Silver and Crystal it knows the egg moves too. In the GBA games and Diamond to SoulSilver it also checks that the nature and IVs come from the same roll, the way a wild Pokémon's do.
+`CHECK`, in the same place, works on every device. It looks at whether the game could have made this Pokémon: its level and experience, IVs and EVs, nature, gender, ability, held item, and its moves with their PP. It knows the egg moves too, except in the 3DS games. In the GBA games and Diamond to SoulSilver it also checks that the nature and IVs come from the same roll, the way a wild Pokémon's do.
 
 - A line marked `!` is something the game never makes.
 - A line marked `?` is something to look at. An egg move, an event Pokémon or a change you made here can give one, so it doesn't mean the Pokémon is fake.
@@ -85,9 +85,9 @@ On iPhone and iPad, `MISSING` scans your supported Game Boy, GBA, Gen 4 and Gen 
 
 ### Wonder Cards
 
-*Android, iPhone and iPad, for DS games.* `WONDER CARDS` on the `TRAINER` page lists the Mystery Gift cards a Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 or White 2 save holds, and whether each gift is `WAITING` or `PICKED UP`.
+*For DS games, wherever the editor opens their saves: not on the 3DS and PS Vita.* `WONDER CARDS` on the `TRAINER` page lists the Mystery Gift cards a Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 or White 2 save holds, and whether each gift is `WAITING` or `PICKED UP`.
 
-`ADD A CARD` puts one of your own card files in the save: `.pcd` or `.pgt` for Diamond to SoulSilver, `.pgf` for Black to White 2. PokeDaisy comes with no cards. After you save, the delivery person has the gift, in a Poké Mart in Diamond, Pearl, Platinum, HeartGold and SoulSilver, or a Pokémon Center in Black, White and their sequels.
+`ADD A CARD` puts one of your own card files in the save: `.pcd` or `.pgt` for Diamond to SoulSilver, `.pgf` for Black to White 2. On computers a window opens to pick the file, or PokeDaisy's own list of folders if you're on a controller, as on the Switch. PokeDaisy comes with no cards. After you save, the delivery person has the gift, in a Poké Mart in Diamond, Pearl, Platinum, HeartGold and SoulSilver, or a Pokémon Center in Black, White and their sequels.
 
 The game's own rules hold. A card made for another game isn't taken, nor one this save already had if the game gives it once. When the game's card album is full, throw a card away in its Mystery Gift menu first. In Diamond to SoulSilver you need the Pokédex before you can get gifts.
 
@@ -116,13 +116,13 @@ Sun, Moon, Ultra Sun, Ultra Moon and GBA ROM hacks that moved their save around 
 
 ### Memory Link
 
-*Android, iPhone and iPad, for Black 2 and White 2.* These two games can link to a Black or White save and show flashbacks of what happened before them. On the consoles that takes two of them side by side. `MEMORY LINK`, at the top of `JOURNEY`, does it with the Black or White save in your library.
+*For Black 2 and White 2, wherever the editor opens DS saves: not on the 3DS and PS Vita.* These two games can link to a Black or White save and show flashbacks of what happened before them. On the consoles that takes two of them side by side. `MEMORY LINK`, at the top of `JOURNEY`, does it with the Black or White save in your library.
 
 1. Open the Black 2 or White 2 save in the save editor and tap `JOURNEY`, then `LINK A SAVE`.
 2. Pick your Black or White game. Its save is only read, never changed.
 3. PokeDaisy says how many memories the link opens. Tap `LINK SAVES`, then `SAVE`.
 
-In the game, the memories are in `MEMORY LIST`, under `UNOVA LINK` and `MEMORY LINK` on the first menu. The list in PokeDaisy uses the game's own words. `UNLOCKED` means the memory is in your save, and a tap says where in the game to go for it. Some of them also wait for you to get further in the story.
+In the game, the memories are in `MEMORY LIST`, under `UNOVA LINK` and `MEMORY LINK` on the first menu. The list in PokeDaisy uses the game's own words. `UNLOCKED` means the memory is in your save, and a tap (or `A`) says where in the game to go for it. Some of them also wait for you to get further in the story.
 
 What comes over is what the game's own link takes: the Gym badges, the ending, your Hall of Fame team and your Musical props. The props only come if you've been in a musical in the older game and haven't been given the case for them in the new one yet. You can link the same save again after playing on in it, and memories you already have stay. If you link a different save, PokeDaisy tells you which trainer was there before.
 
@@ -157,13 +157,15 @@ Black, White, Black 2 and White 2 saves open the same way too, in any language, 
 
 ## 3DS games
 
-On Android, the saves of X, Y, Omega Ruby and Alpha Sapphire open the same way (the carts PokeDaisy plays, see [3DS games](3ds-games.md)), with the same pages. `POKéMON` has your party and all 31 boxes. On a Pokémon's page, nature, gender, ability and shininess are each their own, so changing one leaves the others alone. EVs go up to 252 for one stat. A Pokémon with its hidden ability keeps it, and one that came from an older game keeps its nature, gender, ability and shininess. `BAG` shows the game's five pockets, and `TRAINER` your money (up to 9,999,999), your play time and the Pokédex.
+On Android, Linux, Windows and Mac, the saves of X, Y, Omega Ruby and Alpha Sapphire open the same way (the carts PokeDaisy plays, see [3DS games](3ds-games.md)), with the same pages. `POKéMON` has your party and all 31 boxes. On a Pokémon's page, nature, gender, ability and shininess are each their own, so changing one leaves the others alone. EVs go up to 252 for one stat. A Pokémon with its hidden ability keeps it, and one that came from an older game keeps its nature, gender, ability and shininess. `BAG` shows the game's five pockets, and `TRAINER` your money (up to 9,999,999), your play time and the Pokédex.
 
 These four trade with each other in `TRADE SAVES`, by the games' rules: a Pokémon that evolves by trading does, and what arrives goes into that Pokédex. One that knows a move, holds an item or has a form X and Y don't have can't go to them. They don't trade with the GBA and DS games.
 
 You can look at Sun, Moon, Ultra Sun and Ultra Moon saves, and they show up in `COLLECTION` and in each other's `MISSING`, but you can't change them or trade with them: these games refuse a save they didn't write themselves.
 
-The save it opens is the one the game would start from: its own `main` file, or [the copy you can edit](3ds-games.md#a-copy-you-can-edit) while a change you made there is waiting. The save as it was goes to the game's backups first, where `RESTORE BACKUP` finds it.
+The save it opens is the one the game would start from: its own `main` file or, on Android, [the copy you can edit](3ds-games.md#a-copy-you-can-edit) while a change you made there is waiting. The save as it was goes to the game's backups first, where `RESTORE BACKUP` in the game's menu finds it.
+
+On computers a 3DS game shows up in `SAVE EDITOR` and `TRADE SAVES` once you've played it in PokeDaisy and saved in the game. The pages work with the buttons as they do for the other games, and pictures and names come from your own copy of the game. If you left the game with a state to come back to, PokeDaisy starts it from the changed save instead, so the change stays.
 
 ## On the 3DS
 
@@ -235,6 +237,28 @@ It keeps the DS games' own rules:
 
 Each one arrives the way the real Pal Park makes it: the same Pokémon with its trainer, nature, IVs, EVs, moves (at full PP), ribbons and ball, its friendship back to the start, and "met at Pal Park" today at the level it has now. It counts as caught in the DS game's Pokédex. You don't have to wait a day between two sixes, or catch them in the park: all six are always caught there in the end anyway.
 
+## A GBA game in the DS's second slot
+
+A real DS had a second slot for GBA games, and Diamond, Pearl, Platinum, HeartGold and SoulSilver look for one there. You can put one of your own in: open the DS game's menu in the library (on computers, press B or right-click the game), pick `GBA SLOT`, then the GBA game. `NONE` takes it out again. It counts from the next time you start the DS game (on Android, iPhone and iPad `RESTART GAME` is enough), and each DS game remembers its own.
+
+On computers and the Switch it needs the melonDS core. Where there are two DS cores, as on Linux handhelds and the Switch, set [`DS CORE`](linux.md#the-menu) to `MELONDS` first.
+
+The list shows the games the DS game would see: FireRed, LeafGreen, Ruby, Sapphire and Emerald in the DS game's language. ROM hacks aren't there, as their saves are laid out in their own way.
+
+What you get is what the DS games do with it:
+
+- **Wild Pokémon**: in Diamond, Pearl and Platinum, some places have extra wild Pokémon that depend on which GBA game is in. You need the National Pokédex first.
+- **Migrate**: once you have the National Pokédex, the DS game's main menu gets a new line to migrate from the GBA game. Pick six Pokémon from its boxes and they move to Pal Park, where you catch them. The game says it can't be undone, and that you can only do it again a day later.
+
+Migrating takes the six out of the GBA game's save. PokeDaisy backs that save up first, writes it only after the DS game has saved, and tells you when it's done. The GBA game then starts from its save the next time, not from where you left it. If its save changed in the meantime, or can't be written, PokeDaisy leaves it alone and says so.
+
+Two things to know:
+
+- Save states of the DS game don't go back in time for the GBA game. If you load a state from before you migrated, the six are gone from the GBA game and not in the DS game either. `RESTORE BACKUP` in the GBA game's menu brings them back.
+- The slot needs a save made in the GBA game for migrating. The wild Pokémon only need the game.
+
+If you just want to move Pokémon, [Pal Park](#pal-park) in the save tools is quicker: no waiting a day and nothing to catch.
+
 ## Transfer to Black and White
 
 Black, White, Black 2 and White 2 take Pokémon from Diamond, Pearl, Platinum, HeartGold and SoulSilver through the Poké Transfer Lab. PokeDaisy does it with the two saves on Android, iPhone and iPad: tap `TOOLS` in the library, then `POKé TRANSFER`, pick the game to send from (`SEND FROM`), then the one to send to (`SEND TO`).
@@ -276,15 +300,15 @@ Tap a Pokémon for what you can do with it:
 
 ## Look at a save
 
-*Android, iPhone and iPad.* PokeDaisy doesn't play Brilliant Diamond or Shining Pearl, but it can show you what's in one of their saves. You need the save as a file, which is named `SaveData.bin`.
+*Everywhere except the 3DS and PS Vita.* PokeDaisy doesn't play Brilliant Diamond or Shining Pearl, but it can show you what's in one of their saves. You need the save as a file, which is named `SaveData.bin`.
 
 1. Open `LOOK AT A SAVE` in the library's `TOOLS`.
-2. Tap `OPEN A FILE` and pick the save. On Android, `LOOK IN A FOLDER` finds the saves in a folder and in the folders inside it. If there are several, you pick one from a list.
+2. Pick `OPEN A FILE`, then the save. `LOOK IN A FOLDER` (not on iPhone and iPad) finds the saves in a folder and in the folders inside it. If there are several, you pick one from a list.
 
-You get the save editor's pages, without the parts that change anything: `POKéMON` with the party and all 40 boxes, `BAG`, and `TRAINER` with the money, the play time and the Pokédex. `SEE` opens a Pokémon's page, with its IVs, EVs and moves, and its `MORE` tab copies it as text. If a mint was used on a Pokémon, `STATS' NATURE` is the nature its stats follow.
+You get the save editor's pages, without the parts that change anything: `POKéMON` with the party and all 40 boxes, `BAG`, and `TRAINER` with the money, the play time and the Pokédex. `SEE` opens a Pokémon's page, with its IVs, EVs and moves, and its `MORE` tab copies it as text. On computers and the Switch, pick a Pokémon to open its page. On computers, `COPY AS TEXT` is at the end of it. If a mint was used on a Pokémon, `STATS' NATURE` is the nature its stats follow.
 
 - The file is only read, so the save stays exactly as it was. That also means you can't trade from it, and it isn't in `COLLECTION`.
-- Names of Pokémon, moves and items are in English. The sprites come from a DS game in your library. Without one you see the names alone.
+- Names of Pokémon, moves and items are in English. The sprites come from a DS game in your library. Without one you see the names alone, or a ball for each Pokémon on computers and the Switch.
 - PokeDaisy doesn't have these games' base stats, so a Pokémon in a box shows a dash for its stats. In the party you see them as the game saved them.
 - If a line says the save is damaged or was changed outside the game, some of what you see may be wrong.
 

@@ -152,6 +152,8 @@ The quick menu puts the things you'd otherwise dig through menus for under one b
 | `BIKE` | Gets on your bike. While you're riding it says `GET OFF` and gets you off. |
 | `ROD` | Casts your best fishing rod. Face the water first. |
 | `WILD` | Turns `WILD ENCOUNTERS` off, and back on the next time. An `OFF` tag on its corner says they're off. It shows in games where `WILD ENCOUNTERS` works. |
+| `SAVE GAME` | Saves your game the way `SAVE` in its own menu does: a real save, not a save state. See [Saving your game from the menu](#saving-your-game-from-the-menu). |
+| `CLOCK` | In Gold, Silver and Crystal: changes the game's [weekday or time](#clock). On the `HOME` tab its tile shows what they are now. |
 | `SAVE STATE`, `LOAD STATE` | Saves or loads the current state slot. |
 | `FF` | Turns fast-forward on or off. |
 | `TURBO A` | Makes your A button a turbo button: hold it and A is pressed over and over, like [`TURBO A`](#turbo-a-and-b) without binding a button. Tap it again to switch it off; it's off each time you open a game. |
@@ -168,7 +170,7 @@ Its actions can also be shortcuts on the companion's [`HOME` tab](companion.md#h
 
 Pick which actions show, and turn the rest off, in `QUICK MENU` (in the `CONTROLS` group of Settings on either screen): each action's row carries the icon of its tile. While a game is open, the companion's page lists only the actions that game has, so one your game can't do (`HEAL` in some ROM hacks, say) isn't there to turn on. Its `STYLE` picks how they're laid out (tap it to switch):
 
-- `RING` (to start with): the actions round a circle, like the weapon wheel in a modern game, each the same distance from the next. Point the left stick at one, and its name shows in the middle, with a light tick of vibration each time you move onto another one. The D-pad steps round it too. The ring holds 12 actions at most: past that, the rest stay off it until you turn another one off, and the row says so. On a screen too small for the circle (a small window, a split screen), the menu shows the grid instead, and `STYLE` stays on `GRID` and says why.
+- `RING` (to start with): the actions round a circle, like the weapon wheel in a modern game, each the same distance from the next. Point the left stick at one, and its name shows in the middle, with a light tick of vibration each time you move onto another one. The D-pad steps round it too. The ring holds 12 actions at most: past that, the rest (`CLOCK` first) stay off it until you turn another one off, and the row says so. On a screen too small for the circle (a small window, a split screen), the menu shows the grid instead, and `STYLE` stays on `GRID` and says why.
 - `GRID`: rows of tiles, all the same size, with every action you have on. Left and right on the D-pad move along a row, up and down go to the row above or below.
 
 `LABELS` (on to start with) puts each action's name under its icon. Turn it off for icons alone, smaller and closer together: the highlighted one is then named under the row, or in the middle of the ring.
@@ -176,6 +178,18 @@ Pick which actions show, and turn the rest off, in `QUICK MENU` (in the `CONTROL
 To use another button, change the `QUICK MENU` hotkey.
 
 You can open it with the `QUICK MENU` touch button, even with `HOTKEYS` off. With hotkeys on, L3 or your chosen key opens and closes it. Use the D-pad, a hardware keyboard's game bindings, or the ring's left stick to choose, then press `A`. `B` returns from a destination or item list, then closes the menu. Held buttons stay out of the game until released after closing.
+
+### Saving your game from the menu
+
+`SAVE GAME` asks first (`YES` / `NO`), then has the game save itself. On the Game Boy Advance you see the game's own save window go by, and PokeDaisy presses A through it for you, so leave the buttons alone until it closes. On the Game Boy it saves without a window and a note tells you it's done.
+
+It's in the original Ruby, Sapphire, Emerald, FireRed, LeafGreen, Red, Blue, Yellow, Gold, Silver and Crystal (not the Japanese ones), and in many ROM hacks. [What works where](what-works.md) lists them. Computers, the 3DS, the Switch and the Vita have it in fewer hacks than Android and the iPhone. DS and 3DS games don't have it. If your game can't do it, the quick menu doesn't show `SAVE GAME`.
+
+- You have to be standing free on the map: not in a battle, a menu or a conversation, and not somewhere the game itself won't let you save.
+- Your first save of a new game is made in the game. If the save file belongs to another player, `SAVE GAME` won't touch it.
+- Your save file is backed up before the first `SAVE GAME` each time you open the game. If it can't be backed up, nothing is saved.
+
+On Android and the iPhone you can put `SAVE GAME` on [HOME](companion.md) too, under SHORTCUTS.
 
 ## Touch controls
 
@@ -252,13 +266,13 @@ A DS game puts A, B, X and Y round each other the way the DS does, so they keep 
 
 ## Running: AUTO-RUN and RUN INDOORS
 
-`AUTO-RUN` runs for you. Once your game lets you run, walking on the field runs without you holding B, and holding B walks instead. It stays out of the way while you surf or dive, since B is what brings you back up. SoulGold, Odyssey, Heart and Soul and Heart and Soul Legends run by themselves, so the row reads `ON` and is greyed out there: use the game's own option instead. Holding A walks too, so in a game whose DexNav creeps up on a Pokémon while you hold A (Seaglass, for one), that still works. It leaves B alone everywhere else: menus, battles, conversations, and while you ride a bike, where B does something of its own. The first time you play a game it starts working after you've walked around for a few seconds. On Heart and Soul, SoulGold, Too Many Types 2, Emerald Rogue, Quetzal and Monomyth it can't always tell yet that you're on a bike. Elite Redux has an auto run of its own on the R button: use that one or this one, not both.
+`AUTO-RUN` runs for you. Once your game lets you run, walking on the field runs without you holding B, and holding B walks instead. It stays out of the way while you surf or dive, since B is what brings you back up. SoulGold, Odyssey, Heart and Soul, Heart and Soul Legends and Wishes of Tomorrow (1.3.0 and 1.3.2) run by themselves, so the row reads `ON` and is greyed out there: use the game's own option instead. Holding A walks too, so in a game whose DexNav creeps up on a Pokémon while you hold A (Seaglass, for one), that still works. It leaves B alone everywhere else: menus, battles, conversations, and while you ride a bike, where B does something of its own. The first time you play a game it starts working after you've walked around for a few seconds. On Heart and Soul, SoulGold, Too Many Types 2, Emerald Rogue, Quetzal and Monomyth it can't always tell yet that you're on a bike. Elite Redux has an auto run of its own on the R button: use that one or this one, not both.
 
 `RUN INDOORS` lets you run inside buildings too, where the games normally make you walk. It works on games built on FireRed or Emerald. On Ruby and Sapphire it shows `N/A`: those games decide where you can run in a way PokeDaisy can't change safely.
 
 Both show `N/A` on a game PokeDaisy can't read the field of yet.
 
-`RUNNING SHOES` is for the Game Boy games, which have no running of their own: hold B while you walk on the field and you move as fast as on the bike. Let go and you walk again. It only speeds up walking: surfing stays at its own pace, and the bike and the ice work as they always do. It works in Red, Blue, Gold, Silver and Crystal (the English and German releases), Yellow (the English and Italian releases) and the hacks that kept their code; elsewhere it shows `N/A`. The game's own files never change: PokeDaisy changes the game only while it runs.
+`RUNNING SHOES` is for the Game Boy games, which have no running of their own: hold B while you walk on the field and you move as fast as on the bike. Let go and you walk again. It only speeds up walking: surfing stays at its own pace, and the bike and the ice work as they always do. It works in Red, Blue, Gold, Silver and Crystal (the English and German releases), Yellow (the English, French, German, Italian and Spanish releases) and the hacks that kept their code; elsewhere it shows `N/A`. The game's own files never change: PokeDaisy changes the game only while it runs.
 
 If you turn indoor running off while inside a building, leave and re-enter to restore that map's normal rule.
 
@@ -271,7 +285,7 @@ If you turn indoor running off while inside a building, leave and re-enter to re
 
 Only random encounters change. Fishing, moves that lure wild Pokémon out and battles the story sets up still happen, and items that keep wild Pokémon away work as usual on top. The change applies at once, no restart needed.
 
-It works on the Game Boy Advance originals in every language and on almost every supported hack, including the ones rebuilt from newer source code like SoulGold and Lazarus. On Android, iPhone and iPad it also works on Monomyth, Quetzal, Super Emerald and Platinum Emerald. Quetzal's wild Pokémon that walk around in the grass still do: only the random battles stop. On the DS it works in supported Gen 4 and Gen 5 games on Android, iPhone and iPad, alongside `AUTO-RUN`, `REUSABLE TMS`, `EXP SHARE`, `PC` and `FLY`. In Diamond and Pearl (the USA releases) it works with `PC` and `FLY`, not yet the others. On the Game Boy it works in Red, Blue, Yellow (in every language), Yellow Legacy, PureRed, PureBlue, Brown, Green (Translated), Gold, Silver, Crystal, Crystal Legacy and Ambrosia. The 3DS games on Android have it too. On Emerald Rogue, Generation 3 Evolved 1.1.6 and 1.1.7 and the other Game Boy games it shows `N/A`: Generation 3 Evolved 1.1.6 and 1.1.7 stop on a screen of their own when their wild Pokémon are switched off from outside.
+It works on the Game Boy Advance originals in every language and on almost every supported hack, including the ones rebuilt from newer source code like SoulGold and Lazarus. On Android, iPhone and iPad it also works on Monomyth, Quetzal, Super Emerald and Platinum Emerald. Quetzal's wild Pokémon that walk around in the grass still do: only the random battles stop. On the DS it works in supported Gen 4 and Gen 5 games on Android, iPhone and iPad, alongside `AUTO-RUN`, `REUSABLE TMS`, `EXP SHARE`, `PC` and `FLY`. In Diamond and Pearl (every language) it works with `EXP SHARE`, `PC` and `FLY`, not yet the others. On the Game Boy it works in Red, Blue, Yellow (in every language), Yellow Legacy, PureRed, PureBlue, Brown, Green (Translated), Gold, Silver, Crystal, Crystal Legacy and Ambrosia. The 3DS games on Android have it too. On Emerald Rogue, Generation 3 Evolved 1.1.6 and 1.1.7 and the other Game Boy games it shows `N/A`: Generation 3 Evolved 1.1.6 and 1.1.7 stop on a screen of their own when their wild Pokémon are switched off from outside.
 
 ## LEVEL UP ALL
 
@@ -315,7 +329,7 @@ A shiny one you catch or get stays shiny when you set the odds back to `NORMAL`,
 
 While the odds are raised, [achievements](achievements.md) are paused, since some sets reward catching a shiny.
 
-It works in the original FireRed, LeafGreen, Ruby, Sapphire and Emerald, in every language and revision, and in these hacks: Unbound (French too), Radical Red, Gaia, Odyssey, Amethyst, Sword and Shield Ultimate Plus, GS Chronicles, Emerald Kaizo, Emerald Legacy, Glazed, Ultra Violet, Orange Islands, FireRed Rocket Edition, Ash Gray, Recharged Yellow, Lazarus, Emerald Seaglass, Too Many Types 2, Emerald Imperium, Super Mariomon, SoulGold, Team Rocket Edition, Elite Redux, R.O.W.E., Dreamstone Mysteries and Heart and Soul. Many hacks have better odds of their own (1 in 4096 in Unbound, Glazed, the newer Amethyst and most of the hacks rebuilt from newer source code, about 1 in 1800 in Emerald Imperium, 1 in 256 in SoulGold and Dreamstone Mysteries, about 1 in 257 in Odyssey): there `NORMAL` keeps theirs, and a choice that isn't better changes nothing.
+It works in the original FireRed, LeafGreen, Ruby, Sapphire and Emerald, in every language and revision, and in these hacks: Unbound (French too), Radical Red, Gaia, Odyssey, Amethyst, Sword and Shield Ultimate Plus, GS Chronicles, Emerald Kaizo, Emerald Legacy, Glazed, Ultra Violet, Orange Islands, FireRed Rocket Edition, Ash Gray, Recharged Yellow, Lazarus, Emerald Seaglass, Too Many Types 2, Emerald Imperium, Super Mariomon, SoulGold, Team Rocket Edition, Elite Redux, R.O.W.E., Dreamstone Mysteries, Heart and Soul and Wishes of Tomorrow 1.3.2. Many hacks have better odds of their own (1 in 4096 in Unbound, Glazed, the newer Amethyst and most of the hacks rebuilt from newer source code, about 1 in 1800 in Emerald Imperium, 1 in 256 in SoulGold, Dreamstone Mysteries and Wishes of Tomorrow, about 1 in 257 in Odyssey): there `NORMAL` keeps theirs, and a choice that isn't better changes nothing.
 
 On the DS it works in Platinum (the US release), HeartGold and SoulSilver (the US and European releases), and Black, White, Black 2 and White 2 (the US and European release). There it counts for wild Pokémon in grass, caves, water and from a rod, the Safari Zone, the Bug-Catching Contest and the special ones the story puts in your path. In Platinum, HeartGold and SoulSilver the roaming ones stay as they are: the game makes one again each time you meet it, so a shiny one that ran away would come back plain. Boundless Black 2 versions 1.0.9 and 1.1.0 count too, for the Pokémon you meet in the grass, water and from a rod; the ones that walk around in the grass start a battle the game sets up like a trainer's, so they stay as they are. Other languages of the DS games and the other DS hacks show `N/A` for now. The Linux, Steam Deck and Windows versions do the same with the melonDS DS core.
 
@@ -325,7 +339,29 @@ On the Game Boy it works in Gold, Silver and Crystal (the English and German rel
 
 Some Pokémon only come out at night, some evolve only by day, and Black and White change with the seasons. If you can't play at the right time, set `GAME CLOCK` in the companion's `GAMEPLAY` > `QUALITY OF LIFE`: `MORNING`, `DAY` or `NIGHT` starts this game at that time of day, and its clock keeps running from there. `REAL` gives it your device's time again. In Black, White, Black 2 and White 2, `SEASON` picks the season the same way.
 
-Each game keeps its own pick, and it's set again each time the game starts. A save you make in the game keeps the time it was made at, the way changing the clock on a real console would. It works for the Game Boy, Game Boy Advance and DS games with a clock. On a DS game it needs the melonDS or DSperate core (`DS CORE` in Settings); on `BANANADS` the row says so. On the Linux, Steam Deck, Windows and Switch versions it works for the Game Boy Advance games, for Gold, Silver and Crystal and for the DS games on the melonDS core, and the change takes effect at once.
+Each game keeps its own pick, and it's set again each time the game starts. A save you make in the game keeps the time it was made at, the way changing the clock on a real console would. In Gold, Silver and Crystal, `REAL` also puts the weekday and time back to where they'd be without your pick. It works for the Game Boy, Game Boy Advance and DS games with a clock. On a DS game it needs the melonDS or DSperate core (`DS CORE` in Settings); on `BANANADS` the row says so. On the Linux, Steam Deck, Windows and Switch versions it works for the Game Boy Advance games, for Gold, Silver and Crystal and for the DS games on the melonDS core, and the change takes effect at once.
+
+### SET CLOCK
+
+Gold, Silver and Crystal count the time in the cartridge. If the game's day or hour is wrong, load your save and choose `SET CLOCK` in `GAMEPLAY` > `QUALITY OF LIFE`: the weekday and time become your device's. PokeDaisy backs your save up first. Save in the game afterwards, or the old time comes back the next time you start from that save. A save state made before keeps its own clock, so choose `SET CLOCK` again if you load one.
+
+The clock usually only moves forward, by less than a week, so to the game it's as if you hadn't played for a few days. If you use `GAME CLOCK` as well, its time of day stays on top until you pick `REAL`. `SET CLOCK` is in the Android app, for the original games in English, German, French, Italian and Spanish.
+
+### CLOCK
+
+Some things in Gold, Silver and Crystal only happen on one day of the week. `CLOCK` lets you pick the day. It's an action of the [quick menu](#the-quick-menu), and you can put it on the companion's [`HOME` tab](companion.md#home), where the tile shows the game's day and time. Load your save, then choose:
+
+- `WEEKDAY`: Monday to Sunday, at the time it is now.
+- `TIME OF DAY`: `MORNING`, `DAY`, `NIGHT` or any full hour.
+- `SYSTEM TIME`: your device's weekday and time.
+
+The clock counts days forward only, so going from Friday to Tuesday moves the game on by four days. Each choice says how many days it adds. What happens daily or weekly in the game comes round again, and anything with a time limit can run out. An hour earlier on the same day usually adds none, but on a clock that has just started it adds a week.
+
+As with `SET CLOCK`, PokeDaisy backs up your save first, you save in the game to keep the new time, and an older save state brings its own clock back. `TIME OF DAY` and `SYSTEM TIME` also set `GAME CLOCK` to `REAL`, so it doesn't move the time again. `CLOCK` works in the same games as `SET CLOCK`, in the Android app.
+
+### A save from RetroArch
+
+A save from RetroArch keeps its clock in a second file that ends in `.rtc`. Put it beside the save under the same name, and PokeDaisy takes the time from it as the game starts. Without it, the clock starts over and the day is wrong until you use `SET CLOCK`.
 
 ## LOW HP BEEP and FIELD POISON
 
@@ -430,7 +466,7 @@ Eggs and fainted Pokémon are left out. The game shows each Pokémon's EXP as it
 
 While it's on, [achievements](achievements.md) are paused, since some sets reward reaching a level.
 
-It works in FireRed, LeafGreen, Emerald, Ruby and Sapphire, in every language and release PokeDaisy supports, and in many hacks built on their code. On the Game Boy it works in Red, Blue, Yellow, Gold, Silver and Crystal, Green (Translated) (without `MODERN`) and the hacks built on them; in Gold, Silver and Crystal it steps aside while one of your Pokémon holds the game's own item that shares EXP, which then shares it the game's way. On the DS it works in Platinum (the USA, French and Spanish releases), HeartGold and SoulSilver (every release PokeDaisy supports) and the English Black, White, Black 2 and White 2, on any DS core. It also works in the DS hacks that left the game's EXP code alone: Renegade Platinum, Platinum Kaizo, Sacred Gold and Storm Silver, Blaze Black 2 Redux and Volt White 2 Redux. There the game's own held item that shares EXP keeps working with it: with `SPLIT` its holder still gets its extra share on top of the party's, and with `FULL EXP` every Pokémon gets the whole amount and the holder its extra share on top, so holding it never costs the others anything. Where it can't work the row shows `N/A`.
+It works in FireRed, LeafGreen, Emerald, Ruby and Sapphire, in every language and release PokeDaisy supports, and in many hacks built on their code. On the Game Boy it works in Red, Blue, Yellow, Gold, Silver and Crystal, Green (Translated) (without `MODERN`) and the hacks built on them; in Gold, Silver and Crystal it steps aside while one of your Pokémon holds the game's own item that shares EXP, which then shares it the game's way. On the DS it works in Diamond and Pearl (every language), Platinum, HeartGold and SoulSilver (every release PokeDaisy supports) and the English Black, White, Black 2 and White 2, on any DS core. In the German Platinum the app first looks for the game's EXP code in your copy, and the row shows `N/A` if it isn't where it should be. It also works in the DS hacks that left the game's EXP code alone: Renegade Platinum, Platinum Kaizo, Sacred Gold and Storm Silver, Blaze Black 2 Redux and Volt White 2 Redux. There the game's own held item that shares EXP keeps working with it: with `SPLIT` its holder still gets its extra share on top of the party's, and with `FULL EXP` every Pokémon gets the whole amount and the holder its extra share on top, so holding it never costs the others anything. Where it can't work the row shows `N/A`.
 
 In hacks built on newer code (SoulGold, Lazarus, Emerald Seaglass, Wishes of Tomorrow, Quetzal, Monomyth, R.O.W.E., Super Mariomon, Platinum Emerald and many more) and in Unbound, Radical Red, Amethyst and the other hacks on their engine, the list is just `OFF` and `ON`. `ON` counts every Pokémon in your party as having fought, and the game then shares a win's EXP by its own rule: some of these hacks give everyone the full amount, some split it. If a hack already shares EXP with the team by itself, `ON` gives the ones on the bench what a Pokémon that fought gets. Odyssey and the Let's Go hacks always give the whole party the same EXP, so there the row shows `ON`, greyed out, with nothing to switch. Boundless Black 2 is one of those on the DS: it gives the Pokémon that didn't fight half by itself, and with `ON` they get the whole amount (version 1.0.9, 1.1.0 and the Definitive Edition, on any DS core).
 
@@ -463,7 +499,7 @@ On the Game Boy it works in Red, Blue, Yellow, Gold, Silver and Crystal, in Engl
 
 Where it can't work the row shows `N/A`. Turning it off puts the game back as it was: nothing in your save changes either way.
 
-On the DS it works in HeartGold and SoulSilver in English, French, German, Italian, Spanish, Japanese and Korean, in Platinum in English, French and Spanish, and in the English Black, White, Black 2 and White 2, on any DS core. It also works in Renegade Platinum, Platinum Kaizo, Sacred Gold and Storm Silver, Blaze Black 2 Redux, Volt White 2 Redux, Heartfelt Gold and HG Reloaded. Walk up to the tree, the rock, the boulder, the water or the waterfall and press A, as above. A move a game lists in its party menu only for a Pokémon that knows it stays that way there; the companion's `FLY` takes anyone. Black, White, Black 2 and White 2 ask for no badge before these moves, so there your bag has to hold the move's HM instead: once you've been given the HM, any Pokémon can do it, as with a badge in the other games. On the Linux, Steam Deck and Windows versions it works the same with the melonDS core, in the original carts (not yet in the hacks).
+On the DS it works in HeartGold and SoulSilver in English, French, German, Italian, Spanish, Japanese and Korean, in Platinum in English, French, Spanish and Italian, and in the English Black, White, Black 2 and White 2, on any DS core. It also works in Renegade Platinum, Platinum Kaizo, Sacred Gold and Storm Silver, Blaze Black 2 Redux, Volt White 2 Redux, Heartfelt Gold and HG Reloaded. Walk up to the tree, the rock, the boulder, the water or the waterfall and press A, as above. A move a game lists in its party menu only for a Pokémon that knows it stays that way there; the companion's `FLY` takes anyone. Black, White, Black 2 and White 2 ask for no badge before these moves, so there your bag has to hold the move's HM instead: once you've been given the HM, any Pokémon can do it, as with a badge in the other games. On the Linux, Steam Deck and Windows versions it works the same with the melonDS core, in the original carts (not yet in the hacks).
 
 ## External controllers
 

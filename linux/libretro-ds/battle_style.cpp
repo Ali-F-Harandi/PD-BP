@@ -31,7 +31,8 @@ const DsBattleStyle* ds_battle_style(const char* sha1){
     {0xfb2018,0x921818,0,0,0,0}, {0xfbcb28,0x927108,0,0,0,0},
     {0x71db30,0x207108,0,0,0,0}, {0x20a2fb,0x005992,0,0,0,0},
   }},DsBattleLook::Unova2};
-  if(!std::strcmp(sha1,pd_ds_data::sha1))return &ds_platinum_battle_style;
+  // Diamond / Pearl's battle is Platinum's, and so is their look in the app (DsLook.PLATINUM).
+  if(!std::strcmp(sha1,pd_ds_data::sha1)||!std::strcmp(sha1,diamondSha1)||!std::strcmp(sha1,pearlSha1))return &ds_platinum_battle_style;
   if(!std::strcmp(sha1,heartGoldSha1))return &gold;
   if(!std::strcmp(sha1,soulSilverSha1))return &silver;
   if(!std::strcmp(sha1,blackSha1)||!std::strcmp(sha1,whiteSha1))return &unova;

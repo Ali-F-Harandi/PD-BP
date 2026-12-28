@@ -128,9 +128,9 @@ USE on the ITEMS tab; USE on a Pokémon / GIVE / TAKE; FLY on the MAP tab; FREE 
 
 ## [speed-sound.md](speed-sound.md)
 
-GAME SPEED, RTC, FF MODE, FF MUSIC, clips, clicks, AUDIO EFFECTS.
+GAME SPEED, RTC, FF MODE, FF MUSIC, clips, FF SOUNDS, clicks, AUDIO EFFECTS.
 
-GAME SPEED / RTC (GitHub #50); FF MODE; Shops stay fast; FF steps aside on the game's region map; FF MUSIC; AUDIO EFFECTS; Button clicks, no haptics; Heat; Clip storage (2026-10-28, players' caches ran to many GB)
+GAME SPEED / RTC (GitHub #50); FF MODE; Shops stay fast; FF steps aside on the game's region map; FF MUSIC; FF SOUNDS; AUDIO EFFECTS; Button clicks, no haptics; Heat; Clip storage (2026-10-28, players' caches ran to many GB)
 
 ## [settings.md](settings.md)
 

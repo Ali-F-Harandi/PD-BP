@@ -540,6 +540,23 @@ manual = [
   no = ["Field items", "FLY", "Trainer card", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs 78", "Player look", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
 
 [[game]]
+name = "Azul Agua"
+manual = [
+  ["Pokémon Azul Agua", "Beta 1.4 (multilingual)"],
+]
+
+  [[game.tabs]]
+  versions = "Beta 1.4 (multilingual)"
+  yes = ["Party", "Bag", "Battle", "Map", "Dex"]
+  no = ["Guide"]
+
+  [[game.features]]
+  versions = "Beta 1.4 (multilingual)"
+  notes = [142]
+  yes = ["Battle buttons", "One-press picks 142"]
+  no = ["EXPAND", "POKéMON switch 142", "Field items", "FLY", "Trainer card", "Field reads", "Bike / surf", "Wild encounters", "PC anywhere", "Reusable TMs", "Player look", "Shiny odds", "TMs from the bag", "FLASH", "Area map", "Wild pin"]
+
+[[game]]
 name = "FireRed Reignited"
 manual = [
   ["Pokémon FireRed Reignited", "2.19.5"],
@@ -626,8 +643,8 @@ manual = [
   [[game.features]]
   versions = "1.2.1"
   yes = ["EXPAND 94", "Wild encounters 97"]
-  part = ["Field reads 6", "Area map 36"]
-  no = ["Battle buttons 47", "One-press picks 47", "POKéMON switch 47", "Field items", "FLY", "Trainer card", "Bike / surf", "PC anywhere", "Reusable TMs", "Player look", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
+  part = ["One-press picks 47", "Field reads 6", "Area map 36"]
+  no = ["Battle buttons 47", "POKéMON switch 47", "Field items", "FLY", "Trainer card", "Bike / surf", "PC anywhere", "Reusable TMs", "Player look", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
 
 [[game]]
 name = "Generation 3 Evolved"
@@ -1012,10 +1029,16 @@ manual = [
   no = ["Field items", "FLY", "Trainer card", "Bike / surf", "PC anywhere", "Player look", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
 
   [[game.features]]
-  versions = "1.3.0, 1.3.2"
+  versions = "1.3.0"
   yes = ["EXPAND 127", "Battle buttons 127", "One-press picks 127", "POKéMON switch 127", "Wild encounters 127", "Reusable TMs 16"]
   part = ["Field reads 6", "Area map 36"]
   no = ["Field items", "FLY", "Trainer card", "Bike / surf", "PC anywhere", "Player look", "Shiny odds", "TMs from the bag", "FLASH", "Wild pin"]
+
+  [[game.features]]
+  versions = "1.3.2"
+  yes = ["EXPAND 127", "Battle buttons 127", "One-press picks 127", "POKéMON switch 127", "Wild encounters 127", "PC anywhere 127", "Reusable TMs 16", "Shiny odds 127"]
+  part = ["Field reads 6", "Area map 36"]
+  no = ["Field items", "FLY", "Trainer card", "Bike / surf", "Player look", "TMs from the bag", "FLASH", "Wild pin"]
 
 [[game]]
 name = "Crestfall"

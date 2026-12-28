@@ -29,7 +29,7 @@ typedef struct PkNdsFieldGame {
     int rateBytes;             // the encounter rates are u8s (HeartGold / SoulSilver's EncounterData), not Platinum's u32s
     int callSet;               // pk_nds_call's functions for this game: 0 none, 1 Platinum's, 2 HeartGold / SoulSilver's, 3 Black's, 4 White's,
                                // 5 Black 2's, 6 White 2's, 7 Origin HeartGold's, 8 French Platinum's, 9 French Black's, 10 French White's,
-                               // 100 + n / 200 + n / 300 + n the n-th HeartGold / Gen 5 / Platinum language port (pk_nds_ports_gen.h)
+                               // 100 / 200 / 300 / 400 + n the n-th HeartGold / Gen 5 / Platinum / Diamond language port (pk_nds_ports_gen.h)
     int offBattleContext;      // BattleSystem.ctx (the battle process's data is the BattleSystem), 0 = unknown
     int offCommand;            // BattleContext.command: the battle controller's step (constants/battle.h's CONTROLLER_COMMAND_*)
     // Gen 5 (Black): no FieldSystem. fieldSystemPtr is then the static GameSystem pointer, and the scene comes from it:
@@ -126,6 +126,9 @@ typedef struct PkNdsFieldGame {
 // A game that is no field (Pokemon Conquest's maps and scenes): what's on the main screen is there for EXPAND to widen, and
 // nothing that waits for a field (the HUD, AUTO-RUN, PC, FLY) belongs over it.
 #define PK_NDS_FIELD_STAGE 524288
+/** HeartGold / SoulSilver: something on the overworld holds the touch screen: the X menu's task (itself or under what
+ * it called), or a script's screen (a YES / NO, a menu, a Mart's list, the bank's pad). (262144 is GameField.WINDOW's.) */
+#define PK_NDS_FIELD_OVERWORLD_TOUCH 1048576
 
 #ifdef __cplusplus
 }
@@ -196,7 +199,7 @@ int pk_nds_boundless_black2(const uint8_t* rom, uint32_t romLen);
 int pk_nds_battle_command(const PkNdsFieldGame* game, uint32_t (*read32)(uint32_t addr));
 
 /**
- * EXP SHARE on the DS (Gen 4 / Gen 5 US carts), after every frame: [mode] 0 off / 1 SPLIT / 2 FULL EXP, [mask] the
+ * EXP SHARE on the DS (the Gen 4 / Gen 5 carts with a table), after every frame: [mode] 0 off / 1 SPLIT / 2 FULL EXP, [mask] the
  * party slots that aren't eggs, [patched] legacy flag (FULL's recognized patch signature is restored whenever [mode] != 2,
  * including on a fresh core after loading a state saved with FULL EXP). Writes the battle's masks and puts FULL's patch
  * in or back ([write16] must also drop any compiled copy of the code). Returns whether the patch is in.

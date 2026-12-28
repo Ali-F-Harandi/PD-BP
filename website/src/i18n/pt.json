@@ -1,4 +1,5 @@
 {
+  "Change the weekday or time in Gold, Silver and Crystal, or set them to your device's.": "Muda o dia ou a hora em Gold, Silver e Crystal, ou usa os do teu dispositivo.",
   "WEB COMPANION": "COMPANHEIRO WEB",
   "The companion in a browser on a phone, tablet or computer on the same network.": "O companheiro no navegador de um telemóvel, tablet ou computador na mesma rede.",
   "Which of your other games have a Pokémon, and where to catch it there.": "Em quais dos teus outros jogos há um Pokémon e onde o apanhar.",
@@ -162,7 +163,7 @@
   "PokeDaisy is a fan project, not affiliated with or endorsed by Nintendo, Game Freak, Creatures Inc. or The Pokémon Company. Pokémon and all related names are trademarks of their respective owners; Game Boy, Game Boy Color, Game Boy Advance and Nintendo DS are trademarks of Nintendo. Device names belong to their makers, and ScreenScraper, RetroAchievements and SteamGridDB are independent services. ROM hacks belong to their creators. No games are included: use your own legally dumped ROMs. Games run on <a href=\"https://mgba.io\">mGBA</a> and <a href=\"https://melonds.kuribo64.net\">melonDS</a>; fonts: Pixel Operator by Jayvee Enaguas (CC0), PixelMplus by Itouhiro (M+ FONT LICENSE), Galmuri by Lee Minseo (OFL), Atkinson Hyperlegible by the Braille Institute (OFL) and Rubik by the Rubik Project Authors (OFL).": "O PokeDaisy é um projeto de fãs, sem ligação nem aprovação da Nintendo, Game Freak, Creatures Inc. ou The Pokémon Company. Pokémon e todos os nomes relacionados são marcas registadas dos respetivos donos; Game Boy, Game Boy Color, Game Boy Advance e Nintendo DS são marcas registadas da Nintendo. Os nomes dos dispositivos pertencem aos seus fabricantes, e ScreenScraper, RetroAchievements e SteamGridDB são serviços independentes. Os hacks de ROM pertencem aos seus criadores. Nenhum jogo vem incluído: use as suas próprias ROMs extraídas legalmente. Os jogos correm no <a href=\"https://mgba.io\">mGBA</a> e no <a href=\"https://melonds.kuribo64.net\">melonDS</a>; tipos de letra: Pixel Operator de Jayvee Enaguas (CC0), PixelMplus de Itouhiro (M+ FONT LICENSE), Galmuri de Lee Minseo (OFL), Atkinson Hyperlegible do Braille Institute (OFL) e Rubik dos Rubik Project Authors (OFL).",
   "PokeDaisy version": "Versão do PokeDaisy",
   "PokeDaisy: Game Boy Pokémon with a live companion": "PokeDaisy: Pokémon de Game Boy com um companheiro em tempo real",
-  "Pokémon, played better. Game Boy to DS, with a live companion, a widescreen overworld, a HUD and quick menu, and every chore one button away.": "Pokémon, jogado melhor. Do Game Boy ao DS, com um companheiro em tempo real, o mundo em ecrã largo, um HUD e menu rápido, e cada tarefa chata à distância de um botão.",
+  "Pokémon, played better. Game Boy to 3DS, with a live companion, a widescreen overworld, a HUD and quick menu, and every chore one button away.": "Pokémon, jogado melhor. Do Game Boy ao 3DS, com um companheiro em tempo real, o mundo em ecrã largo, um HUD e menu rápido, e cada tarefa chata à distância de um botão.",
   "Press a button and the companion opens.": "Prima um botão e o companheiro abre.",
   "QUALITY OF LIFE": "QUALIDADE DE VIDA",
   "QUICK FLY": "VOO RÁPIDO",
@@ -645,5 +646,8 @@
   "CHECK only: there's no clipboard here to copy to or paste from.": "Só o CHECK: aqui não há área de transferência para copiar ou colar.",
   "X, Y, Omega Ruby and Alpha Sapphire. Sun, Moon and the Ultra games only show what's missing.": "X, Y, Omega Ruby e Alpha Sapphire. Sun, Moon e os jogos Ultra só mostram o que falta.",
   "Sun, Moon, Ultra Sun and Ultra Moon saves can only be looked at.": "Os saves de Sun, Moon, Ultra Sun e Ultra Moon só podem ser vistos.",
-  "X, Y, Omega Ruby and Alpha Sapphire.": "X, Y, Omega Ruby e Alpha Sapphire."
+  "X, Y, Omega Ruby and Alpha Sapphire.": "X, Y, Omega Ruby e Alpha Sapphire.",
+  "Fewer ROM hacks than on Android.": "Menos ROM hacks do que no Android.",
+  "SAVE GAME": "GUARDAR JOGO",
+  "The game's own save, from the quick menu or HOME.": "A gravação do próprio jogo, pelo menu rápido ou pela HOME."
 }

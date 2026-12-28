@@ -1086,6 +1086,21 @@ class LibraryActivity : ComponentActivity() {
                     onDismiss = { saveToolsFor = null },
                 )
             }
+            gbaSlotFor?.let { (rom, games) ->
+                val none = tr("NONE")
+                OptionSelector(
+                    tr("GBA SLOT"), listOf<File?>(null) + games,
+                    prefs.romGbaSlot(rom.name)?.let { at -> games.find { it.absolutePath == at } }, { it?.let(::romLabel) ?: none }, m,
+                    onPick = { game ->
+                        gbaSlotFor = null
+                        prefs.setRomGbaSlot(rom.name, game?.absolutePath)
+                        bump()
+                    },
+                    onDismiss = { gbaSlotFor = null },
+                    note = com.pokedaisy.app.companion.ui.gbaSlotNote(games.isEmpty()),
+                    subtitle = { it?.let { game -> com.pokedaisy.app.companion.ui.gbaSlotFile(romLabel(game), game.name, games.map(::romLabel)) } },
+                )
+            }
             com.pokedaisy.app.companion.ui.LibraryNavigationDialogs(library, m, small)
 
             renaming?.let { rom ->
@@ -1332,7 +1347,7 @@ class LibraryActivity : ComponentActivity() {
                     name, what, current.takeIf { it.isFile }?.let {
                         if (n3dsId != null) "n3ds/backups/${java.lang.Long.toHexString(n3dsId)}/" else GameSaves.backupName(it)
                     }, m,
-                    warnAboutGbaSize = n3dsId == null && GameSaves.kind(size) == null, keptInFolder = n3dsId != null,
+                    warnAboutGbaSize = n3dsId == null && GameSaves.kind(size) == null, keptInFolder = n3dsId != null, half = p.half,
                     onDismiss = { saveImports.dismiss(p) },
                     onConfirm = { saveImports.confirm(p)?.let(::loadSave) },
                 )
@@ -1608,15 +1623,19 @@ class LibraryActivity : ComponentActivity() {
      * reads a hack's rules from it, and the library froze doing that for every tile it drew (an ANR on the Thor, 2026-11-30).
      */
     private val menuSaveTools = mutableStateMapOf<String, List<SaveTool>>()
+    /** The DS games whose menu has GBA SLOT, by path ([checkSaveTools]). */
+    private val menuGbaSlot = mutableStateMapOf<String, Boolean>()
 
     /** [rom]'s SAVE TOOLS worked out again off the UI thread (its menu just opened: a save may have come or gone), the
      * open menu updated when it changes. */
     private fun checkSaveTools(rom: File) {
         val key = rom.absolutePath
-        UiWork.run({ if (SaveFileEdits.saveOf(this, prefs, rom).isFile) SaveGlances.tools(rom) else emptyList() }, heavy = true) { result ->
-            val tools = result.getOrDefault(emptyList())
-            if (menuSaveTools[key] != tools) {
+        UiWork.run({ (if (SaveFileEdits.saveOf(this, prefs, rom).isFile) SaveGlances.tools(rom) else emptyList()) to
+            GbaSlotGame.offered(rom) }, heavy = true) { result ->
+            val (tools, slot) = result.getOrDefault(emptyList<SaveTool>() to false)
+            if (menuSaveTools[key] != tools || slot != (key in menuGbaSlot)) {
                 menuSaveTools[key] = tools
+                if (slot) menuGbaSlot[key] = true else menuGbaSlot.remove(key)
                 // The launcher's menu is a list made when it opened: made again, its cursor kept on the same entry.
                 val open = launcher.menu
                 if (launcherOn && open != null && launcher.current?.absolutePath == key && open.title == romLabel(rom)) {
@@ -1699,6 +1718,11 @@ class LibraryActivity : ComponentActivity() {
                     add(RomMenuItem(tr("SAVE TOOLS"), LibraryIcons.Inventory2, opens = true) { showSaveTools(rom, tools) })
                 }
             }
+            // Diamond to SoulSilver: the GBA game in the DS's second slot. Known once [checkSaveTools] has read the header.
+            if (rom.absolutePath in menuGbaSlot) add(RomMenuItem(
+                tr("GBA SLOT"), LibraryIcons.Link, opens = true,
+                badge = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.GBA_SLOT),
+            ) { showGbaSlot(rom) })
             // This game's saves in a folder of its own (another emulator's), or back to the usual search. Not a 3DS game's:
             // its save is Azahar's `main` in PokeDaisy's own folders (N3dsSaves), which LOAD SAVE fills; the folder picked
             // there did nothing while the menu said it would save in it (Discord, 2026-12-04: X Legacy on an RP6).
@@ -2099,7 +2123,8 @@ class LibraryActivity : ComponentActivity() {
                 contentResolver.openInputStream(uri)?.let { GameSaves.readPicked(it.source()) }
             }.getOrNull()
             val name = RomUris.displayName(this, uri) ?: tr("the picked file")
-            runOnUiThread { reportSaveRead(saveImports.ready(pick, bytes, name)) }
+            val read = runCatching { GameSaves.readFor(pick.target, bytes) }.getOrElse { SaveImportFlow.Read(bytes) }
+            runOnUiThread { reportSaveRead(saveImports.ready(pick, read, name)) }
         }, "pokedaisy-read-save").apply { isDaemon = true; start() }
     }
 
@@ -2107,6 +2132,7 @@ class LibraryActivity : ComponentActivity() {
         if (problem == null) return
         val message = when (problem.failure) {
             SaveImportFlow.Failure.UNREADABLE -> tr("Couldn't read {0}", problem.fileName)
+            SaveImportFlow.Failure.OTHER_GAME -> tr("That isn't a save of this game")
             SaveImportFlow.Failure.TOO_LARGE -> tr("{0} is too big for a save file. Another emulator's save state can't be loaded: save inside the game there, then pick that save.", problem.fileName)
         }
         AppToast.show(this, message, long = true)
@@ -2432,7 +2458,7 @@ class LibraryActivity : ComponentActivity() {
         get() = searching || library.dialog != null || suspectKit != null || kitBlockNotice != null || addMenu || renaming != null || deleting != null || resettingCover != null || gameInfo != null || coverPickerFor != null ||
             pendingImport != null || patcher.flow.step != null || randomizer.step != null || texturePack != null || wiiKeysFor != null || encryptedDs != null || cutShortDs != null || encrypted3ds != null || packView != null || saveImports.pending != null || saveImports.importing != null || backupPick != null || updates.release != null || crashAsk ||
             (expandIntro && !crashAsk) || customizeIntroShown || battleStyleIntroShown || ssIntroShown || whatsNewShown || supportShown || seasonalShown ||
-            raProxyAskShown || saveToolsFor != null
+            raProxyAskShown || saveToolsFor != null || gbaSlotFor != null
 
     /** BACK for the library's windows (OptionOverlay & co.): the newest open one closes. */
     private val libraryBack = com.pokedaisy.app.companion.ui.CompanionBack()
@@ -2806,6 +2832,16 @@ class LibraryActivity : ComponentActivity() {
             })
         } else {
             saveToolsFor = rom to tools
+        }
+    }
+
+    /** GBA SLOT's pick-list: the DS game, and the GBA games it would see. */
+    internal var gbaSlotFor by mutableStateOf<Pair<File, List<File>>?>(null)
+
+    /** Its games looked for off the UI thread (every GBA game's header, a cart's hash the first time). */
+    private fun showGbaSlot(rom: File) {
+        UiWork.run({ GbaSlotGame.games(this, prefs, rom).sortedBy { romLabel(it).lowercase() } }, heavy = true) { result ->
+            if (!isFinishing) gbaSlotFor = rom to result.getOrDefault(emptyList())
         }
     }
 

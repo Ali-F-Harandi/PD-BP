@@ -181,7 +181,7 @@ fun activeRegionMap(): RegionMapModel? {
     if (activeGame == GameKind.WHITE) return whiteTownMap
     if (activeGame == GameKind.BLACK2) return if (boundlessBlack2) boundlessTownMap() else black2TownMap
     if (activeGame == GameKind.WHITE2) return white2TownMap
-    if (activeGame == GameKind.PLATINUM) return platinumTownMap
+    if (activeGame == GameKind.PLATINUM) return if (diamondPearl) diamondTownMap else platinumTownMap
     if (activeGame.isHgss) return PokegearMap.model()
     val rom = romMap
     if (rom != null) return RegionMapModel(rom.images, rom.sections, rom.layouts)
@@ -239,15 +239,24 @@ val GameKind?.areaMapFirst: Boolean get() = this == GameKind.LIGHT_AND_SHADOW
  * blocks through the main map matrix; its towns are the fly locations' blocks, grey until first arrived at.
  */
 private val platinumTownMap: RegionMapModel by lazy {
+    sinnohTownMap(placeNamesPlatinum, TOWN_MAP_GRID_PLATINUM, townMapMarksPlatinum)
+}
+
+/** Diamond / Pearl's: Platinum's drawing over their own main matrix and places. */
+private val diamondTownMap: RegionMapModel by lazy {
+    sinnohTownMap(placeNamesDiamond, TOWN_MAP_GRID_DIAMOND, townMapMarksDiamond)
+}
+
+private fun sinnohTownMap(places: Map<Int, String>, grid: String, marks: List<TownMapMark>): RegionMapModel {
     val crop = NdsArt.PLATINUM_MAP_CROP
-    RegionMapModel(
+    return RegionMapModel(
         images = arrayOf(NdsArt.PLATINUM_MAP),
-        sections = placeNamesPlatinum.mapValues { (id, name) -> MapSecInfo(NdsArt.names?.place(id) ?: name, 0, 0, 0, 0, 0) },
-        layouts = listOf(RegionLayout(0, 0, 30, 30, 0xFFFF, listOf(hexBytes(TOWN_MAP_GRID_PLATINUM)), cellBytes = 2)),
+        sections = places.mapValues { (id, name) -> MapSecInfo(NdsArt.names?.place(id) ?: name, 0, 0, 0, 0, 0) },
+        layouts = listOf(RegionLayout(0, 0, 30, 30, 0xFFFF, listOf(hexBytes(grid)), cellBytes = 2)),
         tile = 7,
         originX = 22 - crop[0],
         originY = -37 - crop[1],
-        marks = townMapMarksPlatinum.map {
+        marks = marks.map {
             RegionMapMark(it.x - crop[0], it.y - crop[1], NdsArt.platinumBlock(it.shape, 0), NdsArt.platinumBlock(it.shape, 1 + it.palette),
                 it.firstArrival, it.hiddenUntilVisited)
         },

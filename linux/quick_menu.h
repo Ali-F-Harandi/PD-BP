@@ -6,8 +6,9 @@
 #include "pd_game.h"
 #include <stdbool.h>
 
-enum quick_action { QUICK_PC, QUICK_FLY, QUICK_REPEL, QUICK_BIKE, QUICK_WILD, QUICK_SAVE_STATE, QUICK_LOAD_STATE, QUICK_FF, QUICK_COMPANION, QUICK_HUD, QUICK_FLASH, QUICK_FLIGHT, QUICK_LAND, QUICK_HEAL, QUICK_COUNT };
+enum quick_action { QUICK_PC, QUICK_FLY, QUICK_REPEL, QUICK_BIKE, QUICK_WILD, QUICK_SAVE_STATE, QUICK_LOAD_STATE, QUICK_FF, QUICK_COMPANION, QUICK_HUD, QUICK_FLASH, QUICK_FLIGHT, QUICK_LAND, QUICK_HEAL, QUICK_SAVE_GAME, QUICK_COUNT };
 /* QUICK_HEAL: HEAL THE PARTY's tile (the app's QuickAction.HEAL), shown after PC. */
+/* QUICK_SAVE_GAME: the game's own save (game_save.h), shown before SAVE STATE. */
 /* QUICK_HUD: the HUD cursor (the libretro core, which has no hotkey of its own to reach it). */
 
 struct quick_item {

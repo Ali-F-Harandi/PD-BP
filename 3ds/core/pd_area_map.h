@@ -2,7 +2,8 @@
 // drawn whole from the ROM, with the area's other floors (the maps joined to it by warps that share its map section and
 // aren't outdoors), and the item balls / hidden items its events hold. A ROM needs only its row of
 // gamedata/gen3/area_maps.toml (pd_area_maps_gen.c, by its CRC32); nothing is bundled. Red, Blue, Yellow, Gold, Silver
-// and Crystal too, from the cart (pd_area_gb.c: a row with `gb` set, which the calls below hand to it).
+// and Crystal too, from the cart (pd_area_gb.c: a row with `gb` set, which the calls below hand to it), and the DS games, a
+// plan drawn from their movement grids (pd_area_ds.c: a row with `ds` set, lent by the DS companion).
 #ifndef PD_AREA_MAP_H
 #define PD_AREA_MAP_H
 
@@ -12,6 +13,8 @@
 
 struct pd_game;
 struct pd_snapshot;
+struct pd_area_ds;
+struct pd_area_ds_item;
 
 // Where a layout's secondary tiles and metatiles start, and the palettes its primary tileset loads.
 struct pd_area_numbers { int tiles, metatiles, palettes; };
@@ -29,7 +32,26 @@ struct pd_area_tables {
     uint32_t itemBallScript;             // the shared item ball script, 0 = classic balls only
     int hiddenFlagBase;                  // a hidden item's flag base, -1 = unknown (never greyed)
     bool hiddenIdWide;                   // its id a u16 at +10 of the event, else a u8
+    bool groundBalls;                    // some balls are painted into the map, taken through a sign's script
     bool gb;                             // a Game Boy cart's (pd_area_gb.c), not a generated row
+    // A DS cart's (pd_area_ds.c), not a generated row either: its tables, the GUIDE's items, and a number that changes with
+    // the game (no pd_game holds its ROM).
+    struct pd_area_ds* ds;
+    const struct pd_area_ds_item* dsItems;
+    int dsItemCount;
+    unsigned dsId;
+};
+// A step's side in a map's picture: 16 pixels, a DS map's 8.
+int pd_area_tile(const struct pd_area_tables* t);
+// What the DS companion lends the MAP tab (pd_ui.areaLent), whose own page draws the region map: the tables, its names (of a
+// map's place, of an item) and the player's head, [headSize] square, PD_MAP_CLEAR where it's clear (NULL = none).
+struct pd_area_lent {
+    struct pd_area_tables tables;
+    void* ctx;
+    const char* (*place)(void* ctx, int map);
+    const char* (*item)(void* ctx, int item);
+    const uint32_t* head;
+    int headSize;
 };
 extern const struct pd_area_tables pd_area_tables[];
 extern const int pd_area_tables_count;

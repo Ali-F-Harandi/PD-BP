@@ -64,7 +64,7 @@ constexpr Companion::Row defaultOrder[]={
   Companion::AppView,Companion::Theme,Companion::CompanionLook,Companion::DarkMode,Companion::FontType,Companion::FontSize,Companion::Fps,Companion::SpeedChip,
   Companion::HudButton,Companion::TabBar,Companion::MoreTabs,
   Companion::BattleStrip,Companion::PokemonPictures,Companion::BattleInfo,Companion::BattleHints,Companion::BattleView,
-  Companion::OneTap,Companion::BattleStyle,Companion::LastBall,Companion::FoeIvs,Companion::GuideHints,Companion::BattleFocus,
+  Companion::OneTap,Companion::BattleStyle,Companion::LastBall,Companion::FoeIvs,Companion::GuideHints,Companion::MapOpensOn,Companion::MapItems,Companion::BattleFocus,
   Companion::ChallengeIcons,Companion::AchievementPopups,Companion::ProgressPopups,Companion::ItemPopups,
   Companion::ClickSound,Companion::Tweaks,
   Companion::CompanionButton,Companion::ScreenButton,Companion::PenSpeed,Companion::QuickStyle,
@@ -139,6 +139,7 @@ int group_of(int row){
      row==DsCompanionUi::BattleInfo||row==DsCompanionUi::BattleHints||row==DsCompanionUi::BattleView||
      row==DsCompanionUi::OneTap||row==DsCompanionUi::BattleStyle||row==DsCompanionUi::PokemonPictures||
      row==DsCompanionUi::TabAnimations||row==DsCompanionUi::JumpBattle||
+     row==DsCompanionUi::MapOpensOn||row==DsCompanionUi::MapItems||
      (row>=DsCompanionUi::LastBall && row<=DsCompanionUi::Tweaks))return COMPANION;
   if(row==DsCompanionUi::CompanionButton||row==DsCompanionUi::ScreenButton||row==DsCompanionUi::PenSpeed||
      row==DsCompanionUi::QuickStyle||(row>=DsCompanionUi::GameButtons && row<=DsCompanionUi::TouchControls))return CONTROLS;
@@ -181,6 +182,7 @@ const char* const ffMusicNames[]={"STEADY","SPED-UP","OFF"};
 const char* const resolutionNames[]={"ORIGINAL","2x","3x","4x","5x","6x","7x","8x"};
 const char* const battleZoomNames[]={"OFF","1.25x","1.5x"};
 const char* const companionViewNames[]={"WINDOW","SIDE PANEL"};
+const char* const mapOpensNames[]={"AUTO","AREA MAP","REGION MAP"};
 const char* const hudSizeNames[]={ "SMALL", "NORMAL", "LARGE" };
 const char* const resetNames[]={"CANCEL","RESET"};
 const char* const flightAreaNames[]={"VISITED","ANYWHERE"};
@@ -215,7 +217,8 @@ const char* const labels[DsCompanionUi::Rows]={
   "TAB ANIMATIONS","JUMP TO BATTLE","GAME BUTTONS","HOTKEYS","TOUCH CONTROLS",
   "TIPS","HELP","VERSION","POKéMON PICTURES","RESUME GAMES","DISCORD","SEND A BUG REPORT","GAME CLOCK","SEASON",
   "BATTLE SPEED","TEXT SPEED","MENU SPEED","BIKE SPEED","SURF SPEED","SETTINGS FOR","RESET THIS GAME",
-  "DS 60 FPS","BATTLE ZOOM","VIEW","FONT SIZE","QUALITY OF LIFE","BATTLE","SPEED ON SCREEN"
+  "DS 60 FPS","BATTLE ZOOM","VIEW","FONT SIZE","QUALITY OF LIFE","BATTLE","SPEED ON SCREEN",
+  "MAP OPENS ON","MAP ITEMS"
 };
 // Per-game settings: the DS core's own keys a game can keep its own value of (the app's PerGameSettings: DS LAYOUT,
 // DS RESOLUTION, DS CPU BOOST, EXP SHARE, SHINY ODDS, AUTO-RUN, FLIGHT AREA, BATTLE BUTTONS, DS 60 FPS,
@@ -270,6 +273,7 @@ const char* const* choices(int row){
   if(row==DsCompanionUi::ExpShare)return expShareNames;
   if(row==DsCompanionUi::ShinyOdds)return shinyOddsNames;
   if(row==DsCompanionUi::GameClock)return clockNames;
+  if(row==DsCompanionUi::MapOpensOn)return mapOpensNames;
   if(row==DsCompanionUi::Season)return seasonNames;
   if(row==DsCompanionUi::BattleView)return battleViewNames;
   if(row==DsCompanionUi::BattleStyle)return battleStyleNames;
@@ -298,7 +302,7 @@ int count(int row){return row==DsCompanionUi::FfSpeed?7:row==DsCompanionUi::Volu
   row>=DsCompanionUi::SceneBattle && row<=DsCompanionUi::SceneSurf?PD_SCENE_SPEED_COUNT:
  row==DsCompanionUi::Overlay||row==DsCompanionUi::BattleZoom?3:row==DsCompanionUi::FontType?(pd_modern_installed()?PD_FONT_TYPES:2):row==DsCompanionUi::FontSize?PD_FONT_SIZES:
  row==DsCompanionUi::Shaders?5:row==DsCompanionUi::ShaderGrid?3:row==DsCompanionUi::DsResolution?8:row==DsCompanionUi::CompanionView?2:
- row==DsCompanionUi::FfAudio?3:
+ row==DsCompanionUi::FfAudio||row==DsCompanionUi::MapOpensOn?3:
  row==DsCompanionUi::ExpShare?3:row==DsCompanionUi::ShinyOdds?PD_SHINY_ODDS_CHOICES:row==DsCompanionUi::GameClock?4:row==DsCompanionUi::Season?5:row==DsCompanionUi::Zoom?(for3ds?3:4):row==DsCompanionUi::HudSize?PD_HUD_SIZES:row==DsCompanionUi::Layout?DS_LAYOUTS:row==DsCompanionUi::CompanionButton?4:row==DsCompanionUi::Language?1+PD_LANGS:
  row==DsCompanionUi::ScreenButton||row==DsCompanionUi::HudButton?5:row==DsCompanionUi::PenSpeed?3:2;}
 }
@@ -493,8 +497,14 @@ bool DsCompanionUi::load_settings(bool& sawZoom){
       if(key=="ds_flightanywhere" && v<2)flightAnywhere=v;
       if(key=="ds_shinycount" && v>=0)shinyCount=v;
       if(key=="ds_shinygame" && v>=0)shinyGame=v;
-      if(key.size()==10 && key.compare(0,9,"ds_clock_")==0 && key[9]>='0' && key[9]<='8' && v<4)clockFor[key[9]-'0']=v;
-      if(key.size()==11 && key.compare(0,10,"ds_season_")==0 && key[10]>='0' && key[10]<='8' && v<5)seasonFor[key[10]-'0']=v;
+      const auto of_game=[&](const char* name){
+        const size_t n=std::strlen(name);
+        if(key.compare(0,n,name)!=0 || key.size()==n || key.find_first_not_of("0123456789",n)!=std::string::npos)return -1;
+        const int g=std::atoi(key.c_str()+n);
+        return g<DS_GAMES?g:-1;
+      };
+      if(const int g=of_game("ds_clock_");g>=0 && v<4)clockFor[g]=v;
+      if(const int g=of_game("ds_season_");g>=0 && v<5)seasonFor[g]=v;
       if(key=="zoom")sawZoom=true;
     }
     if(!merged.empty())std::remove(merged.c_str());
@@ -569,6 +579,8 @@ static const char* nuz_game_key(DsGame game){
     case DsGame::Black2:return "black2";
     case DsGame::White2:return "white2";
     case DsGame::Boundless:return "boundless-black2";
+    case DsGame::Diamond:return "diamond";
+    case DsGame::Pearl:return "pearl";
     case DsGame::N3ds:return ds_external?ds_external->key():nullptr;
     default:return "ds";
   }
@@ -584,7 +596,7 @@ std::string DsCompanionUi::hunt_file() const{
 void DsCompanionUi::hunt_load(){
   pd_hunts_reset();
   huntLoaded=true;
-  huntGame=int(game)+(soulSilver?8:0);
+  huntGame=int(game)+(soulSilver?DS_GAMES:0);
   const std::string file=hunt_file();
   if(file.empty())return;
   std::ifstream f(file,std::ios::binary);
@@ -609,7 +621,7 @@ void DsCompanionUi::hunt_save(){
 }
 pd_hunt_found DsCompanionUi::hunt_tick(const DsCompanion& s,const pd_snapshot& b,int64_t nowMs){
   if(!hunt_available())return {};
-  if(!huntLoaded || huntGame!=int(game)+(soulSilver?8:0))hunt_load();
+  if(!huntLoaded || huntGame!=int(game)+(soulSilver?DS_GAMES:0))hunt_load();
   // The battle's read in a fight (its foes and live party), else the save's party: RESETS and EGGS watch it.
   pd_snapshot sample{};
   if(b.valid && b.inBattle)sample=b;
@@ -630,7 +642,7 @@ pd_hunt_found DsCompanionUi::hunt_tick(const DsCompanion& s,const pd_snapshot& b
 }
 bool DsCompanionUi::hunt_going(){
   if(!hunt_available())return false;
-  if(!huntLoaded || huntGame!=int(game)+(soulSilver?8:0))hunt_load();
+  if(!huntLoaded || huntGame!=int(game)+(soulSilver?DS_GAMES:0))hunt_load();
   if(pd_hunt_active())return true;
   hunt_save(); // a hunt deleted or ended on the tab
   return false;
@@ -788,6 +800,30 @@ bool DsCompanionUi::shiny_wild(bool shiny){
   save();
   return false;
 }
+void DsCompanionUi::open_areas(const char* romPath){
+  frame.areaLent=nullptr;
+  areaPane=areaButton=false;
+  frame.areaPlace=frame.areaFloor=frame.areaMarker=frame.areaPickShow=frame.areaHeldGroup=-1;
+  areas=DsAreaCart::open(romPath,game);
+  if(areas)frame.areaLent=&areas->lent;
+  build_order();
+}
+// The place under the map's cursor for its AREA map; -1 = where the player is.
+int DsCompanionUi::area_picked()const{
+  return !snapshot || (mapX==snapshot->mapX && mapY==snapshot->mapY)?-1:ds_map_place(game,mapX,mapY);
+}
+bool DsCompanionUi::area_minimap(const DsCompanion& s,const DsMapArt& map,pd_area_minimap* out){
+  if(!areas)return false;
+  areas->follow(s,map);
+  return pd_ui_area_minimap(&frame,nullptr,&areas->at,nullptr,out);
+}
+// B on MAP: back to MORE, or out of the companion (true).
+bool DsCompanionUi::leave_map(){
+  if(!frame.moreOpened)return true;
+  frame.overlay=PD_OVERLAY_MORE;
+  choice=0;
+  return false;
+}
 void DsCompanionUi::set_game(DsGame value,bool soulSilverVersion){
   if(int(value)!=shinyGame){
     shinyGame=int(value);
@@ -804,6 +840,8 @@ void DsCompanionUi::set_game(DsGame value,bool soulSilverVersion){
     case DsGame::Black2:presentation.title="Pokémon Black 2";break;
     case DsGame::White2:presentation.title="Pokémon White 2";break;
     case DsGame::Boundless:presentation.title="Pokémon Boundless Black 2";break;
+    case DsGame::Diamond:presentation.title="Pokémon Diamond";break;
+    case DsGame::Pearl:presentation.title="Pokémon Pearl";break;
     case DsGame::N3ds:presentation.title=ds_external?ds_external->title():nullptr;break;
     default:presentation.title=nullptr;break;
   }
@@ -860,6 +898,8 @@ int DsCompanionUi::value(int row)const{
   if(row==LastBall)return settings.lastBall?1:0;
   if(row==FoeIvs)return settings.showFoeIvs?1:0;
   if(row==GuideHints)return settings.noGuideHints?0:1;
+  if(row==MapOpensOn)return std::clamp(settings.mapOpensOn,0,2);
+  if(row==MapItems)return settings.mapItems?1:0;
   if(row==BossRetry)return settings.bossRetry?1:0;
   if(row==LowHpBeep)return settings.lowHpBeep?1:0;
   if(row==NoHms)return settings.noHms?1:0;
@@ -959,6 +999,8 @@ std::string DsCompanionUi::value_text(int row)const{
     case LastBall:return settings.lastBall?"ON":"OFF";
     case FoeIvs:return settings.showFoeIvs?"ON":"OFF";
     case GuideHints:return settings.noGuideHints?"OFF":"ON";
+    case MapOpensOn:return mapOpensNames[value(row)];
+    case MapItems:return settings.mapItems?"ON":"OFF";
     case BossRetry:return settings.bossRetry?"ON":"OFF";
     case LowHpBeep:return settings.lowHpBeep?"ON":"OFF";
     case NoHms:return hasHmFree?(settings.noHms?"ON":"OFF"):"N/A";
@@ -1023,8 +1065,8 @@ std::string DsCompanionUi::value_text(int row)const{
     case Aspect:return settings.aspect==PD_ASPECT_ORIGINAL?"ORIGINAL":"EXPAND";
     case Zoom:return for3ds?zoom3dsNames[std::clamp(settings.zoom,0,2)]:zoomNames[std::clamp(settings.zoom,0,3)];
     case AutoZoom:return settings.autoZoom?"ON":"OFF";
-    case InstantText:return ds_unova(game)?"N/A":settings.instantText?"ON":"OFF";
-    case ReusableTms:return ds_unova(game)?"N/A":settings.reusableTms?"ON":"OFF";
+    case InstantText:return !gen4_patches()?"N/A":settings.instantText?"ON":"OFF";
+    case ReusableTms:return !gen4_patches()?"N/A":settings.reusableTms?"ON":"OFF";
     case Theme:return pd_theme_current(&settings)->label;
     case CompanionLook:return settings.myThemeInGame?"MY THEME":"GAME COLORS";
     case Nuzlocke:return nuzOn?"ON":"OFF";
@@ -1135,11 +1177,11 @@ void DsCompanionUi::apply(int row,int v){
   else if(row==QuickStyle)settings.quickGrid=v;
   else if(row==BattleStrip)battleStrip=v;
   else if(row==InstantText){
-    if(ds_unova(game)){error="Instant Text is for the Gen 4 DS games";return;}
+    if(!gen4_patches()){error="Instant Text is for the Gen 4 DS games";return;}
     settings.instantText=v!=0;
   }
   else if(row==ReusableTms){
-    if(ds_unova(game)){error="Reusable TMs are for the Gen 4 DS games";return;}
+    if(!gen4_patches()){error="Reusable TMs are for the Gen 4 DS games";return;}
     settings.reusableTms=v!=0;
   }
   else if(row==Nuzlocke){nuzOn=v!=0;nuz_save();}
@@ -1189,6 +1231,10 @@ void DsCompanionUi::apply(int row,int v){
   else if(row==LastBall)settings.lastBall=v!=0;
   else if(row==FoeIvs)settings.showFoeIvs=v!=0;
   else if(row==GuideHints)settings.noGuideHints=v==0;
+  else if(row==MapOpensOn){
+    settings.mapOpensOn=v;frame.areaPickShow=-1; // the pick for this place gives way to it, as in the app
+  }
+  else if(row==MapItems)settings.mapItems=v!=0;
   else if(row==BossRetry)settings.bossRetry=v!=0;
   else if(row==LowHpBeep)settings.lowHpBeep=v!=0;
   else if(row==NoHms){if(!hasHmFree)return;settings.noHms=v!=0;}
@@ -1210,6 +1256,14 @@ void DsCompanionUi::apply(int row,int v){
   save();
 }
 
+int DsCompanionUi::page_with(int row,int& at){
+  const int page=page_of_row(row);
+  if(page==SubNone)return SubNone;
+  const auto& rows=page==SubQol?qolNow:battleNow;
+  const auto found=std::find(rows.begin(),rows.end(),row);
+  at=int(found-rows.begin());
+  return found==rows.end()?int(SubNone):page;
+}
 /* The settings list: the app's nine groups in its order. ASPECT / ZOOM / AUTO ZOOM IN show on a host with EXPAND, and
  * the DS-only host rows follow the game's own flags. Rebuilt when ASPECT changes and on load. */
 void DsCompanionUi::build_order(){
@@ -1245,6 +1299,7 @@ void DsCompanionUi::build_order(){
     if(row==AutoRefill && !hasAutoRefill)continue;
     if(row==ExpShare && !hasExpShare)continue;
     if(game==DsGame::N3ds && not_for_3ds(row))continue;
+    if((row==MapOpensOn || row==MapItems) && !areas)continue;
     if(row==Season && !ds_unova(game))continue; // the seasons are Black / White's and their sequels'
     if(row==FlightArea && !hasFlightArea)continue;
     if(row==ShinyAlert && !hasShinyAlert)continue;
@@ -1494,7 +1549,7 @@ void DsCompanionUi::draw_body(pd_ui* u,pd_canvas* c){
                    dexRow,int(entries.size()),dexSection,dexDetailRow,&hits,&listArea);
     }else{
       const char* label=dexArt.regional.empty()?nullptr:!regional?"NATIONAL DEX":
-        game==DsGame::Platinum?"SINNOH DEX":game==DsGame::Johto?"JOHTO DEX":"UNOVA DEX";
+        ds_sinnoh(game)?"SINNOH DEX":game==DsGame::Johto?"JOHTO DEX":"UNOVA DEX";
       ds_dex_view(c,*snapshot,filter,dexRow,dexFilterFocus,icons,regional,label,&hits,&listArea);
     }
   }
@@ -1511,7 +1566,14 @@ void DsCompanionUi::draw_body(pd_ui* u,pd_canvas* c){
     ds_guide_view(u,c,*snapshot,guideRows,soulSilver);
   }
   if(u->tab==PD_TAB_MAP){
-    mapView=ds_map_view(c,*snapshot,*art,mapX,mapY,mapAction,&hits);
+    bool here=false;
+    if(areas)areas->follow(*snapshot,*art);
+    areaPane=pd_ui_area_tab(u,c,&presentation,areas?&areas->at:nullptr,&here);
+    if(areaPane){mapView={};areaButton=false;return;}
+    // AREA MAP: the player's place, or the place the cursor is on where the game's map says which one that is.
+    const int picked=area_picked();
+    areaButton=picked<0?here && mapX==snapshot->mapX && mapY==snapshot->mapY:pd_ui_area_has(u,picked);
+    mapView=ds_map_view(c,*snapshot,*art,mapX,mapY,mapAction,&hits,areaButton);
   }
 }
 // The bag's Poke Balls, in its order.
@@ -1593,8 +1655,10 @@ void DsCompanionUi::build_boxes(){
     std::snprintf(boxes.names[b],sizeof boxes.names[b],"%s",src.name.c_str());
     for(int i=0;i<PD_BOX_SLOTS;i++){
       if(!src.has[size_t(i)])continue;
+      boxes.count[b]++;
+      if(b!=boxes.shown)continue; // mons and has are the open box's alone
       convert(src.mons[size_t(i)],boxes.mons[i]);
-      boxes.has[i]=true;boxes.count[b]++;
+      boxes.has[i]=true;
     }
   }
   // A 3DS game's boxes are a look only, as in the app: its Pokemon move in the game.
@@ -1635,7 +1699,7 @@ void DsCompanionUi::draw(pd_canvas* c,const DsCompanion& s,bool match,const DsMa
   // The app's RETRO look and FONT TYPE, as the GB / GBA cores draw their companion.
   pd_style_enable(true);
   // IN GAME's GAME COLORS: the running DS game's own colour (a 3DS game keeps the default look for now).
-  pd_look_playing(true,pd_ds_look_hue(game==DsGame::Platinum?PD_LOOK_DS_PLATINUM:
+  pd_look_playing(true,pd_ds_look_hue(ds_sinnoh(game)?PD_LOOK_DS_PLATINUM:
     game==DsGame::Johto?PD_LOOK_DS_JOHTO:game==DsGame::Black||game==DsGame::White?PD_LOOK_DS_UNOVA:
     game==DsGame::Black2||game==DsGame::White2?PD_LOOK_DS_UNOVA2:-1));
   pd_look_apply(nullptr,&settings);
@@ -1661,7 +1725,8 @@ void DsCompanionUi::draw(pd_canvas* c,const DsCompanion& s,bool match,const DsMa
   battle.battleState=battleControl && battle.inBattle?battleControl->state():PD_BATTLE_NONE;
   inputDriver_setup();
   ball_update();
-  frame.keyFocus=frame.tab==PD_TAB_BATTLE;
+  if(frame.tab!=PD_TAB_MAP)areaPane=false;
+  frame.keyFocus=frame.tab==PD_TAB_BATTLE || areaPane;
   // The shared frame's tabs, never the ones this backend doesn't draw: MORE used to offer STATES / BOXES / NUZLOCKE on a
   // DS game because ui->content made every tab look available. ACHIEVEMENTS is the shared page (pd_ui.c), the rest here.
   frame.availableTabs=tabs_of(game);
@@ -1669,7 +1734,7 @@ void DsCompanionUi::draw(pd_canvas* c,const DsCompanion& s,bool match,const DsMa
   if((dsTabs&~tabs_of(game))>>frame.tab&1)frame.tab=PD_TAB_HOME; // a page the last game had
   if(game==DsGame::Unsupported)frame.availableTabs&=~(1<<PD_TAB_NUZLOCKE);
   if(!hunt_available())frame.availableTabs&=~(1<<PD_TAB_HUNT);
-  else if(!huntLoaded || huntGame!=int(game)+(soulSilver?8:0))hunt_load();
+  else if(!huntLoaded || huntGame!=int(game)+(soulSilver?DS_GAMES:0))hunt_load();
   pd_host_info host{};host.frontendOwnsPlayback=true;host.showHome=true;host.achievements=achievements;
   host.showFoeIvs=true; // the FOE IVS row is here; the setting decides what battle info draws
   host.huntSupported=hunt_available(); // SHINY HUNT: the tab, the HUD's row, hunt_tick's file
@@ -1947,6 +2012,11 @@ bool DsCompanionUi::control(unsigned pressed){
   }else if(frame.tab==PD_TAB_GUIDE){
     if(hit(RETRO_DEVICE_ID_JOYPAD_B))return !pd_ui_back(&frame);
     pd_ui_guide_control(&frame,dx,dy,hit(RETRO_DEVICE_ID_JOYPAD_A));
+  }else if(frame.tab==PD_TAB_MAP && areaPane){
+    if(hit(RETRO_DEVICE_ID_JOYPAD_B))return !pd_ui_back(&frame) && leave_map();
+    if(dx)pd_ui_focus_move(&frame,dx<0?2:3);
+    else if(dy)pd_ui_focus_move(&frame,dy<0?0:1);
+    if(hit(RETRO_DEVICE_ID_JOYPAD_A))pd_ui_focus_press(&frame);
   }else if(frame.tab==PD_TAB_MAP){
     auto openPlaces=[&](){
       if(!snapshot)return;
@@ -1965,19 +2035,16 @@ bool DsCompanionUi::control(unsigned pressed){
       }
       return false;
     }
-    switch(pd_ui_map_control(&mapAction,art && mapView.half(*art)?3:2,dx,dy,hit(RETRO_DEVICE_ID_JOYPAD_A),
+    const int buttons=art && mapView.half(*art)?3:2;
+    switch(pd_ui_map_control(&mapAction,buttons+(areaButton?1:0),dx,dy,hit(RETRO_DEVICE_ID_JOYPAD_A),
                              hit(RETRO_DEVICE_ID_JOYPAD_B),hit(RETRO_DEVICE_ID_JOYPAD_SELECT))){
       case PD_MAP_CLOSE:
         mapAction=-1;
-        if(frame.moreOpened){
-          frame.overlay=PD_OVERLAY_MORE;
-          choice=0;
-          return false;
-        }
-        return true;
+        return leave_map();
       case PD_MAP_OPEN_PLACES: openPlaces(); break;
       case PD_MAP_CHOOSE:
         if(mapAction==0)openPlaces();
+        else if(mapAction==buttons){mapAction=-1;pd_ui_area_open(&frame,area_picked());}
         else if(mapAction==2)mapX=other_half(*art,mapX);
         else{recenter();mapAction=-1;}
         break;
@@ -2066,7 +2133,7 @@ void DsCompanionUi::activate_setting(){
            setting==ShinyAlert || setting==FfMode || setting==AudioEffects || setting==ClickSound ||
            setting==PokemonPictures || setting==BattleFocus || setting==ItemPopups || setting==LightCompanion ||
            setting==SwapScreens || setting==SingleScreen || setting==DsTouchScreen || setting==BattleButtons ||
-           setting==HideBattleMenu || setting==LastBall || setting==FoeIvs || setting==GuideHints || setting==BossRetry ||
+           setting==HideBattleMenu || setting==LastBall || setting==FoeIvs || setting==GuideHints || setting==MapItems || setting==BossRetry ||
            setting==LowHpBeep || setting==TabAnimations || setting==JumpBattle || setting==NoHms || setting==LevelCap || setting==TradeEvos || setting==Cheats ||
            (setting>=BattleStrip && setting<HudButton))apply(setting,!value(setting));
   else if(setting==ResumeGames || setting==Tips)apply(setting,!value(setting));
@@ -2161,6 +2228,8 @@ void DsCompanionUi::tap_act(int id){
     if(art){const auto cell=ds_map_cell_at(game,*art,mapView,tapX,tapY);mapX=cell.x;mapY=cell.y;mapAction=-1;}
   }else if(id==DS_HIT_MAP_PLACES){
     if(snapshot){mapPlaces=ds_map_places(*snapshot);if(!mapPlaces.empty())placeRow=0;mapAction=0;}
+  }else if(id==DS_HIT_MAP_AREA){
+    mapAction=-1;pd_ui_area_open(&frame,area_picked());
   }else if(id==DS_HIT_MAP_REGION){
     if(art){mapX=other_half(*art,mapX);mapAction=2;}
   }else if(id==DS_HIT_MAP_ME){

@@ -63,12 +63,12 @@ RETAIL_BASE = {
     ("AXP", 2): "Pokemon - Sapphire Version (USA, Europe) (Rev 2).gba",
 }
 # The supported DS base games by header code prefix (a cart of another language is a port of these).
-DS_BASES = {"CPU": "Platinum", "IPK": "HeartGold", "IPG": "SoulSilver", "IRB": "Black", "IRA": "White",
+DS_BASES = {"ADA": "Diamond", "APA": "Pearl", "CPU": "Platinum", "IPK": "HeartGold", "IPG": "SoulSilver", "IRB": "Black", "IRA": "White",
             "IRE": "Black 2", "IRD": "White 2"}
 # Game Boy carts pret has a disassembly of (a hack of one is most likely a fork of it).
 GB_BASES = {"POKEMON RED": "pokered", "POKEMON BLUE": "pokered", "POKEMON YELLOW": "pokeyellow",
             "POKEMON_GLD": "pokegold", "POKEMON_SLV": "pokegold", "PM_CRYSTAL": "pokecrystal"}
-RETAIL_NAME = re.compile(r"^(Pokemon|Pocket Monsters) - ")
+RETAIL_NAME = re.compile(r"^(Pokemon|Pocket Monsters|Pocket Monsters DP) - ")
 HACK_NAME = re.compile(r"^(Pokemon|Moemon|Super Mariomon) [^()]+( \(v?[0-9][^()]*\))?( \([^()]+\))*\.[a-z]+$")
 
 

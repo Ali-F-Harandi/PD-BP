@@ -11,7 +11,7 @@ import java.io.File
  * The DS CATCH line end to end on a real battle: an nds_dump `dump` of main RAM taken mid-battle, read by the companion's
  * own [readGen4Telemetry] with the cart's Pokedex pages, then [CatchChance.forSnapshot]. Opt-in, because it needs the
  * player's own cart: DS_CATCH_ROM (the .nds), DS_CATCH_RAM (a dump's mainram.bin), DS_CATCH_GAME (heartgold / platinum /
- * origin).
+ * diamond / pearl / origin).
  */
 class Gen4CatchLiveTest {
     @Test
@@ -22,12 +22,15 @@ class Gen4CatchLiveTest {
         val origin = System.getenv("DS_CATCH_GAME") == "origin"
         val (game, cfg) = when (System.getenv("DS_CATCH_GAME")) {
             "platinum" -> GameKind.PLATINUM to GEN4_PLATINUM_US
+            "diamond" -> GameKind.PLATINUM to GEN4_DIAMOND_US
+            "pearl" -> GameKind.PLATINUM to GEN4_PEARL_US
             "origin" -> GameKind.HEARTGOLD to GEN4_ORIGIN_HEARTGOLD
             else -> GameKind.HEARTGOLD to GEN4_HEARTGOLD_US
         }
         activeGame = game
         romLanguage = 'E'
-        romGameCode = if (origin) OriginHeartGold.CODE else ""
+        diamondPearl = cfg === GEN4_DIAMOND_US || cfg === GEN4_PEARL_US
+        romGameCode = if (origin) OriginHeartGold.CODE else if (diamondPearl) (if (cfg === GEN4_PEARL_US) "APAE" else "ADAE") else ""
         originHeartGold = origin
         val art = kotlin.io.path.createTempDirectory("ds-catch").toFile()
         try {
@@ -71,6 +74,7 @@ class Gen4CatchLiveTest {
             }
         } finally {
             originHeartGold = false
+            diamondPearl = false
             OriginHeartGold.data = null
             NdsArt.names = null
             NdsArt.dir = null

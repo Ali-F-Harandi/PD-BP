@@ -17,7 +17,7 @@ package com.pokedaisy.app.companion.data
  * SoulSilver has the same two checks, byte for byte but for their calls, and what they call is what the helper calls.
  * The script finds both in each cart's ARM9 (one place each), reads the seven routines from their calls and writes a
  * table for the builds that aren't where the US ones are (pk_nds_hm_ports_gen.h: Japanese HeartGold / SoulSilver, the
- * two Korean carts, Spanish HeartGold, French / Spanish Platinum; the German, French, Italian and Europe rev 10 carts
+ * two Korean carts, Spanish HeartGold, French / Spanish / Italian Platinum; the German, French, Italian and Europe rev 10 carts
  * and Spanish SoulSilver sit at the US addresses). The native side picks the table whose seven routines' first words
  * are in the game's memory, and hooks only where the check's own bytes are. Checked headless on each of those carts:
  * the hooks in at its two checks and out again, its own bytes back; and on Japanese and Spanish HeartGold with a US
@@ -30,7 +30,7 @@ object DsHmFree {
      * (it prints this list): the US carts' other revisions, Europe rev 10, German, French, Italian, Spanish, Japanese
      * and Korean. German Platinum isn't here: its cart wasn't at hand. */
     val GEN4_BUILDS = setOf(
-        "CPUE" to 0, "CPUE" to 10, "CPUF" to 0, "CPUS" to 0,
+        "CPUE" to 0, "CPUE" to 10, "CPUF" to 0, "CPUS" to 0, "CPUI" to 0,
         "IPKE" to 10, "IPKD" to 0, "IPKF" to 0, "IPKI" to 0, "IPKS" to 0, "IPKJ" to 0, "IPKK" to 0,
         "IPGE" to 10, "IPGD" to 0, "IPGF" to 0, "IPGI" to 0, "IPGS" to 0, "IPGJ" to 0, "IPGK" to 0,
     )

@@ -1,4 +1,4 @@
-# GAME SPEED, RTC, FF MODE, FF MUSIC, clips, clicks, AUDIO EFFECTS
+# GAME SPEED, RTC, FF MODE, FF MUSIC, clips, FF SOUNDS, clicks, AUDIO EFFECTS
 
 **GAME SPEED / RTC (GitHub #50)**: the companion's FF / SPEED group has GAME SPEED (0.25x ... 4x, a pick-list): it sets
 `EmulatorEngine`'s speed step, saved per ROM like SPEED CYCLE's (`Prefs.speedIndexFor`). `SPEED_STEPS` appends 0.5x / 0.25x
@@ -12,6 +12,21 @@ exception, `pkHealRtc` (pokedaisy_jni.c, after reset and state loads): mGBA rest
 save data, and a save dumped off a real cartridge with a dead battery (power-fail bit) or a 12-hour control byte made R/S/E
 say "The internal battery has run dry" - such a clock goes back to a fresh 24-hour one (checked headless: sErrorStatus
 0x20 / 0x10 -> 0).
+
+**The Game Boy's clock (Gold / Silver / Crystal's MBC3)** is not read from the device but counts up: mGBA adds the device's time
+since the last latch, and the game adds the day and time it was set at (wStartDay..., days modulo 140). So whatever is lost once is
+off for good. Three things in `pk_host.c` (measured headless, 2026-12-27; `pk_gb_clock_test.c`):
+- `pk_gb_clock_settle`: mGBA can't count backwards (`& 0x1FF`), so GAME CLOCK to an earlier hour gave day 511 or the carry flag, and
+  REAL never brought the day back. Every place that moves the clock or loads a state goes through `pk_core_clock_offset`.
+- `pk_gb_clock_import`: a save with nothing after its data (RetroArch) takes its clock from the `.rtc` file beside it: 8 bytes
+  (Gambatte: when it was zero) or 48 (mGBA). Read only, never written, and never over a save's own clock.
+- SET CLOCK (`Gen2Clock`, Android only): works out the count for the device's day and time. Forwards by less than a week, back only
+  within the day: a day back is 139 forwards to the game. The save file is backed up first and changes only when the game saves next
+  (mGBA writes the 48 bytes after the data then). An older save state brings its own clock.
+- CLOCK (`QuickAction.CLOCK`, the user's ask, 2026-12-27; HOME and QUICK MENU): a weekday, an hour or the device's time through the same
+  `Gen2Clock.count` (`Pick`), each row saying the days it adds (`daysAhead`). An hour or the device's time puts GAME CLOCK on REAL (in the engine,
+  after the backup), since its shift is worked out again at each start; SET CLOCK leaves it on top. `pk_api_set_clock_offset` is only noted until the next
+  frame, so `pk_api_gb_clock` / `_set` take it first (`takeClockOffset`): set under the old shift, the clock moved by it a frame later. First off the RING when it's full.
 
 **FF MODE** (SETTINGS,`FfMode`: SMART default / NORMAL). NORMAL = fast everywhere. SMART = 1x while a
 menu screen or the region map is up, FF (still on) resuming when it closes. **A battle stays fast but where it waits
@@ -87,6 +102,17 @@ off for a moment) picks up where the song is by now (`Clip.songStartedAt`). Debu
 render core headless with `native-capture/mgba_dump`'s `call` / `park` / `bgm` / `wav`. The
 SETTINGS title also shows the device battery (`BatteryIndicator`, fed by the activity through
 `DeviceBattery`).
+
+**FF SOUNDS** (SPEED OPTIONS, `Prefs.ffSounds` OFF, NEW tag; Android, 2026-12-26): a Game Boy game's sound effects over STEADY's clip.
+The game's own audio keeps running on SPED-UP's path (and on 1x's through SMART's menus), but only the hardware channels an effect
+holds are mixed: `pk_gb_audio_effects_only` sets mGBA's `forceDisableCh` from the sound engine's own flags (`Gen1MusicTables.effectChannels`:
+Gen 1 wChannelSoundIDs CHAN5-8, Gen 2 wChannel5-8Flags1, plus wLowHealthAlarm, which plays on channel 1 with no effect flagged). Read
+every 32 samples in the core's sample callback, not per frame: the engine moves channels in the VBlank handler, so a per-frame mask
+leaked a frame of music after each effect. Nothing is written to the game. Any game with a `Gen1MusicTables` has it; the alarm's
+address is only set for the retail carts (the hacks' wasn't checked). GBA mixes music and effects in software into the same two
+channels and DS on the ARM7, so there the row is left out (`notInThisGame`). iOS would need the same mask in `IosSteadyMusic`'s path
+(`pk_api_gb_effects_only` is shared), the desktop in `pd_libretro.c`. Yellow's PCM cries play outside the channels' flags: not heard.
+Headless: `mgba_dump`'s `gbeffects`.
 
 **AUDIO EFFECTS** (SOUND on both screens, `Prefs.audioEffects` OFF, NEW tag; GitHub #336): low-latency tracks skip the device's audio effects, so JamesDSP never touched the game (and since 1.4.0 not STEADY's clips either). On, `AudioEffectsTrack` builds the game's and the clips' tracks as media with no low latency, on one shared session announced by Android's open / close broadcasts; from the next game start (a track keeps what it was built with). The Thor's own system-wide equalizer applies then too. Not yet tried on a device.
 

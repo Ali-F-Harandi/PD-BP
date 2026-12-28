@@ -70,7 +70,7 @@ const struct pd_battle_layout pd_battle_layout_celia = {
 };
 const struct pd_battle_layout pd_battle_layout_wishes = {
     .size = 136, .species = 0, .moves = 12, .type1 = 34, .type2 = 35, .pp = 37, .hp = 42, .level = 44,
-    .maxHp = 46, .status = 80, .speciesMask = 0xFFFF, .personality = 0x4C, .otId = 0x58,
+    .maxHp = 46, .status = 80, .speciesMask = 0xFFFF, .personality = 0x4C, .otId = 0x80,
     .ability = 0x20, .abilityU16 = true, .item = 0x30, .stats = 0x02, .stages = 0x18, .facts = true,
 };
 const struct pd_battle_layout pd_battle_layout_rowe = {
@@ -618,6 +618,7 @@ static const struct known_rom KNOWN_ROMS[] = {
      "Pokémon Crystal Advance Redux", PD_GUIDE_NONE},
     {"c34a4401f2fe86c515fc6d9a6d231224a98f55d5", &PD_CONFIG_FRLG_PLUS, PD_GAME_FIRERED, "Pokémon FireRed & LeafGreen+",
      PD_GUIDE_NONE},
+    {"7f557088fa4645da181e08e51a9dc4b7559cb16f", &PD_CONFIG_AZUL_AGUA, PD_GAME_FIRERED, "Pokémon Azul Agua", PD_GUIDE_NONE},
     {"ab3bc012598d73dce965450df79893aeff97c834", &PD_CONFIG_MODERN_EMERALD, PD_GAME_EMERALD, "Pokémon Modern Emerald",
      PD_GUIDE_NONE},
     {"8decf0571ba3f17d31c76168346e240a14e248ce", &PD_CONFIG_EPSILON_EMERALD, PD_GAME_EMERALD, "Pokémon Epsilon Emerald",

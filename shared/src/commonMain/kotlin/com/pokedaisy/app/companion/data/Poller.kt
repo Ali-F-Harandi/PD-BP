@@ -98,7 +98,7 @@ class TelemetrySampler {
     /** The DS cart is Renegade Platinum's ([RenegadePlatinum]: the retail Platinum header, its own tables). */
     private var dsRenegade = false
     private var dsFairy = false
-    /** The DS cart is English Diamond / Pearl's ([GEN4_DIAMOND_US], run as PLATINUM). */
+    /** The DS cart is Diamond / Pearl's ([DsPorts.isDiamondPearl]; [GEN4_DIAMOND_US], run as PLATINUM). */
     private var dsDiamondPearl = false
     /** The DS cart is Heartfelt Gold's ([HeartfeltGold]: the US HeartGold's header, its own tables). */
     private var dsHeartfelt = false
@@ -596,6 +596,7 @@ class TelemetrySampler {
             renegadePlatinum = dsRenegade
             RenegadePlatinum.platinumWorld = dsRenegade && dsFairy
             diamondPearl = dsDiamondPearl
+            pearlVersion = DsPorts.isPearl(dsGameCode)
             heartfeltGold = dsHeartfelt
             hgReloaded = dsHgReloaded
             sacredGold = dsSacredGold
@@ -689,6 +690,12 @@ class TelemetrySampler {
                 // ... and its accuracy, PP and priority (its words are MoveTexts').
                 ExpansionMoveFacts.use(
                     if (cfg != null && split != null) ExpansionMoveFacts.read(reader, cfg.movesInfoBase, cfg.movesInfoStride, split.size) else null
+                )
+                // ... and, where its TMs are located, what they teach and each move's worth to the advice (LEARN).
+                ExpansionMachines.use(cfg?.pokedex?.let { ExpansionMachines.read(it, reader::readCoreMemory) })
+                ExpansionAdvice.use(
+                    if (cfg != null && split != null && ExpansionMachines.known && ExpansionMoveFacts.current != null) ExpansionAdvice.read(
+                        reader, cfg.movesInfoBase, cfg.movesInfoStride, activeMoveData, split.size, ExpansionMoveEffects.effects) else null
                 )
             }
 
@@ -1224,7 +1231,8 @@ class TelemetrySampler {
         val rev = runCatching { reader0x1E() }.getOrDefault(-1)
         dsRevision = rev
         dsOrigin = code == OriginHeartGold.CODE && OriginHeartGold.matches { off, len -> EmulatorCore.current.readBytes(0x08000000L + off, len) }
-        dsDiamondPearl = code == "ADAE" || code == "APAE"
+        DsPorts.running = DsPorts.of(code, rev)
+        dsDiamondPearl = DsPorts.isDiamondPearl(code)
         dsRenegade = code == RenegadePlatinum.CODE && RenegadePlatinum.matches { off, len -> EmulatorCore.current.readBytes(0x08000000L + off, len) }
         dsFairy = dsRenegade && RenegadePlatinum.fairyType { off, len -> EmulatorCore.current.readBytes(0x08000000L + off, len) }
         dsHeartfelt = code == HeartfeltGold.CODE && HeartfeltGold.matches { off, len -> EmulatorCore.current.readBytes(0x08000000L + off, len) }
@@ -1864,6 +1872,8 @@ class TelemetrySampler {
             CRYSTAL_ADVANCE_REDUX_22_11_25_UNVERSIONED_SHA1 -> NATIVE_CRYSTAL_ADVANCE_REDUX
             // A rebuild, not an edit, but FireRed's names and rules: its own addresses, FireRed's text.
             FRLG_PLUS_V1_5_1_SHA1 -> NATIVE_FRLG_PLUS
+            // Another, in three languages: its own addresses, FireRed's text.
+            AZUL_AGUA_V1_4_BETA_SHA1 -> NATIVE_AZUL_AGUA
             // Another rebuild (pokefireredlegacy, agbcc): its own addresses and SaveBlock1, its own moves (fireRedHack).
             FIRERED_REIGNITED_V2_19_5_SHA1 -> NATIVE_FIRERED_REIGNITED
             else -> null
@@ -1914,6 +1924,8 @@ class TelemetrySampler {
         const val AZOTH_BETA_32_EN_SHA1 = "52aeda81ffe21d0e130d706d5ac5381d8d922425"
         // Pokémon FireRed & LeafGreen+ v1.5.1 (Deokishisu's pokefirered fork, 16 MB BPRE rev 0, its GPIO bytes zero).
         const val FRLG_PLUS_V1_5_1_SHA1 = "c34a4401f2fe86c515fc6d9a6d231224a98f55d5"
+        // Pokémon Azul Agua beta 1.4, the multilingual build (16 MB BPRE rev 0): a plain shasum.
+        const val AZUL_AGUA_V1_4_BETA_SHA1 = "7f557088fa4645da181e08e51a9dc4b7559cb16f"
         // Pokémon FireRed Reignited v2.19.5 (Bruhcation's pokefireredlegacy, BPRE rev 0, 16 MB): its tag builds it byte for byte.
         const val FIRERED_REIGNITED_V2_19_5_SHA1 = "b7d14d9f01a3a6ba502a9927c61dd0ccca1e469b"
 
@@ -2217,7 +2229,7 @@ class TelemetrySampler {
             GHOST_GREY_V1_0_1_SHA1, GHOST_GREY_V1_0_2_SHA1, GHOST_GREY_V1_0_4_SHA1,
             LETS_GO_PIKACHU_UNVERSIONED_SHA1, LETS_GO_PIKACHU_TRANSLATION_ONLY_UNVERSIONED_SHA1, CLOVER_V1_3_3_SHA1,
             ELYSIUM_V2_5_0_A_SHA1, ELYSIUM_V2_5_0_B_SHA1, PHOENIX_RED_V2_0_SHA1, CRYSTAL_ADVANCE_REDUX_22_11_25_UNVERSIONED_SHA1, RHYTHM_V1_4_0_SHA1, RHYTHM_V1_6_0_SHA1, RHYTHM_V1_7_1_SHA1, OOPS_ALL_EEVEES_V1_3_2_SHA1, SUPER_DARK_WORSHIP_V2_0_3_EN_SHA1,
-            FRLG_PLUS_V1_5_1_SHA1, FIRERED_REIGNITED_V2_19_5_SHA1, AZOTH_BETA_33_EN_SHA1, AZOTH_BETA_32_EN_SHA1,
+            FRLG_PLUS_V1_5_1_SHA1, AZUL_AGUA_V1_4_BETA_SHA1, FIRERED_REIGNITED_V2_19_5_SHA1, AZOTH_BETA_33_EN_SHA1, AZOTH_BETA_32_EN_SHA1,
             GEN3_EVOLVED_V1_0_0_SHA1, GEN3_EVOLVED_V1_0_22_SHA1, GEN3_EVOLVED_V1_0_17_SHA1, GEN3_EVOLVED_V1_0_26_SHA1, GEN3_EVOLVED_V1_1_6_SHA1, GEN3_EVOLVED_V1_1_7_SHA1, JOURNEY_V1_0_3_SHA1, JOURNEY_V1_0_4_SHA1, HOMESTEAD_V1_0_1_SHA1, SUPER_EMERALD_V1_8_SHA1, LIGHT_AND_SHADOW_V2_0_4_SHA1, FIRE_OF_SKY_V1_0_3_SHA1, WILD_INDIGO_V1_0_2_SHA1, ROUGEROGUE_V1_0_2_SHA1,
             LETS_GO_EEVEE_UNVERSIONED_SHA1, LETS_GO_EEVEE_TRANSLATION_ONLY_UNVERSIONED_SHA1,
             ELITE_REDUX_V2_65_3B_SHA1, ELITE_REDUX_V2_65_4_1B_SHA1, ELITE_REDUX_V2_65_5_2B_SHA1, TEAM_ROCKET_DRAGONSDEN_V1_5_SHA1,

@@ -18,11 +18,13 @@
 struct pd_game;
 struct pd_snapshot;
 struct pd_settings;
+struct pd_ctr_cart;
 
 #define PD_LIBRARY_MAX 256
 
 // A DS game isn't played here: the host hands it to TWiLight Menu++.
-enum pd_console { PD_CONSOLE_GBA, PD_CONSOLE_GB, PD_CONSOLE_GBC, PD_CONSOLE_DS };
+// (a 3DS game is only listed for its save, by the computers' save tools)
+enum pd_console { PD_CONSOLE_GBA, PD_CONSOLE_GB, PD_CONSOLE_GBC, PD_CONSOLE_DS, PD_CONSOLE_3DS };
 // Which emulator plays a GBA game, picked per game (X on it in the library): AUTO is armGBA today; mGBA is slower but
 // the one to try when a game misbehaves on armGBA; gpSP (EXPERIMENTAL) is the fastest on an Old 3DS but can't call into
 // the game yet (no PC anywhere, FLY, bag USE, one-press picks there). A Game Boy game is always mGBA's.
@@ -104,6 +106,9 @@ struct pd_library_host {
     long (*read_ds_save)(void* ctx, const char* file, uint8_t* buf, long max);
     // read_save / write_saves take a DS game's save too (the desktop): SAVE EDITOR then lists the DS games.
     bool dsSaves;
+    // A 3DS game's cart, for its save (pd_ctr_save.h): the names in [language] (0 = English), its tables and icons, freed by the
+    // caller with pd_ctr_cart_free. false = not one it reads; NULL = no 3DS saves on this host.
+    bool (*ctr_cart)(void* ctx, const char* file, int language, struct pd_ctr_cart* out);
     // Whether the game has a save at all: the save tools then list only those (NULL = every game they know).
     bool (*has_save)(void* ctx, const char* file);
     // PATCH A ROM (SETTINGS): the folder its .bps files are listed from, where the patched game is written too (the
@@ -124,6 +129,15 @@ struct pd_library_host {
     // NULL = no clipboard here, and COPY AS TEXT or PASTE A SET isn't offered.
     bool (*copy_text)(void* ctx, const char* text);
     bool (*paste_text)(void* ctx, char* out, size_t len);
+    // SAVE EDITOR's ADD A CARD: a Wonder Card file (.pcd, .pgt, .pgf) the player picks, read into [buf]: its length (no more than
+    // [max] of it), 0 = it couldn't be read, -1 = none picked. NULL = no way to pick a file here, and ADD A CARD isn't offered.
+    long (*pick_card)(void* ctx, uint8_t* buf, long max);
+    // LOOK AT A SAVE: a save file the player picks, as pick_card answers. NULL = no way to pick one here, and no such page.
+    long (*pick_save)(void* ctx, uint8_t* buf, long max);
+    // ... the files [wanted] by their size in a folder the player picks and the ones in it: their places there (each up to 199
+    // bytes, by name), how many; -1 = no folder picked. Then the [i]th of them read, as pick_card answers. NULL = files only.
+    int (*find_saves)(void* ctx, bool (*wanted)(long size), char (*places)[200], int max);
+    long (*found_save)(void* ctx, int i, uint8_t* buf, long max);
 };
 
 enum pd_library_page { PD_PAGE_GAMES, PD_PAGE_EDITOR, PD_PAGE_TRADE, PD_PAGE_SETTINGS, PD_PAGE_COUNT };

@@ -70,6 +70,9 @@ static inline bool pk_nds_abi_translated(void)
     X(void, set_wild_pin_writes, (int map, const uint32_t* triples, int n), (map, triples, n)) \
     X(int, wild_pin_state, (void), ()) \
     X(void, set_cpu_boost, (bool on), (on)) \
+    X(bool, slot2_put, (const uint8_t* rom, size_t romLen, const uint8_t* save, size_t saveLen), (rom, romLen, save, saveLen)) \
+    X(bool, slot2_in, (void), ()) \
+    X(size_t, slot2_save, (uint8_t* out, size_t cap), (out, cap)) \
     X(void, set_smooth, (bool on), (on)) \
     X(void, set_battle_zoom, (int percent), (percent)) \
     X(int, set_cheats, (const uint32_t* words, int nWords, const int32_t* lengths, int nCheats), (words, nWords, lengths, nCheats)) \

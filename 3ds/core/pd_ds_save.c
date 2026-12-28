@@ -42,7 +42,7 @@ static const struct pd_ds_layout GEN4[] = {
      18, 0x1000, 0x12000, 0x12008, 0x12004, 0x64, 0x90, 0x98, 0x337, 0x1E,
      0x12B8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false},
     {PD_DS_PLATINUM, "PLATINUM", 0x80000, 0, 0xCF2C, 0xCF2C, 0x121E4, HALF,
-     18, 0xFF0, 0, 0x11EE4, -1, 0x68, 0x98, 0xA0, 0x319, 0x1E,
+     18, 0xFF0, 0, 0x11EE4, -1, 0x68, 0x98, 0xA0, 0x31B, 0x1E,
      0x1328, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, false},
     {PD_DS_DP, "DIAMOND / PEARL", 0x80000, 0, 0xC100, 0xC100, 0x121E0, HALF,
      18, 0xFF0, 0, 0x11EE4, -1, 0x64, 0x90, 0x98, 0x139, 0x1E,
@@ -171,8 +171,8 @@ static int gen4_units(const uint8_t* b, int chars, uint16_t* units) {
 
 // A Gen 4 name as UTF-8 text, for the tools' lists.
 static void decode_name4(const uint8_t* b, int off, int chars, char* out, size_t len) {
-    uint16_t units[16];
-    int count = gen4_units(b + off, chars < 16 ? chars : 16, units);
+    uint16_t units[40]; // a Wonder Card's title is the longest: 36
+    int count = gen4_units(b + off, chars < 40 ? chars : 40, units);
     size_t n = 0;
     if (len) out[0] = 0;
     for (int i = 0; i < count && len; i++) n = put_utf8(out, n, len, units[i]);
@@ -409,6 +409,7 @@ static const char* open_gen5(struct pd_ds_save* s) {
         if (!s->general) return "out of memory";
         memcpy(s->general, s->raw, (size_t) l.size);
         s->pc = s->general;
+        memcpy(s->link, s->raw + PD_DS_LINK, PD_DS_LINK_LEN);
         return NULL;
     }
     return "not a Gen 5 save";
@@ -446,9 +447,10 @@ static size_t blocks_size(const struct pd_ds_save* s, size_t* general) {
 
 void* pd_ds_keep(const struct pd_ds_save* s) {
     size_t general, all = blocks_size(s, &general);
-    uint8_t* k = malloc(all + 1);
+    uint8_t* k = malloc(1 + all + PD_DS_LINK_LEN);
     if (!k) return NULL;
     k[0] = s->dirty;
+    memcpy(k + 1 + all, s->link, PD_DS_LINK_LEN);
     memcpy(k + 1, s->general, general);
     if (all > general) memcpy(k + 1 + general, s->pc, all - general);
     return k;
@@ -461,6 +463,7 @@ void pd_ds_restore(struct pd_ds_save* s, void* kept, bool put) {
         s->dirty = k[0];
         memcpy(s->general, k + 1, general);
         if (all > general) memcpy(s->pc, k + 1 + general, all - general);
+        memcpy(s->link, k + 1 + all, PD_DS_LINK_LEN);
     }
     free(kept);
 }
@@ -472,14 +475,23 @@ const char* pd_ds_build(struct pd_ds_save* s, uint8_t** out, size_t* len) {
     if (!o) return "out of memory";
     memcpy(o, s->raw, s->rawLen);
     if (s->l.gen5) {
+        // A Memory Link alone leaves both copies of the save as they were (the app's withData).
+        const bool linked = s->l.kind == PD_DS_B2W2 && memcmp(o + PD_DS_LINK, s->link, PD_DS_LINK_LEN);
+        if (linked) memcpy(o + PD_DS_LINK, s->link, PD_DS_LINK_LEN);
+        if (linked && !memcmp(o, s->general, (size_t) s->l.size)) {
+            *out = o;
+            *len = s->rawLen;
+            return NULL;
+        }
         memcpy(o, s->general, (size_t) s->l.size);
-        struct block { int off, len, idx; } blocks[30];
+        struct block { int off, len, idx; } blocks[31];
         int n = 0;
         blocks[n++] = (struct block){0, 0x3E0, 0};
         for (int i = 0; i < s->l.boxes; i++) blocks[n++] = (struct block){0x400 + i * 0x1000, 0xFF0, i + 1};
         blocks[n++] = (struct block){0x18400, s->l.itemsLen, 25};
         blocks[n++] = (struct block){0x18E00, s->l.partyLen, 26};
         blocks[n++] = (struct block){0x19400, s->l.trainerLen, 27};
+        blocks[n++] = (struct block){0x1C800, 0xA94, 34}; // the Wonder Cards (pd_gifts.c)
         blocks[n++] = (struct block){s->l.money, s->l.moneyLen, 52};
         blocks[n++] = (struct block){s->l.dex, s->l.dexLen, s->l.dexIndex};
         for (int i = 0; i < n; i++) {
@@ -1006,6 +1018,7 @@ const char* pd_ds_live_deposit(struct pd_ds_save* s, int partySlot, int box) {
     if (box < 0 || box >= s->l.boxes) return "no such box";
     struct pd_ds_mon going;
     if (!pd_ds_party_mon(s, partySlot, &going) || going.empty) return "no such party slot";
+    if (!going.checksumOk) return "That POKéMON's data doesn't check out";
     if (mail_item(going.heldItem)) return "Take the Mail off first.";
     if (!others_fight(s, partySlot)) return "That's your last POKéMON that can fight.";
     int target = -1;
@@ -1032,6 +1045,7 @@ const char* pd_ds_live_swap(struct pd_ds_save* s, int partySlot, int box, int sl
     const char* why = box_mon_ready(s, box, slot, &mon);
     if (why) return why;
     if (!pd_ds_party_mon(s, partySlot, &going) || going.empty) return "no such party slot";
+    if (!going.checksumOk) return "That POKéMON's data doesn't check out";
     if (mail_item(going.heldItem)) return "Take the Mail off first.";
     // The box one comes in at full HP: it can fight unless it's an egg.
     if (mon.egg && !others_fight(s, partySlot)) return "That's your last POKéMON that can fight.";

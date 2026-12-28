@@ -11,6 +11,7 @@ import com.pokedaisy.app.companion.data.activeRegionMap
 import com.pokedaisy.app.companion.data.lookupLocation
 import okio.Path.Companion.toOkioPath
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -48,7 +49,8 @@ class KitScreensMapTest {
         assertTrue("\"${e.message}\" should say \"$what\"", what in e.message!!)
     }
 
-    @After fun reset() {
+    // Before too: the map is the active game's, and an earlier class can leave a DS game active.
+    @Before @After fun reset() {
         KitRegionMaps.screens = null
         RomArt.dirOverride = null
         activeGame = GameKind.FIRERED

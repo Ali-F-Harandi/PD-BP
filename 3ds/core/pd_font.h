@@ -45,6 +45,10 @@ int pd_font_text_small(void);
 void pd_font_set(const struct pd_glyph* glyphs, int count);
 void pd_font_get(const struct pd_glyph** glyphs, int* count);
 
+// More letters a host lends, sorted by codepoint, looked in after the menus' own (pd_font_cjk): the names a Japanese or
+// Korean game writes (linux/names_font_gen.c). Kept, not copied; process-wide, as pd_font_set.
+void pd_font_names_set(const struct pd_glyph* glyphs, int count);
+
 // A text row or line [n] pixels apart at NORMAL, scaled to the size in use: SMALL's are pd_font_small_line / 16 of it (13:
 // an 18 row 15, a 16 line 13), never under that less one (its capitals, descenders and a pixel between).
 static inline int pd_lh(int n) {

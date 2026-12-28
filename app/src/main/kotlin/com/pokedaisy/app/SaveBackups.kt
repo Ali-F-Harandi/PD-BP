@@ -74,6 +74,12 @@ object SaveBackups {
         return store(save, save.readBytes(), now, settings)
     }.onFailure { Log.w("pokedaisy", "save backup failed: $it") }.getOrNull()
 
+    /** [save] backed up now, or already as the newest backup has it: false when neither worked. Even with backups off. */
+    fun has(save: File): Boolean = snapshot(save, force = true) != null || runCatching {
+        val bytes = save.readBytes()
+        list(save).firstOrNull()?.let { sameSave(it.readBytes(), bytes) } == true
+    }.getOrDefault(false)
+
     /** [save]'s bytes as read now (on the emulator's thread, between frames), or null when there's nothing to back
      *  up: WHILE PLAYING reads them there and writes the copy with [store] elsewhere, so the game never waits on it. */
     fun readForBackup(save: File, settings: Settings = this.settings): ByteArray? = runCatching {

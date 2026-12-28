@@ -163,9 +163,14 @@ object ExpansionMoveEffects {
         if (!has(33) || eff(1) != eff(33)) return null
         val plain = eff(1)
         val bits = stride * 8
-        // The argument byte: SonicBoom 20 and Dragon Rage 40.
+        // The argument byte: SonicBoom 20 and Dragon Rage 40; where a hack set those anew (Light and Shadow's 35), the
+        // recoil's share, for moves whose recoil is an effect of its own: Take Down 25, Double-Edge 33, Head Smash 50.
+        fun byteAt(id: Int, o: Int) = records[id * stride + o].toInt()
         val argOffset = (0x0C until stride).singleOrNull { o ->
             has(82) && records[49 * stride + o].toInt() == 20 && records[82 * stride + o].toInt() == 40 && records[33 * stride + o].toInt() == 0
+        } ?: (0x0C until stride).singleOrNull { o ->
+            has(457) && eff(36) != plain && eff(36) == eff(38) && eff(38) == eff(457) && byteAt(36, o) == 25 && byteAt(38, o) == 33 &&
+                byteAt(457, o) == 50 && byteAt(49, o) > 0 && byteAt(82, o) > 0 && byteAt(33, o) == 0
         } ?: -1
 
         // Effect numbers: every anchor sharing one must mean the same; the plain hit's never counts.
@@ -247,7 +252,10 @@ object ExpansionMoveEffects {
             }
         }
         // A recoil kept as its own field: 7 bits where Take Down is 25, Double-Edge 33, Head Smash 50, the plain hits 0.
-        val recoilBit = (0..bits - 7).singleOrNull { b ->
+        // Not the argument byte itself where the recoil is an effect of its own: there it's Judgment's or Venoshock's
+        // argument too, and RECOIL_ARG has read it (expansion 1.15, Wishes).
+        val inArgument = if (argOffset >= 0 && has(36) && numbers[eff(36)]?.name == "RECOIL_ARG") argOffset * 8 - 6..argOffset * 8 + 7 else IntRange.EMPTY
+        val recoilBit = (0..bits - 7).filter { it !in inArgument }.singleOrNull { b ->
             has(457) && field(36, b, 7) == 25 && field(38, b, 7) == 33 && field(457, b, 7) == 50 && PLAIN.filter(::has).all { field(it, b, 7) == 0 }
         } ?: -1
         return Learned(plain, numbers, byId, faintBit, multiHitBit, strikeBit, critBit, alwaysCritBit, argOffset, addCountBit, addPtrOffset, selfBit, selfEffects, recoilBit)
@@ -288,7 +296,7 @@ object ExpansionMoveEffects {
     private fun addKey(entry: Long, selfBit: Int): Int = ((entry and 0xFFFF) and (1L shl selfBit).inv()).toInt()
 
     /** [w] bits from bit [b] of the record at [at], low bit first; 0 for a bit that wasn't found (-1). */
-    private fun bitField(records: ByteArray, at: Int, b: Int, w: Int): Int {
+    internal fun bitField(records: ByteArray, at: Int, b: Int, w: Int): Int {
         if (b < 0) return 0
         var v = 0
         for (i in 0 until w) v = v or (((records[at + (b + i) / 8].toInt() ushr ((b + i) % 8)) and 1) shl i)

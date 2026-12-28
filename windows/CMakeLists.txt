@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(pokedaisy_windows C)
+project(pokedaisy_windows C CXX)
 enable_language(RC) # pokedaisy.rc: the exe's icon
 # PokeDaisy on Windows: the same SDL2 libretro frontend as linux/ (its host is shared, unlocked: input, sound, pacing,
 # the battery save and its backups, states, fast-forward, rewind, the host menu), loading the cores' .dlls from beside
@@ -95,11 +95,19 @@ configure_file(pokedaisy_version.h.in ${CMAKE_CURRENT_BINARY_DIR}/pokedaisy_vers
 # The resource script embeds the manifest (per-monitor DPI awareness): rebuild it when the manifest changes.
 set_source_files_properties(pokedaisy.rc PROPERTIES OBJECT_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/pokedaisy.manifest;${CMAKE_CURRENT_BINARY_DIR}/pokedaisy_version.h")
-add_executable(PokeDaisy ../linux/main.c ../linux/library.c ../linux/system_theme.c ../linux/support_ask.c ../linux/update.c ../linux/update_files.c ../linux/licenses.c ../linux/save_writer.c ../linux/save_journal.c ../linux/vault_files.c ../linux/test_runs.c ../linux/status_bar.c ../linux/web.c ../linux/bug_report.c ../linux/cover_png.c ../linux/steam.c ../linux/side_bars.c ../linux/rom_zip.c ../linux/texture_pack.c ../linux/shared_save.c ../linux/settings_file.c ../linux/ra.c ../linux/discord.c ../linux/pick.c ../linux/osk.c ../linux/browse.c ../linux/kit_files.c ../linux/screenscraper.c ../linux/pc_json.c ../3ds/desktop/pd_png.c ${PD_CORE} pokedaisy.rc)
+add_executable(PokeDaisy ../linux/main.c ../linux/library.c ../linux/system_theme.c ../linux/support_ask.c ../linux/update.c ../linux/update_files.c ../linux/licenses.c ../linux/save_writer.c ../linux/save_journal.c ../linux/vault_files.c ../linux/test_runs.c ../linux/status_bar.c ../linux/names_font_gen.c ../linux/web.c ../linux/bug_report.c ../linux/cover_png.c ../linux/steam.c ../linux/side_bars.c ../linux/rom_zip.c ../linux/texture_pack.c ../linux/shared_save.c ../linux/settings_file.c ../linux/ra.c ../linux/discord.c ../linux/pick.c ../linux/osk.c ../linux/browse.c ../linux/kit_files.c ../linux/screenscraper.c ../linux/pc_json.c ../3ds/desktop/pd_png.c ${PD_CORE} pokedaisy.rc)
 include(../linux/modern/modern.cmake) # VIEW MODERN and the smooth fonts
 pd_add_modern(PokeDaisy)
 include(../linux/screenscraper.cmake)
 pd_screenscraper(PokeDaisy)
+# The save tools on the 3DS games' saves: what they need from a cart is read in C++ (n3ds/cart.cpp, the 3DS companion's too),
+# its library linked in, so the program asks for nothing it didn't before.
+target_sources(PokeDaisy PRIVATE ../linux/n3ds/cart.cpp ../linux/n3ds/save_cart.cpp)
+target_compile_definitions(PokeDaisy PRIVATE PD_N3DS_SAVES)
+set_target_properties(PokeDaisy PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+if(NOT APPLE)
+  target_link_options(PokeDaisy PRIVATE -static-libstdc++ -static-libgcc)
+endif()
 # DISCORD STATUS (linux/discord.h), as linux/CMakeLists.txt.
 set(POCKET_DISCORD_APP_ID "" CACHE STRING "PokeDaisy's Discord application id (discord.h's default when empty)")
 target_compile_definitions(PokeDaisy PRIVATE POCKET_DISCORD)
@@ -140,7 +148,8 @@ endif()
 if(MINGW)
   # The host's library uses the same POSIX odds and ends as the cores (mkdir's mode, localtime_r, ...).
   target_include_directories(PokeDaisy PRIVATE ../windows/include)
-  target_compile_options(PokeDaisy PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/../windows/include/pd_win_compat.h)
+  # C alone: the header isn't C++, and n3ds/cart.cpp needs none of it.
+  target_compile_options(PokeDaisy PRIVATE "$<$<COMPILE_LANGUAGE:C>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/../windows/include/pd_win_compat.h>")
 endif()
 # WinHTTP is the Windows RetroAchievements transport (linux/ra.c, WIN32): MSVC's pragma comment links it, mingw needs it
 # named.

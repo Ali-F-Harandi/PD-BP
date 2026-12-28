@@ -75,6 +75,12 @@ val STATUS_BAR_PLACES = listOf(tk("OFF"), tk("GAME"), tk("COMPANION"))
 
 fun statusBarLabel(on: Boolean, onCompanion: Boolean) = STATUS_BAR_PLACES[if (!on) 0 else if (onCompanion) 2 else 1]
 
+/** Diamond / Pearl's DEX, MAP and GUIDE: the tag on their rows and on TAB BAR's while one of the two runs; EXP SHARE's too,
+ * which came to them in the same version. */
+private fun dpTabsBadge() = NewFeatures.badge(NewFeatures.DP_TABS).takeIf {
+    com.pokedaisy.app.companion.data.diamondPearl && com.pokedaisy.app.companion.data.activeGame == com.pokedaisy.app.companion.data.GameKind.PLATINUM
+}
+
 internal enum class Page(val title: String) { HOME(tk("SETTINGS")), TABS(tk("TAB BAR")), HOME_TAB(tk("HOME TAB")), BUTTONS(tk("GAME BUTTONS")), HOTKEYS(tk("HOTKEYS")), SHADERS(tk("SHADERS")), FIELD_HUD(tk("HUD")), QUICK_MENU(tk("QUICK MENU")), TOUCH(tk("TOUCH CONTROLS")), SPEED(tk("SPEED OPTIONS")), DISPLAY(tk("DISPLAY OPTIONS")), ACCESS(tk("ACCESSIBILITY")), VOICE(tk("VOICE")), TEXT_COLORS(tk("TEXT COLORS")), AUTO_ZOOM(tk("AUTO ZOOM")), BATTLE(tk("BATTLE")), QOL(tk("QUALITY OF LIFE")), EXPAND_OPTIONS(tk("EXPAND OPTIONS")), FOLD(tk("ROTATION AND FOLD")), DS_PERFORMANCE(tk("DS PERFORMANCE")), TEXT_OPTIONS(tk("TEXT OPTIONS")), LOOK_OPTIONS(tk("LOOK OPTIONS")), MAP_GUIDE(tk("MAP AND GUIDE")), GAME_LIST(tk("GAME LIST")), APP_OPTIONS(tk("APP OPTIONS")), OVERLAYS(tk("OVERLAY")), CHEATS(tk("CHEATS")), CHEAT_ADD(tk("ADD CODE")), TWEAKS(tk("TWEAKS")), COOP_PARTNERS(tk("PARTNERS")), HELP(tk("HELP")), BUG_REPORT(tk("SEND A BUG REPORT")) }
 
 /** The pages that are HOME's own rows ([SETTINGS_PAGES]), by their titles. */
@@ -156,6 +162,7 @@ fun CompanionSettingsScreen(
     var removingOverlays by remember(page) { mutableStateOf(false) }
     var overlayNotice by remember { mutableStateOf<Pair<String, String>?>(null) }
     var cheatNotice by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var clockNotice by remember { mutableStateOf<String?>(null) }
     var removingCheats by remember(page) { mutableStateOf(false) }
     var selector by remember { mutableStateOf<Selector?>(null) }
     // L2 / R2 step HOME's group tabs (the top-screen Settings' L / R, which the companion's window gives to the tab bar).
@@ -251,7 +258,7 @@ fun CompanionSettingsScreen(
                             subtitle = if (k.official) tr("An official kit") else tr("Made by {0}, not by PokeDaisy", k.author)) {})
                     }).orEmpty() + homeRows(settings, barCount(settings, availableTabs), { tick++ }, { page = it }, { selector = it },
                         { c -> confirm = Confirm(c.title, c.message, c.confirmLabel, c.onConfirm).also { it.cancelLabel = c.cancelLabel; it.onCancel = c.onCancel } },
-                        { startLevelUp(settings) { levelUp = it } })
+                        { startLevelUp(settings) { levelUp = it } }, { confirm = it }, { clockNotice = it })
                         .let { if (settings.gameBlocked) withoutGameRows(it) else it }
                         .let { withoutRows(it, settings.notInThisGame) }
                         // The groups and pages where the whole list shows (iOS keeps the rows it has on HOME, filtered below).
@@ -321,6 +328,7 @@ fun CompanionSettingsScreen(
                                 "MISSIONS" -> NewFeatures.badge(NewFeatures.MISSIONS_TAB)
                                 "TYPES" -> NewFeatures.badge(NewFeatures.TYPES_TAB)
                                 "STATES" -> settings.statesBadge
+                                "DEX", "MAP", "GUIDE" -> dpTabsBadge()
                                 "CARD" -> when (com.pokedaisy.app.companion.data.activeGame) {
                                     com.pokedaisy.app.companion.data.GameKind.CRYSTAL -> NewFeatures.badge(NewFeatures.CRYSTAL_CARD)
                                     com.pokedaisy.app.companion.data.GameKind.GOLD, com.pokedaisy.app.companion.data.GameKind.SILVER -> NewFeatures.badge(NewFeatures.GOLD_SILVER_CARD)
@@ -443,7 +451,7 @@ fun CompanionSettingsScreen(
                     Page.GAME_LIST, Page.APP_OPTIONS -> settingsPageRows(
                         homeRows(settings, barCount(settings, availableTabs), { tick++ }, { page = it }, { selector = it },
                             { c -> confirm = Confirm(c.title, c.message, c.confirmLabel, c.onConfirm).also { it.cancelLabel = c.cancelLabel; it.onCancel = c.onCancel } },
-                            { startLevelUp(settings) { levelUp = it } }),
+                            { startLevelUp(settings) { levelUp = it } }, { confirm = it }, { clockNotice = it }),
                         page.title,
                     ) + SettingRow(tk("CANCEL"), null) { page = Page.HOME }
                     // EXPAND's AUTO ZOOM, a row per kind of screen.
@@ -661,6 +669,9 @@ fun CompanionSettingsScreen(
         }
         overlayNotice?.let { (title, message) ->
             OptionConfirm(title, message, tk("OK"), m, onConfirm = { overlayNotice = null }, onDismiss = { overlayNotice = null }, cancelLabel = null)
+        }
+        clockNotice?.let { message ->
+            OptionConfirm(tk("SET CLOCK"), message, tk("OK"), m, onConfirm = { clockNotice = null }, onDismiss = { clockNotice = null }, cancelLabel = null)
         }
         cheatNotice?.let { (title, message) ->
             OptionConfirm(title, message, tk("OK"), m, onConfirm = { cheatNotice = null },
@@ -983,6 +994,8 @@ private fun homeRows(
     select: (Selector) -> Unit,
     askLock: (CoopLockAsk) -> Unit = {},
     levelUpAll: () -> Unit = {},
+    clockAsk: (Confirm) -> Unit = {},
+    clockSet: (String) -> Unit = {},
 ): List<SettingRow> {
     fun onOff(on: Boolean) = if (on) tk("ON") else tk("OFF")
     val rateLabels = FF_RATES.map(::rateLabel)
@@ -1185,7 +1198,7 @@ private fun homeRows(
                 else -> s.expShare.effective(s.expShareModernSupported).label
             },
             setting = SharedSetting.EXP_SHARE,
-            enabled = s.expShareSupported && !s.expShareBuiltIn, labelBadge = s.gameplayModifiersBadge ?: NewFeatures.badge(NewFeatures.EXP_SHARE),
+            enabled = s.expShareSupported && !s.expShareBuiltIn, labelBadge = s.gameplayModifiersBadge ?: NewFeatures.badge(NewFeatures.EXP_SHARE) ?: dpTabsBadge(),
             subtitle = if (s.expShareBuiltIn) "This game shares EXP by itself" else unlessCoreLacks(s, SharedSetting.EXP_SHARE, "The whole party gains EXP from a win"),
             alwaysSubtitle = SharedSetting.EXP_SHARE in s.dsCoreLacks,
         ) {
@@ -1340,6 +1353,17 @@ private fun homeRows(
                 })
             }
         },
+        // SET CLOCK: Gold / Silver / Crystal's own day and time put right (Gen2Clock).
+        s.takeIf { it.clockSettable }?.let {
+            SettingRow(tk("SET CLOCK"), null, labelBadge = NewFeatures.badge(NewFeatures.SET_CLOCK), subtitle = "The game's day and time from this device") {
+                clockAsk(Confirm(tk("SET CLOCK?"), tr("The game's day and time become your device's. Your save is backed up first."), tk("SET CLOCK")) {
+                    s.setClockFromDevice { result ->
+                        clockSet(clockMessage(result))
+                        changed()
+                    }
+                })
+            }
+        },
         s.takeIf { it.hasGameClock && it.gameSeasons && it.gameClockOff == null }?.let {
             val seasons = com.pokedaisy.app.companion.data.GameClock.Season.entries
             val current = tk(com.pokedaisy.app.companion.data.GameClock.Season.of(s.gameSeason).label)
@@ -1419,7 +1443,7 @@ private fun homeRows(
             if (s.nuzlockeSupported) { s.setNuzlocke(!s.nuzlocke); changed() }
         },
         // B held for the player while walking on the field; holding it walks. Never on a bike or in a menu.
-        // A game that runs by itself (GAMES_WITH_OWN_AUTO_RUN) shows ON, greyed, and says so: flipping B there would walk.
+        // A game that runs by itself (gameRunsByItself) shows ON, greyed, and says so: flipping B there would walk.
         SettingRow(
             tk("AUTO-RUN"),
             when { s.autoRunBuiltIn -> tk("ON"); s.fieldReadable -> onOff(s.autoRun); else -> tk("N/A") }, setting = SharedSetting.AUTO_RUN,
@@ -1824,7 +1848,7 @@ private fun homeRows(
             subtitle = "Hide what the game hasn't shown you yet", labelBadge = NewFeatures.badge(NewFeatures.SPOILER_FREE),
         ) { com.pokedaisy.app.companion.Spoilers.set(!com.pokedaisy.app.companion.Spoilers.hiding); changed() }
             .takeIf { com.pokedaisy.app.companion.FlaggedFeatures.spoilerFree },
-        SettingRow(tk("TAB BAR"), tr("{0} TABS", barTabs), setting = SharedSetting.TAB_BAR, labelBadge = NewFeatures.badge(NewFeatures.TAB_ICONS) ?: NewFeatures.badge(NewFeatures.MORE_TAB) ?: NewFeatures.badge(NewFeatures.BOXES_TAB) ?: NewFeatures.badge(NewFeatures.MISSIONS_TAB)?.takeIf { com.pokedaisy.app.companion.FlaggedFeatures.missions && com.pokedaisy.app.companion.data.activeNativeConfig?.missions != null }, opensPage = true, subtitle = "Which tabs sit next to the gear") { navigate(Page.TABS) },
+        SettingRow(tk("TAB BAR"), tr("{0} TABS", barTabs), setting = SharedSetting.TAB_BAR, labelBadge = NewFeatures.badge(NewFeatures.TAB_ICONS) ?: NewFeatures.badge(NewFeatures.MORE_TAB) ?: NewFeatures.badge(NewFeatures.BOXES_TAB) ?: dpTabsBadge() ?: NewFeatures.badge(NewFeatures.MISSIONS_TAB)?.takeIf { com.pokedaisy.app.companion.FlaggedFeatures.missions && com.pokedaisy.app.companion.data.activeNativeConfig?.missions != null }, opensPage = true, subtitle = "Which tabs sit next to the gear") { navigate(Page.TABS) },
         // Which map MAP and the HUD's minimap start on (AreaMapChoice.mode, kept by the app).
         mapOpensOnRow {
             val modes = MapOpensOn.entries
@@ -2031,6 +2055,9 @@ private fun speedRows(s: CompanionSettings, changed: () -> Unit, select: (Select
             val modes = s.ffMusicModes
             select(Selector(tk("FF MUSIC"), modes.map { it.label }, s.ffMusicMode.label) { l -> s.setFfMusicMode(modes.first { it.label == l }); changed() })
         },
+        // STEADY's song with the game's attacks, cries and jingles over it (Game Boy games: notInThisGame drops it elsewhere).
+        SettingRow(tk("FF SOUNDS"), if (s.ffSounds) tk("ON") else tk("OFF"), setting = SharedSetting.FF_SOUNDS,
+            labelBadge = NewFeatures.badge(NewFeatures.FF_SOUNDS), subtitle = "Game Boy sounds with the steady music") { s.setFfSounds(!s.ffSounds); changed() },
     )
 
 /** DISPLAY OPTIONS: what's around the game (the status bar, the shaders, an overlay) and an upright phone's companion. */
@@ -2061,7 +2088,8 @@ private fun displayRows(s: CompanionSettings, changed: () -> Unit, navigate: (Pa
             }
         },
         // A phone's front camera in the screen: the game kept clear of it, or under it as before.
-        cameraNotchRow(s.avoidNotch) { s.setAvoidNotch(it); changed() }.takeIf { s.hasNotch },
+        cameraNotchRow(s.avoidNotch) { s.setAvoidNotch(it); changed() }
+            .let { r -> s.rowBadge(SharedSetting.CAMERA_NOTCH)?.let(r::withLabelBadge) ?: r }.takeIf { s.hasNotch },
         // A slow device: the companion redrawn less, without animations, so the game's buttons don't wait on it.
         lightCompanionRow({ title, choices, current, onPick -> select(Selector(title, choices, current) { onPick(it); changed() }) }) { s.setLightCompanion(it) },
         // A phone upright: the companion along the screen's bottom, or right under the game (the touch controls below it).

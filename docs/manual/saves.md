@@ -123,7 +123,11 @@ A DS save from DeSmuME or DraStic (`.dsv`) or from an Action Replay (`.duc`) loa
 
 Another emulator's save state (a DraStic `.dss`, for example) can't be loaded. Save inside the game in that emulator, then pick the save file it writes.
 
-If the file doesn't look like a GBA save, the confirmation says so.
+A GBA save from VisualBoyAdvance or My Boy! loads as it is too, and so do VisualBoyAdvance's GameShark exports (`.sps`, `.xps`, `.gsv`). PokeDaisy finds the save inside the file, whatever the emulator put before or after it. If the file isn't a save of the game you picked, it isn't loaded and your save stays as it was.
+
+Some emulators write only half of a save when they're set to the wrong save type. PokeDaisy loads that half if it holds a whole save, and the confirmation says so: check in the game that it's your latest one.
+
+For a game whose saves PokeDaisy can't check, the confirmation says when the file doesn't look like a GBA save.
 
 An unreadable or oversized file is rejected before confirmation. Wait for the import result before starting a game or loading another save.
 

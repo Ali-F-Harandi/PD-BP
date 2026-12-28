@@ -16,7 +16,7 @@ def rows(path, prefix):
 
 def encounters(fields, game, variant, odds):
     land, water = odds['LAND_ODDS'], odds['WATER_ODDS']
-    if game == 'PT':
+    if game in ('PT', 'DIAMOND', 'PEARL'):
         methods = [(0, 2, land), (3, 6, water), (7, 8, odds['PT_OLD_ROD_ODDS']),
                    (8, 10, odds['PT_ROD_ODDS']), (5, 12, odds['PT_ROD_ODDS'])]
     elif game in ('HG', 'SS'):
@@ -35,7 +35,7 @@ def encounters(fields, game, variant, odds):
             levels = list(map(int, levels.split('-')))
             options = list(map(int, species.split(',')))
             mon = options[variant] if len(options) > 1 else options[0]
-            if game == 'PT' and method == 0 and variant and i in (2, 3):
+            if game in SINNOH and method == 0 and variant and i in (2, 3):
                 mon = int(fields[3+variant].split(',')[i-2])
             if game in ('HG', 'SS') and variant == 2 and ((method, i) in ((8, 3), (5, 1))):
                 mon = int(fields[14]) or mon
@@ -47,9 +47,13 @@ def encounters(fields, game, variant, odds):
     return result
 
 
+# Platinum's line format (GuideGen4.kt reads all three the same way).
+SINNOH = ('PT', 'DIAMOND', 'PEARL')
+
+
 def emit(folder, filename, game):
     maps, sets, rates = {}, {}, {}
-    gen4 = game in ('PT', 'HG', 'SS')
+    gen4 = game in (*SINNOH, 'HG', 'SS')
     variants = 3 if gen4 else 4
     reader = (folder / ('GuideGen4.kt' if gen4 else 'GuideGen5.kt')).read_text()
     odds = {name: [int(n) for n in numbers.split(',')]
@@ -63,7 +67,7 @@ def emit(folder, filename, game):
             for v in range(variants) if season == -1 else (season,):
                 sets[key, v] = encounters(fields, game, v, odds)
             if gen4:
-                rates[key, 0] = (int(fields[2]), int(fields[6 if game == 'PT' else 4]))
+                rates[key, 0] = (int(fields[2]), int(fields[6 if game in SINNOH else 4]))
             else:
                 raw = [int(fields[3 + 2*i]) for i in range(7)]
                 words = [sum(n << (8*i) for i, n in enumerate(group))
@@ -108,9 +112,10 @@ def csv_constant(text, name):
 
 
 def place_map(folder, game):
-    if game == 'PT':
-        text = (folder / 'Gen4TownMapPlatinum.kt').read_text()
-        body = text.split('val mapPlaceIdsPlatinum:', 1)[1].split('\n)', 1)[0]
+    if game in ('PT', 'DP'):
+        file, name = ('Gen4TownMapPlatinum', 'Platinum') if game == 'PT' else ('Gen4TablesDiamond', 'Diamond')
+        text = (folder / f'{file}.kt').read_text()
+        body = text.split(f'val mapPlaceIds{name}:', 1)[1].split('\n)', 1)[0]
         return [tuple(map(int, row)) for row in re.findall(r'(\d+) to (\d+)', body)]
     if game == 'HG':
         text = (folder / 'GuideGen4HeartGoldGen.kt').read_text()
@@ -163,7 +168,7 @@ def arguments(call):
 
 
 def guide_page(folder, game, label, soul_silver=False):
-    suffix = {'PT': 'Platinum', 'HG': 'HeartGold', 'BLACK': 'Black', 'BLACK2': 'Black2'}[game]
+    suffix = {'PT': 'Platinum', 'DP': 'Diamond', 'HG': 'HeartGold', 'BLACK': 'Black', 'BLACK2': 'Black2'}[game]
     text = (folder / f'Guide{suffix}.kt').read_text()
     constants = {k: int(v, 0) for k, v in re.findall(r'const val (\w+) = (0x[0-9a-fA-F]+|\d+)', text)}
     strings = {}
@@ -252,13 +257,13 @@ def boss_data(folder, filename, game):
             members.append([int(level), int(species), int(item), *moves, *([0]*(4-len(moves)))])
         teams[key] = (int(trainer), start, len(members)-start)
 
-    suffix = {'PT':'Platinum','HG':'HeartGold','BLACK':'Black','WHITE':'Black',
+    suffix = {'PT':'Platinum','DP':'Diamond','HG':'HeartGold','BLACK':'Black','WHITE':'Black',
               'BLACK2':'Black2','WHITE2':'Black2'}[game]
     source = (folder / f'Guide{suffix}.kt').read_text()
     readers = ''.join((folder / f'{name}.kt').read_text() for name in ('Gen4Reader','Gen5Reader'))
     constants = {k:int(v,0) for k,v in re.findall(r'const val (\w+) = (0x[0-9a-fA-F]+|\d+)', raw+source+readers)}
     league = 'POKéMON LEAGUE'
-    start = {'PT':'BOSSES_PLATINUM = listOf(', 'HG':'hgBosses(w: Gen4World) = listOf('}
+    start = {'PT':'BOSSES_PLATINUM = listOf(', 'DP':'return listOf(', 'HG':'hgBosses(w: Gen4World) = listOf('}
     if game in start:
         body = source.split(start[game],1)[1]
     else:
@@ -297,9 +302,10 @@ def boss_data(folder, filename, game):
             add(title,where,key,done,variant='NORMAL' if game.endswith('2') else '')
             if game.endswith('2'):
                 add(title,where,key+'_C',done,variant='CHALLENGE')
-        elif name == 'ptLeague':
+        elif name in ('ptLeague','league'):
             title,key = map(json.loads,args)
-            add(title,league,key,constants['PT_TRAINER_FLAGS']+teams[key][0],constants['PT_FLAG_GAME_COMPLETED'])
+            prefix = 'PT' if name=='ptLeague' else 'DP'
+            add(title,league,key,constants[f'{prefix}_TRAINER_FLAGS']+teams[key][0],constants[f'{prefix}_FLAG_GAME_COMPLETED'])
         elif name == 'hgLeague':
             title,key = map(json.loads,args[1:3])
             add(title,league,key,constants[args[3]],constants['HG_FLAG_GAME_CLEAR'])
@@ -347,15 +353,35 @@ def main():
             lines += emit_rows(game.lower()+'BossTeams', 'BossTeam', teams)
         if game in ('PT', 'HG', 'BLACK', 'BLACK2'):
             lines += emit_rows(game.lower()+'Places', 'HeaderPlace', place_map(folder, game))
-    for game in ('PT','HG','SS','BLACK','BLACK2'):
+    for game in ('PT','DP','HG','SS','BLACK','BLACK2'):
         for label, suffix in [('WHERE IS','Where'),('TIPS','Tips'),('STUCK?','Stuck')]:
             records = guide_page(folder, 'HG' if game=='SS' else game, label, soul_silver=game=='SS')
             if records:
                 lines += emit_rows(game.lower()+suffix, 'GuideTip', records)
     for suffix, filename in [('Platinum','Gen4TablesPlatinum'), ('HeartGold','Gen4TownMapHeartGold'),
                              ('Black','Gen5TablesBlack'), ('White','Gen5TownMapWhite'),
-                             ('White2','Gen5TownMapWhite2')]:
+                             ('White2','Gen5TownMapWhite2'), ('Diamond','Gen4FieldDiamondGen')]:
         lines += emit_rows(suffix.lower()+'Fly', 'DsFlySpot', fly_spots(folder, suffix, filename))
+    # Diamond / Pearl: one list of items, places and bosses for both, and each version's own wild Pokémon with the rates WILD
+    # ENCOUNTERS puts back (map, walking, surfing), which are the app's own list's.
+    lines += emit_rows('dpItems', 'AreaItem', area_items(folder, 'GuideGen4DiamondGen', 'DP'))
+    lines += emit_rows('dpPlaces', 'HeaderPlace', sorted(place_map(folder, 'DP')))
+    members, teams = boss_data(folder, 'GuideGen4DiamondGen', 'DP')
+    lines += emit_rows('dpBossMons', 'BossMon', members)
+    lines += emit_rows('dpBossTeams', 'BossTeam', teams)
+    field = (folder / 'Gen4FieldDiamondGen.kt').read_text()
+    for game in ('DIAMOND', 'PEARL'):
+        body = re.search(rf'val {game}_WILD_RATES = intArrayOf\(([\d,\s]+)\)', field)[1]
+        rates = [int(n) for n in re.findall(r'\d+', body)]
+        assert rates and len(rates) % 3 == 0
+        rows_out = emit(folder, 'GuideGen4DiamondGen', game)
+        at = rows_out.index(f'inline constexpr int32_t {game.lower()}Rates0[] = {{')
+        listed = [int(n) for n in re.findall(r'\d+', ' '.join(rows_out[at + 1:]))]
+        triples = lambda flat: {tuple(flat[i:i + 3]) for i in range(0, len(flat), 3)}
+        # The guide's list also has maps with neither (rods only), which nothing puts back.
+        assert {r for r in triples(listed) if r[1] or r[2]} == triples(rates), game + "'s two lists of rates differ"
+        lines += rows_out[:at]
+        lines += [f'inline constexpr int32_t {game.lower()}Rates0[] = {{', '    ' + ','.join(map(str, rates)), '};']
     for name,file in [('GEN4_BADGE_FLAG','Gen4Reader'),('GEN5_NATIONAL_DEX_FLAG','Gen5Reader')]:
         value = re.search(rf'const val {name} = (0x[0-9a-fA-F]+|\d+)',(folder/f'{file}.kt').read_text())[1]
         lines.append(f'inline constexpr int {name} = {value};')

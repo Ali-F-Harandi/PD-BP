@@ -32,6 +32,15 @@ class SaveImportFlowTest {
         assertEquals(GameSaves.MAX_BYTES, flow.pending?.bytes?.size)
     }
 
+    @Test fun anotherGamesSaveNeverReachesConfirmationAndHalfAOneSaysSo() {
+        val flow = SaveImportFlow<String>(GameSaves.MAX_BYTES)
+        assertEquals(SaveImportFlow.Failure.OTHER_GAME,
+            flow.ready(flow.begin("a")!!, SaveImportFlow.Read(byteArrayOf(1), otherGame = true), "a.sav")?.failure)
+        assertNull(flow.pending)
+        assertNull(flow.ready(flow.begin("a")!!, SaveImportFlow.Read(byteArrayOf(1), half = true), "a.sav"))
+        assertTrue(flow.pending!!.half)
+    }
+
     @Test fun cancelledOrReplacedDialogsCannotConfirmOrDismissTheCurrentOne() {
         val flow = SaveImportFlow<String>(GameSaves.MAX_BYTES)
         val cancelled = flow.begin("a")!!

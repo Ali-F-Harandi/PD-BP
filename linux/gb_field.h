@@ -26,8 +26,15 @@ struct gb_field;
 
 /* The config whose code this cart ([rom]: the cart's bytes from file offset 0) has, or NULL. */
 const struct gb_field *gb_field_find(const uint8_t *rom, size_t len);
+/* The same for SAVE GAME alone: also the Gen 1 hacks whose PC and FLY aren't mapped here (Brown, Yellow Legacy). */
+const struct gb_field *gb_field_save_find(const uint8_t *rom, size_t len);
 /* The config's short name ("Yellow", "Crystal", ...), for logs and tests. */
 const char *gb_field_name(const struct gb_field *f);
+/* Gen 1's own places SAVE GAME needs (game_save.c); NULL for Crystal's engine. */
+struct gb_field_gen1 { uint16_t loop, bankswitch; uint32_t inBattle, curMap, partyCount, playerId; };
+const struct gb_field_gen1 *gb_field_gen1(const struct gb_field *f);
+/* Whether the player stands free on the field: no menu, text box, script or battle. */
+bool gb_field_free(struct mCore *core, const struct gb_field *f);
 /* The game's PC: ITEM_USED = started (Gen 1) or queued (Crystal: gb_field_taken says), ITEM_NOT_NOW where the player
  * isn't free. [busy]: the host's own "not on the plain field" (a scene that isn't the field). */
 enum item_result gb_field_pc(struct mCore *core, const struct gb_field *f, bool busy);

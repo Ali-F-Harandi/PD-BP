@@ -48,7 +48,7 @@ add_executable(pd_vita_sim fake_vita.c ../main.c ../video.c ../backdrop.c ../the
     "${REPO}/3ds/desktop/pd_png.c"
     "${CPP}/pk_host.c" "${CPP}/pk_call.c" "${CPP}/pk_wide.c" "${CPP}/pk_gb_audio.c" "${CPP}/pk_cheats.c" "${CPP}/pk_gb_field.c"
     "${CPP}/pk_wide_gb.c" "${CPP}/pk_flight.c"
-    "${REPO}/linux/fly.c" "${REPO}/linux/flash.c" "${REPO}/linux/flight.c" "${REPO}/linux/tm_teach.c" "${REPO}/linux/field_items.c"
+    "${REPO}/linux/fly.c" "${REPO}/linux/flash.c" "${REPO}/linux/flight.c" "${REPO}/linux/tm_teach.c" "${REPO}/linux/field_items.c" "${REPO}/linux/game_save.c"
     "${REPO}/linux/gb_field.c" "${REPO}/linux/wild.c" "${REPO}/linux/hud.c" "${REPO}/linux/quick_menu.c" "${REPO}/linux/status_bar.c" "${REPO}/linux/settings_file.c"
     "${REPO}/linux/kit_files.c" "${REPO}/third_party/mgba/src/third-party/zlib/contrib/puff/puff.c")
 target_include_directories(pd_vita_sim PRIVATE "${VITA_HEADERS}" "${REPO}/third_party/libvita2d/libvita2d/include"

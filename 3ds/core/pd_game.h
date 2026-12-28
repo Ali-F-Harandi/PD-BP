@@ -329,6 +329,7 @@ struct pd_config {
     bool entriesBySpecies;     // gPokedexEntries is indexed by species, not national number
     int entryCategoryLen;      // bytes of category text at the start of an entry
     bool entryCategoryPtr;     // the entry starts with a pointer to its category text
+    uint32_t entryCategoryNames; // the entry starts with a u16 id into this table, entryCategoryLen bytes a name; 0 = its text
     int entryHeightOff, entryDescOff, descriptionPage2Off; // -1 = one page
     int abilityNameLength, abilityNameStride; // 0 stride = the length
     bool abilityNamePtr;       // each ability record starts with a pointer to the name

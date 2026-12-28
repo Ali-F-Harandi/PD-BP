@@ -38,6 +38,9 @@ object MgbaCore {
     external fun pkSampleRate(): Int
     /** Resample the core's audio to [rate] samples per emulated second (default [pkSampleRate]). Emu thread. */
     external fun pkSetAudioRate(rate: Double)
+    /** A Game Boy game's sound effects without its music ([com.pokedaisy.app.companion.data.GbEffectChannels]); [flags] 0 =
+     * all of its sound again. Emu thread. */
+    external fun pkGbEffectsOnly(flags: Int, stride: Int, mask: Int, alarm: Int)
 
     /** Runs the game's Thumb function [fn] (r0-r3 = [a0]-[a3]) to its return on the player's
      * core and gives back its r0, or -1 if it never returned. Emu thread, between frames. */
@@ -118,6 +121,9 @@ object MgbaCore {
     external fun pkSetTint(r: Int, g: Int, b: Int)
     /** GAME CLOCK: the game's clock [seconds] off the device's (mGBA's, melonDS's and DSperate's), kept for every reset / state load. */
     external fun pkSetClockOffset(seconds: Long)
+    /** Gold / Silver / Crystal's cartridge clock, seconds since its zero (-1: no such cart), and setting it. Emu thread. */
+    external fun pkGbClock(): Long
+    external fun pkSetGbClock(seconds: Long): Boolean
 
     /** PLAYER LOOK: the player's sprite set up again from its graphics record, as the game does getting on a bike (a
      * Pokémon's look changes the record; the next look rewrites the tail its frame table sat in). Emu thread. */
@@ -350,6 +356,12 @@ object MgbaCore {
 
     /** DS CPU BOOST: the emulated ARM9 at twice the DS's clock - a game's own slow frames (HeartGold walking) go. Emu thread. */
     external fun pkNdsCpuBoost(on: Boolean)
+
+    /** GBA SLOT: the GBA game in the DS's Slot 2 from the next [pkInit] on, its ROM and its save's chip (null: none; no ROM: an
+     * empty slot). Emu thread. */
+    external fun pkNdsSetSlot2(rom: ByteArray?, save: ByteArray?)
+    /** The GBA save as the DS game left it, once, when it's done with it and its own is on the disk; null: nothing new. Emu thread. */
+    external fun pkNdsSlot2Save(): ByteArray?
 
     /** DS 60 FPS: the 30 fps 3D's in-between scenes (nds/pk_nds_smooth.cpp; melonDS and DSperate, EXPAND's margins too). Emu thread. */
     external fun pkNdsSmooth(on: Boolean)

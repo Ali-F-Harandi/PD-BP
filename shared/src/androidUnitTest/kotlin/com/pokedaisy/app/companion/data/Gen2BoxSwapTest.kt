@@ -283,6 +283,25 @@ class Gen2BoxSwapTest {
     }
 
     @Test
+    fun `SAVE GAME - the player's own save only, and SaveGameData alone`() {
+        val g = Game(cfg, calls)
+        g[calls.saveCheck] = 99
+        g[calls.playerId] = 0xEC; g[calls.savedPlayerId] = 0xED
+        assertEquals(GameSaveResult.OTHER_SAVE, GbField.Crystal.saveGame(g))
+        g[calls.savedPlayerId] = 0xEC; g[calls.saveCheck] = 0
+        assertEquals(GameSaveResult.OTHER_SAVE, GbField.Crystal.saveGame(g))   // never saved
+        g[calls.saveCheck] = 99
+        g[wramx(1, 0xD438)] = 1   // wScriptRunning
+        assertEquals(GameSaveResult.NOT_NOW, GbField.Crystal.saveGame(g))
+        g[wramx(1, 0xD438)] = 0
+        assertEquals(emptyList<Int>(), g.saved)
+        assertEquals(GameSaveResult.SAVED, GbField.Crystal.saveGame(g))
+        assertEquals(listOf(calls.saveGame), g.saved)
+        g.callsLeft = 1
+        assertEquals(GameSaveResult.FAILED, GbField.Crystal.saveGame(g))   // the loop never came by again
+    }
+
+    @Test
     fun `CHANGE BOX stopped half way - wCurBox always names the box sBox holds`() {
         fun game() = Game(cfg, calls).also { g ->
             g[calls.curBox] = 2
