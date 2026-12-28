@@ -72,6 +72,10 @@ class QuietPatchesTest {
             "Pokemon Radical Red (v4.1)" to "080352A6",
             "Pokemon SoulGold (v1.2.1)" to "0808066A",
             "Pokemon Heart and Soul Legends (M9.17f)" to "08081EEE",
+            "Pokemon Light and Shadow (v2.0.4)" to "080798C4",
+            "Pokemon Wild Indigo (v1.0.2)" to "0807B006",
+            "Pokemon Dreamstone Mysteries" to "0806DBB8",
+            "Pokemon Too Many Types 2 (v1.5.2)" to "08073D3A",
             // The lone call with the number there is a row of numbers, not the sound.
             "Pokemon Elite Redux (2.65.3b)" to null,
             "Pokemon R.O.W.E. (v2.1.9.1 Experimental)" to null,

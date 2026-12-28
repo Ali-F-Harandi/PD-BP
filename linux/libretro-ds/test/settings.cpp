@@ -21,6 +21,24 @@ extern "C" {
 #include <filesystem>
 #include <unistd.h>
 static void press(DsCompanionUi& ui,unsigned id){assert(!ui.control(1u<<id));}
+// A row is in the list itself, or on the QUALITY OF LIFE / BATTLE page.
+static bool in_list(const DsCompanionUi& ui,int row){return std::find(ui.order.begin(),ui.order.end(),row)!=ui.order.end();}
+static bool listed(DsCompanionUi& ui,int row){
+  int at=0;ui.build_order(); // the pages' rows are the last view's that was built
+  return in_list(ui,row) || DsCompanionUi::page_with(row,at)!=DsCompanionUi::SubNone;
+}
+// Goes to a row by the keys, through the page it is on; open_row then presses A on it.
+static void go_to_row(DsCompanionUi& ui,int row){
+  int at=0;ui.build_order();ui.subPage=DsCompanionUi::SubNone;
+  const int page=in_list(ui,row)?int(DsCompanionUi::SubNone):DsCompanionUi::page_with(row,at);
+  if(page==DsCompanionUi::SubNone){ui.setting=row;return;}
+  ui.setting=page==DsCompanionUi::SubQol?DsCompanionUi::QolPage:DsCompanionUi::BattlePage;
+  press(ui,RETRO_DEVICE_ID_JOYPAD_A);assert(ui.subPage==page);
+  for(int i=0;i<at;++i)press(ui,RETRO_DEVICE_ID_JOYPAD_DOWN);
+}
+static void open_row(DsCompanionUi& ui,int row){
+  go_to_row(ui,row);press(ui,RETRO_DEVICE_ID_JOYPAD_A);assert(ui.setting==row);
+}
 static std::string temp_dir(const char* tag){
   // Beside the binary: CTest can pass a POSIX TEMP the native process cannot open.
   const std::filesystem::path p=std::filesystem::current_path()/(std::string(tag)+"-"+std::to_string(getpid()));
@@ -76,6 +94,11 @@ int main(int argc,char** argv){
     const int partyCount=int(boxes.party.size());assert(partyCount==2);
     why.clear();
     assert(ds_box_move(work.data(),work.size(),DsGame::Platinum,0,0,0,-1,why));
+    {
+      // The game's next save writes its boxes only with this word set: without it the deposited one would be gone.
+      uint32_t save=0,changed=0;std::memcpy(&save,work.data()+(pd_ds_data::saveDataPtr-0x02000000u),4);
+      std::memcpy(&changed,work.data()+(save+0x0c-0x02000000u),4);assert(changed==1);
+    }
     DsCompanion deposited=ds_read_companion(work.data(),work.size(),DsGame::Platinum);
     assert(ds_read_boxes(work.data(),work.size(),DsGame::Platinum,deposited));
     assert(int(deposited.party.size())==partyCount-1);assert(deposited.boxes[0].has[0]);
@@ -116,6 +139,18 @@ int main(int argc,char** argv){
   assert(ds_read_boxes(ram.data(),ram.size(),DsGame::Platinum,s));
   ui.frame.tab=PD_TAB_BOXES;draw();
   assert(ui.frame.tab==PD_TAB_BOXES && ui.frame.boxes && ui.frame.boxes->boxCount==18 && ui.frame.boxMoves);
+  {
+    // Each box shows its own: one in box 1 and one in box 3, neither in the other's.
+    const auto were=s.boxes;
+    for(auto& b:s.boxes)b.has={};
+    s.boxes[0].has[4]=s.boxes[2].has[3]=true;
+    s.boxes[0].mons[4].species=74;s.boxes[2].mons[3].species=29;
+    draw();
+    assert(ui.frame.boxes->has[4] && !ui.frame.boxes->has[3] && ui.frame.boxes->count[0]==1 && ui.frame.boxes->count[2]==1);
+    ui.frame.boxShown=2;draw();
+    assert(ui.frame.boxes->has[3] && !ui.frame.boxes->has[4] && ui.frame.boxes->mons[3].species==29);
+    ui.frame.boxShown=0;s.boxes=were;draw();
+  }
   bool boxHit=false;for(int i=0;i<ui.frame.hitCount;i++)if(ui.frame.hits[i].id>=HIT_BOX_SLOT && ui.frame.hits[i].id<HIT_BOX_SLOT+PD_BOX_SLOTS)boxHit=true;
   assert(boxHit);
   // A party summary's DEPOSIT opens the box pick, and the picked box runs the host's live move once.
@@ -366,16 +401,17 @@ int main(int argc,char** argv){
   draw();
   assert(!pd_dark_look && px[0]==0x1F202C);
   // The desktop cores draw the RETRO look: its dark list window (pd_style.c's RETRO[1].listFill).
-  assert(std::count(px.begin(),px.end(),0x1C2333)>100);
+  assert(std::count(px.begin(),px.end(),0x172238)>100);
   ui.frame.tab=PD_TAB_SETTINGS;
   press(ui,RETRO_DEVICE_ID_JOYPAD_A);
   reloaded.init(path);
   assert(!reloaded.darkMode);
   ui.set_game(DsGame::Platinum);
-  ui.setting=DsCompanionUi::AutoRun;
-  press(ui,RETRO_DEVICE_ID_JOYPAD_A);
+  open_row(ui,DsCompanionUi::AutoRun); // on the QUALITY OF LIFE page: B goes back to the row that opens it
   reloaded.init(path);
   assert(ui.autoRun && reloaded.autoRun);
+  press(ui,RETRO_DEVICE_ID_JOYPAD_B);
+  assert(ui.subPage==DsCompanionUi::SubNone && ui.setting==DsCompanionUi::QolPage);
   ui.setting=DsCompanionUi::TabBar;
   press(ui,RETRO_DEVICE_ID_JOYPAD_A);
   assert(ui.frame.overlay==PD_OVERLAY_TAB_BAR && pd_ui_tab_menu_count(&ui.frame)==9);
@@ -470,9 +506,6 @@ int main(int argc,char** argv){
   // The aarch64 core's SCREEN rows: ASPECT (EXPAND on a first start) and no ZOOM / AUTO ZOOM IN, since DSperate draws
   // nothing past the DS's screens for a step out to show. The pick-list still turns EXPAND off and back on.
   {
-    const auto listed=[&](DsCompanionUi& view,DsCompanionUi::Row row){
-      return std::find(view.order.begin(),view.order.end(),row)!=view.order.end();
-    };
     const std::string armPath=temp_dir("pdds-aarch64");
     DsCompanionUi handheld;handheld.hasExpand=true;handheld.expandZoom=false;handheld.init(armPath);
     assert(handheld.settings.aspect==PD_ASPECT_EXPAND);
@@ -493,9 +526,6 @@ int main(int argc,char** argv){
   }
   // The desktop core's rows are the same, plus ZOOM and AUTO ZOOM IN while EXPAND is on, ORIGINAL taking them away again.
   {
-    const auto listed=[&](DsCompanionUi& view,DsCompanionUi::Row row){
-      return std::find(view.order.begin(),view.order.end(),row)!=view.order.end();
-    };
     const std::string widePath=temp_dir("pdds-wide");
     DsCompanionUi desktop;desktop.hasExpand=true;desktop.init(widePath);
     assert(desktop.settings.aspect==PD_ASPECT_EXPAND);
@@ -528,9 +558,6 @@ int main(int argc,char** argv){
   // The melonDS desktop core's own rows: WILD, AUTO REFILL, EXP SHARE, DS CPU BOOST and the BATTLE tab's settings. Its
   // no-battle-strip host leaves AUTO BATTLES / BATTLE STRIP out; BATTLE INFO off hides only HINTS and VIEW.
   {
-    const auto listed=[&](DsCompanionUi& view,DsCompanionUi::Row row){
-      return std::find(view.order.begin(),view.order.end(),row)!=view.order.end();
-    };
     const std::string melonPath=temp_dir("pdds-melonds");
     DsCompanionUi melon;
     melon.hasExpand=true;melon.hasCpuBoost=true;melon.hasAutoRefill=true;melon.hasExpShare=true;
@@ -553,8 +580,8 @@ int main(int argc,char** argv){
       assert(listed(melon,row));
     // FLIGHT AREA's ANYWHERE and SHINY ALERT's per-battle count: the count resets with the shiny, not with each battle.
     melon.frame.tab=PD_TAB_SETTINGS;
-    melon.setting=DsCompanionUi::FlightArea;press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(melon.flightAnywhere);
-    melon.setting=DsCompanionUi::ShinyAlert;press(melon,RETRO_DEVICE_ID_JOYPAD_A);
+    open_row(melon,DsCompanionUi::FlightArea);assert(melon.flightAnywhere);
+    open_row(melon,DsCompanionUi::ShinyAlert);
     assert(melon.settings.shinyAlert && melon.shinyCount==0);
     assert(!melon.shiny_wild(false) && melon.shinyCount==1); // a wild battle, no shiny
     assert(!melon.shiny_wild(false) && melon.shinyCount==2);
@@ -563,15 +590,15 @@ int main(int argc,char** argv){
     // NO HMS NEEDED and LEVEL CAP: switches on the melonDS core, LEVEL CAP showing the cap the host read, as the app's
     // row does ("LV 14"); a host without the engine (DSperate) keeps both N/A, and A there changes nothing.
     assert(!melon.row_muted(DsCompanionUi::NoHms) && !melon.row_muted(DsCompanionUi::LevelCap));
-    melon.setting=DsCompanionUi::NoHms;press(melon,RETRO_DEVICE_ID_JOYPAD_A);
+    open_row(melon,DsCompanionUi::NoHms);
     assert(melon.settings.noHms && melon.row_value(DsCompanionUi::NoHms)=="ON");
-    melon.setting=DsCompanionUi::LevelCap;press(melon,RETRO_DEVICE_ID_JOYPAD_A);
+    open_row(melon,DsCompanionUi::LevelCap);
     assert(melon.settings.levelCap && melon.row_value(DsCompanionUi::LevelCap)=="ON");
     melon.levelCapNow=14;assert(melon.row_value(DsCompanionUi::LevelCap)=="LV 14");
     melon.levelCapNow=0;
     // TRADE EVOS: the row switches; EVOLVE shows on the summary only for a Pokémon the host's CHECK says evolves, and
     // START (or a tap) hands that slot to the host.
-    melon.setting=DsCompanionUi::TradeEvos;press(melon,RETRO_DEVICE_ID_JOYPAD_A);
+    open_row(melon,DsCompanionUi::TradeEvos);
     assert(melon.settings.tradeEvos && melon.row_value(DsCompanionUi::TradeEvos)=="ON");
     melon.frame.tab=PD_TAB_PARTY;melon.summary=true;melon.selected=0;melon.page=0;
     melon.draw(&c,s,true,{},{});
@@ -584,13 +611,13 @@ int main(int argc,char** argv){
     melon.evolveRequest=-1;melon.evolveTo[0]=0;melon.summary=false;melon.frame.tab=PD_TAB_SETTINGS;
     // CHEATS: live once the host has read codes for the game.
     assert(!melon.row_muted(DsCompanionUi::Cheats) && melon.row_value(DsCompanionUi::Cheats)=="OFF");
-    melon.setting=DsCompanionUi::Cheats;press(melon,RETRO_DEVICE_ID_JOYPAD_A);
+    open_row(melon,DsCompanionUi::Cheats);
     assert(melon.settings.cheats && melon.row_value(DsCompanionUi::Cheats)=="ON");
     // SHINY ODDS: the app's pick-list (NORMAL, 1 IN 4096 ... 1 IN 1) where the host can roll the foes.
     assert(melon.row_muted(DsCompanionUi::ShinyOdds) && melon.row_value(DsCompanionUi::ShinyOdds)=="N/A");
     melon.hasShinyOdds=true;
     assert(melon.row_value(DsCompanionUi::ShinyOdds)=="NORMAL");
-    melon.setting=DsCompanionUi::ShinyOdds;press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(melon.picker==DsCompanionUi::ShinyOdds);
+    open_row(melon,DsCompanionUi::ShinyOdds);assert(melon.picker==DsCompanionUi::ShinyOdds);
     for(int i=0;i<3;i++)press(melon,RETRO_DEVICE_ID_JOYPAD_DOWN);
     press(melon,RETRO_DEVICE_ID_JOYPAD_A);
     assert(melon.shinyOdds==3 && melon.row_value(DsCompanionUi::ShinyOdds)=="1 IN 512");
@@ -605,13 +632,13 @@ int main(int argc,char** argv){
       clk.hasGameClock=true;clk.set_game(DsGame::Platinum);
       assert(!listed(clk,DsCompanionUi::Season) && clk.row_value(DsCompanionUi::GameClock)=="REAL");
       clk.frame.tab=PD_TAB_SETTINGS;
-      clk.setting=DsCompanionUi::GameClock;press(clk,RETRO_DEVICE_ID_JOYPAD_A);assert(clk.picker==DsCompanionUi::GameClock);
+      open_row(clk,DsCompanionUi::GameClock);assert(clk.picker==DsCompanionUi::GameClock);
       for(int i=0;i<3;i++)press(clk,RETRO_DEVICE_ID_JOYPAD_DOWN);
       press(clk,RETRO_DEVICE_ID_JOYPAD_A);
       assert(clk.game_clock()==3 && clk.row_value(DsCompanionUi::GameClock)=="NIGHT");
       clk.set_game(DsGame::Black);
       assert(listed(clk,DsCompanionUi::Season) && clk.row_value(DsCompanionUi::GameClock)=="REAL"); // Black's own
-      clk.setting=DsCompanionUi::Season;press(clk,RETRO_DEVICE_ID_JOYPAD_A);
+      open_row(clk,DsCompanionUi::Season);
       for(int i=0;i<4;i++)press(clk,RETRO_DEVICE_ID_JOYPAD_DOWN);
       press(clk,RETRO_DEVICE_ID_JOYPAD_A);
       assert(clk.game_season()==4 && clk.row_value(DsCompanionUi::Season)=="WINTER");
@@ -626,46 +653,46 @@ int main(int argc,char** argv){
              dsp.row_muted(DsCompanionUi::TradeEvos) && dsp.row_muted(DsCompanionUi::Cheats));
       assert(dsp.row_value(DsCompanionUi::NoHms)=="N/A" && dsp.row_value(DsCompanionUi::LevelCap)=="N/A");
       dsp.frame.tab=PD_TAB_SETTINGS;
-      dsp.setting=DsCompanionUi::NoHms;press(dsp,RETRO_DEVICE_ID_JOYPAD_A);assert(!dsp.settings.noHms);
-      dsp.setting=DsCompanionUi::LevelCap;press(dsp,RETRO_DEVICE_ID_JOYPAD_A);assert(!dsp.settings.levelCap);
+      open_row(dsp,DsCompanionUi::NoHms);assert(!dsp.settings.noHms);
+      open_row(dsp,DsCompanionUi::LevelCap);assert(!dsp.settings.levelCap);
     }
     assert(!listed(melon,DsCompanionUi::Battles) && !listed(melon,DsCompanionUi::BattleStrip));
     melon.frame.tab=PD_TAB_SETTINGS;
-    melon.setting=DsCompanionUi::Wild;press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(melon.settings.wildOff);
-    melon.setting=DsCompanionUi::AutoRefill;press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(melon.settings.autoRefill);
-    melon.setting=DsCompanionUi::ExpShare;press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(melon.picker==DsCompanionUi::ExpShare);
+    open_row(melon,DsCompanionUi::Wild);assert(melon.settings.wildOff);
+    open_row(melon,DsCompanionUi::AutoRefill);assert(melon.settings.autoRefill);
+    open_row(melon,DsCompanionUi::ExpShare);assert(melon.picker==DsCompanionUi::ExpShare);
     press(melon,RETRO_DEVICE_ID_JOYPAD_DOWN);press(melon,RETRO_DEVICE_ID_JOYPAD_DOWN);press(melon,RETRO_DEVICE_ID_JOYPAD_A);
     assert(melon.expShare==2);
-    melon.setting=DsCompanionUi::CpuBoost;press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(melon.cpuBoost);
-    melon.setting=DsCompanionUi::BattleInfo;press(melon,RETRO_DEVICE_ID_JOYPAD_A);
+    open_row(melon,DsCompanionUi::CpuBoost);assert(melon.cpuBoost);
+    open_row(melon,DsCompanionUi::BattleInfo);
     assert(melon.settings.noBattleInfo && !listed(melon,DsCompanionUi::BattleHints) && !listed(melon,DsCompanionUi::BattleView));
     press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(!melon.settings.noBattleInfo && listed(melon,DsCompanionUi::BattleHints));
-    melon.setting=DsCompanionUi::BattleHints;press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(melon.settings.hideHints);
-    melon.setting=DsCompanionUi::BattleView;press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(melon.settings.battleView==1);
-    melon.setting=DsCompanionUi::OneTap;press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(!melon.settings.oneTapMoves);
-    melon.setting=DsCompanionUi::PenSpeed;press(melon,RETRO_DEVICE_ID_JOYPAD_A);
+    open_row(melon,DsCompanionUi::BattleHints);assert(melon.settings.hideHints);
+    open_row(melon,DsCompanionUi::BattleView);assert(melon.settings.battleView==1);
+    open_row(melon,DsCompanionUi::OneTap);assert(!melon.settings.oneTapMoves);
+    open_row(melon,DsCompanionUi::PenSpeed);
     assert(melon.picker<0 && melon.pen_step()==3);
-    melon.setting=DsCompanionUi::BattleStyle;press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(melon.settings.battleGen5);
-    melon.setting=DsCompanionUi::Ff;press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(melon.ff);
+    open_row(melon,DsCompanionUi::BattleStyle);assert(melon.settings.battleGen5);
+    open_row(melon,DsCompanionUi::Ff);assert(melon.ff);
     melon.draw(&c,s,true,{},{});
     ppm((std::string(argv[2])+"/settings-melonds-ff.ppm").c_str(),px);
-    melon.setting=DsCompanionUi::StatusBar;press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(!melon.settings.statusBar);
+    open_row(melon,DsCompanionUi::StatusBar);assert(!melon.settings.statusBar);
     melon.draw(&c,s,true,{},{});
     ppm((std::string(argv[2])+"/settings-melonds-status.ppm").c_str(),px);
-    melon.setting=DsCompanionUi::Fps;press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(melon.settings.showPerf);
+    open_row(melon,DsCompanionUi::Fps);assert(melon.settings.showPerf);
     melon.draw(&c,s,true,{},{});
     ppm((std::string(argv[2])+"/settings-melonds-perf.ppm").c_str(),px);
-    melon.setting=DsCompanionUi::FfAudio;press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(melon.settings.ffAudio);
+    open_row(melon,DsCompanionUi::FfAudio);assert(melon.settings.ffAudio);
     // ACHIEVEMENT POPUPS and PROGRESS POPUPS write the host's switches, which are not DS settings: RESET leaves them.
-    melon.setting=DsCompanionUi::AchievementPopups;press(melon,RETRO_DEVICE_ID_JOYPAD_A);
+    open_row(melon,DsCompanionUi::AchievementPopups);
     assert(!raHostPopups && raHostWrites==1 && !melon.raPopups.popups);
-    melon.setting=DsCompanionUi::ProgressPopups;press(melon,RETRO_DEVICE_ID_JOYPAD_A);
+    open_row(melon,DsCompanionUi::ProgressPopups);
     assert(!raHostProgress && raHostWrites==2 && !melon.raPopups.progress);
     melon.draw(&c,s,true,{},{});
     ppm((std::string(argv[2])+"/settings-melonds.ppm").c_str(),px);
-    melon.setting=DsCompanionUi::Wild;melon.draw(&c,s,true,{},{});
+    go_to_row(melon,DsCompanionUi::Wild);melon.draw(&c,s,true,{},{});
     ppm((std::string(argv[2])+"/settings-melonds-top.ppm").c_str(),px);
-    melon.setting=DsCompanionUi::CpuBoost;melon.draw(&c,s,true,{},{});
+    go_to_row(melon,DsCompanionUi::CpuBoost);melon.draw(&c,s,true,{},{});
     ppm((std::string(argv[2])+"/settings-melonds-screen.ppm").c_str(),px);
     pd_achievements achievements{};achievements.available=true;melon.achievements=&achievements;
     auto home=s;home.party.resize(1);
@@ -706,7 +733,7 @@ int main(int argc,char** argv){
     // RESET SETTINGS clears the DS rows too, not just the shared settings / layout values.
     melon.shaderFilter=3;melon.shaderGrid=2;melon.gbaColors=melon.unlitScreen=true;melon.companionShaders=false;
     melon.lookAround=false;melon.companionView=1;melon.dsResolution=5;melon.flightAnywhere=true;melon.shinyCount=9;
-    melon.setting=DsCompanionUi::Reset;press(melon,RETRO_DEVICE_ID_JOYPAD_A);
+    open_row(melon,DsCompanionUi::Reset);
     press(melon,RETRO_DEVICE_ID_JOYPAD_DOWN);press(melon,RETRO_DEVICE_ID_JOYPAD_A);
     assert(melon.shaderFilter==0 && melon.shaderGrid==1 && !melon.gbaColors && !melon.unlitScreen &&
            melon.companionShaders && melon.lookAround && melon.companionView==0 && melon.dsResolution==0 &&
@@ -717,18 +744,19 @@ int main(int argc,char** argv){
     for(const auto row:{DsCompanionUi::SpeedOptions,DsCompanionUi::DisplayOptions,DsCompanionUi::Tweaks,
                         DsCompanionUi::AudioEffects,DsCompanionUi::ClickSound,DsCompanionUi::PokemonPictures,
                         DsCompanionUi::BattleFocus,DsCompanionUi::ItemPopups,DsCompanionUi::LightCompanion,
-                        DsCompanionUi::Overlay,DsCompanionUi::FontType,DsCompanionUi::SwapScreens,DsCompanionUi::SingleScreen,
+                        DsCompanionUi::Overlay,DsCompanionUi::FontType,DsCompanionUi::CompanionLook,
+                        DsCompanionUi::SwapScreens,DsCompanionUi::SingleScreen,
                         DsCompanionUi::DsTouchScreen,DsCompanionUi::LastBall,DsCompanionUi::FoeIvs,
                         DsCompanionUi::BossRetry,DsCompanionUi::LowHpBeep})assert(!melon.row_muted(row));
     assert(melon.row_value(DsCompanionUi::BossRetry)=="OFF");
     assert(melon.row_value(DsCompanionUi::LowHpBeep)=="ON");
     assert(melon.row_value(DsCompanionUi::JumpBattle)=="ON");
     assert(melon.row_value(DsCompanionUi::TabAnimations)=="N/A");
-    melon.setting=DsCompanionUi::LastBall;melon.draw(&c,s,true,{},{});
+    go_to_row(melon,DsCompanionUi::LastBall);melon.draw(&c,s,true,{},{});
     ppm((std::string(argv[2])+"/settings-companion.ppm").c_str(),px);
-    melon.setting=DsCompanionUi::BattleButtons;melon.draw(&c,s,true,{},{});
+    go_to_row(melon,DsCompanionUi::BattleButtons);melon.draw(&c,s,true,{},{});
     ppm((std::string(argv[2])+"/settings-screens.ppm").c_str(),px);
-    for(const auto row:{DsCompanionUi::HideBattleMenu,DsCompanionUi::CompanionLook,DsCompanionUi::ChallengeIcons,
+    for(const auto row:{DsCompanionUi::HideBattleMenu,DsCompanionUi::ChallengeIcons,
                         DsCompanionUi::TouchControls})assert(melon.row_muted(row));
     // The melonDS host runs the engine's NO HMS NEEDED and LEVEL CAP (set above): live rows there.
     assert(!melon.row_muted(DsCompanionUi::NoHms) && !melon.row_muted(DsCompanionUi::LevelCap) &&
@@ -747,17 +775,17 @@ int main(int argc,char** argv){
     assert(melon.settings.sceneSpeed[PD_SCENE_TEXT]==3 && melon.row_value(DsCompanionUi::SceneText)=="2x");
     melon.settings.sceneSpeed[PD_SCENE_TEXT]=0;melon.hasSceneSpeeds=false;
     press(melon,RETRO_DEVICE_ID_JOYPAD_B);assert(melon.subPage==DsCompanionUi::SubNone);
-    melon.setting=DsCompanionUi::DisplayOptions;press(melon,RETRO_DEVICE_ID_JOYPAD_A);
+    open_row(melon,DsCompanionUi::DisplayOptions);
     assert(melon.subPage==DsCompanionUi::SubDisplay);
     melon.draw(&c,s,true,{},{});ppm((std::string(argv[2])+"/settings-display-options.ppm").c_str(),px);
     press(melon,RETRO_DEVICE_ID_JOYPAD_B);
-    melon.setting=DsCompanionUi::Tweaks;press(melon,RETRO_DEVICE_ID_JOYPAD_A);
+    open_row(melon,DsCompanionUi::Tweaks);
     assert(melon.subPage==DsCompanionUi::SubTweaks);
     melon.draw(&c,s,true,{},{});ppm((std::string(argv[2])+"/settings-tweaks.ppm").c_str(),px);
     press(melon,RETRO_DEVICE_ID_JOYPAD_B);
-    melon.setting=DsCompanionUi::Overlay;press(melon,RETRO_DEVICE_ID_JOYPAD_A);
+    open_row(melon,DsCompanionUi::Overlay);
     press(melon,RETRO_DEVICE_ID_JOYPAD_DOWN);press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(melon.settings.overlay==1);
-    melon.setting=DsCompanionUi::FontType;press(melon,RETRO_DEVICE_ID_JOYPAD_A);
+    open_row(melon,DsCompanionUi::FontType);
     press(melon,RETRO_DEVICE_ID_JOYPAD_DOWN);press(melon,RETRO_DEVICE_ID_JOYPAD_A);assert(melon.settings.fontPixel); // FONT TYPE: PIXEL SMALL, then PIXEL
     if(!std::getenv("PD_KEEP_SHOTS"))std::filesystem::remove_all(melonPath);
   }
@@ -789,9 +817,6 @@ int main(int argc,char** argv){
   // puts it back.
   {
     const std::string gamePath=temp_dir("pdds-pergame");
-    const auto listed=[&](DsCompanionUi& view,int row){
-      return std::find(view.order.begin(),view.order.end(),row)!=view.order.end();
-    };
     DsCompanionUi first;first.gameId="aaaa";first.init(gamePath);
     assert(!first.gamePath.empty() && first.order.front()==DsCompanionUi::SettingsFor && !first.thisGame);
     assert(!listed(first,DsCompanionUi::ResetGame) && listed(first,DsCompanionUi::Volume));
@@ -803,7 +828,7 @@ int main(int argc,char** argv){
     first.layout=3;first.settings.instantText=true;assert(first.save());
     assert(first.gameKeys.find(" ds_layout ")!=std::string::npos && first.gameKeys.find(" instanttext ")!=std::string::npos);
     assert(listed(first,DsCompanionUi::ResetGame));
-    first.setting=DsCompanionUi::Wild;first.draw(&c,s,true,{},{});
+    go_to_row(first,DsCompanionUi::Wild);first.draw(&c,s,true,{},{});
     ppm((std::string(argv[2])+"/settings-this-game.ppm").c_str(),px);
     DsCompanionUi again;again.gameId="aaaa";again.init(gamePath);
     assert(again.thisGame && again.layout==3 && again.settings.instantText);

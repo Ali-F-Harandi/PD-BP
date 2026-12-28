@@ -130,6 +130,13 @@ val GameKind?.isPcGame: Boolean get() = this == GameKind.ESSENTIALS
  */
 val GAMES_WITH_OWN_AUTO_RUN = setOf(GameKind.SOULGOLD, GameKind.ODYSSEY, GameKind.HEART_AND_SOUL, GameKind.HNS_LEGENDS)
 
+/**
+ * The running game runs by itself: [GAMES_WITH_OWN_AUTO_RUN], and Wishes of Tomorrow 1.3 (AUTO SPRINT in its OPTION menu, TOGGLE by
+ * default). There each press of B switches between running and walking, so AUTO-RUN, which lets go of B at every stop, changed
+ * the speed with every start. Seen on 1.3.2; 1.3.0 is taken as the same, 1.2.6 wasn't checked.
+ */
+val gameRunsByItself: Boolean get() = activeGame in GAMES_WITH_OWN_AUTO_RUN || activeGame == GameKind.WISHES && wishesV13
+
 @Volatile
 var activeGame: GameKind = GameKind.FIRERED
 
@@ -285,6 +292,9 @@ private inline val renegade get() = renegadePlatinum && activeGame == GameKind.P
  * the Poller. */
 @Volatile
 var diamondPearl = false
+/** Which of the two it is, for what differs between them (wild Pokémon): Pearl. Set with [diamondPearl]. */
+@Volatile
+var pearlVersion = false
 private inline val dp get() = diamondPearl && activeGame == GameKind.PLATINUM
 
 /** Pokemon Battle Revolution is running (Wii, docs/plans/battle-revolution.md): it runs as PLATINUM for Platinum's species,

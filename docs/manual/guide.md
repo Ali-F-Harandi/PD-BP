@@ -125,7 +125,7 @@ The pages a game gets depend on how much of it has been mapped. The [supported g
 | Wishes of Tomorrow | The wild Pokémon in HERE, swapped the way your save swaps them when you play with its randomizer on. Its story takes you around its own region in its own order, so there's no NEXT BOSS yet |
 | Emerald Rogue, R.O.W.E., PureRed, PureBlue, PureGreen, Brown, Crystal Clear, Prism, Ambrosia, Gold and Silver in languages other than English | No guide yet |
 
-The DS games (Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2) have HERE, NEXT BOSS, EVOLUTIONS and their hand-written pages. In Platinum, HeartGold and SoulSilver, HERE's PEOPLE lists the gifts, eggs and in-game trades too; Black and White and their sequels list items only for now. Their hacks have EVOLUTIONS alone.
+The DS games (Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2) have HERE, NEXT BOSS, EVOLUTIONS and their hand-written pages. In Diamond, Pearl, Platinum, HeartGold and SoulSilver, HERE's PEOPLE lists the gifts, eggs and in-game trades too; Black and White and their sequels list items only for now. Their hacks have EVOLUTIONS alone.
 
 The original games' hand-written pages follow the app's language when you play a French, German, Italian, Spanish or Japanese copy. Most hacks' pages are in English.
 

@@ -286,6 +286,7 @@ Long-press a game, in the list or the grid, to open its menu. In list view, the 
 | `EXPORT SAVE` | Copies the game's save file to a folder or storage location you pick. |
 | `RESTORE BACKUP` | Brings back a save backup, and keeps the ones you [give a name](saves.md#name-a-backup-to-keep-it). |
 | `SAVE FOLDER` | Gives this game its own save folder, such as another emulator's. Not on 3DS games, whose save always stays in PokeDaisy's folders: use `LOAD SAVE` (see [3DS games](3ds-games.md#saves-and-backups)). |
+| `GBA SLOT` | Diamond, Pearl, Platinum, HeartGold and SoulSilver: the GBA game in the DS's second slot. See [A GBA game in the DS's second slot](save-trade.md#a-gba-game-in-the-dss-second-slot). |
 | `DEFAULT SAVE FOLDER` | Goes back to the usual save folders. Only shows after you set a `SAVE FOLDER`. |
 | `CHEATS` | Opens the game's cheat codes in Settings. See [Cheats](cheats.md). |
 | `TEXTURE PACK` | A 3DS game's replacement pictures: add, replace or remove a texture pack. See [Texture packs](3ds-games.md#texture-packs). |

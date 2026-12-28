@@ -125,6 +125,17 @@ int main(void) {
         free((void*) g.rom);
         checked++;
     }
+    if (load(&g, "Pokemon Wishes of Tomorrow (v1.3.2).gba", &crc)) {
+        const struct pd_area_tables* t = pd_area_tables_for(&g, crc);
+        assert(t && t->groundBalls);
+        // Walnut Woods: three balls painted into the map, taken through a sign's script.
+        struct pd_area_marker m[PD_AREA_MAX_MARKERS];
+        int n = pd_area_markers(&g, t, 0, 72, m, PD_AREA_MAX_MARKERS);
+        assert(n == 3 && !m[0].hidden && m[0].x == 27 && m[0].y == 25 && m[0].item == 595 && m[0].flag == 0x44);
+        assert(m[1].flag == 0x45 && m[2].flag == 0x28C);
+        free((void*) g.rom);
+        checked++;
+    }
     // Another ROM's tables don't read as this one's.
     if (load(&g, "Pokemon - Emerald Version (USA, Europe).gba", &crc)) {
         assert(!pd_area_tables_for(&g, 0x84ee4776u)); // FireRed rev 1's row

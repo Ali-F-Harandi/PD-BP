@@ -4,14 +4,17 @@
 
 #include <stdint.h>
 
-#define PD_SET_MOVES 560
+#define PD_SET_MOVES 622
 extern const char* const pd_set_move_names[PD_SET_MOVES]; // NULL = none by that number
 #define PD_SET_ITEMS_GEN3 375
 extern const char* const pd_set_item_names_gen3[PD_SET_ITEMS_GEN3]; // NULL = none by that number
 #define PD_SET_ITEMS_DS 627
 extern const char* const pd_set_item_names_ds[PD_SET_ITEMS_DS]; // NULL = none by that number
-#define PD_SET_ABILITIES 165
+#define PD_SET_ABILITIES 192
 extern const char* const pd_set_ability_names[PD_SET_ABILITIES]; // NULL = none by that number
+#define PD_SET_LATER_SPECIES 161
+extern const char* const pd_set_later_species[PD_SET_LATER_SPECIES]; // NULL = none by that number
+#define PD_SET_LATER_FROM 649 // pd_set_later_species[1]'s National Pokédex number, less one
 
 // gEggMoves by species (an internal index): [species]'s are pd_set_egg_moves[start[species]] up to start[species + 1].
 #define PD_SET_EGG_SPECIES 412

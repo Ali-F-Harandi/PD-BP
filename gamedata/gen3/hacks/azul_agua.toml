@@ -1,0 +1,46 @@
+# Gen 3 configs (hacks). The format and the commands: gamedata/README.md.
+
+# Pokémon Azul Agua beta 1.4, the multilingual build (English, Spanish and Portuguese in one ROM; BPRE rev 0, 16 MB,
+# sha1 7f557088…): FireRed rebuilt, so rev 0's code and data are at addresses of their own; Kanto's map sections, FireRed's
+# species, moves and item ids. Read headless on a save of its own:
+# - RAM: the party's mon is vanilla's encrypted 100 bytes; five pockets in rev 0's order. SaveBlock2 is 4 bytes longer, so
+#   the encryption key is at +0xF24 (money, +0x290, and the bag's quantities read right with it).
+# - gItems (the GF ROM header's pointer at +0xC8): 80-byte records, a 14-byte name in each of the three languages, the id at
+#   +0x2A, then the three descriptions' pointers at +0x30 (the English one first).
+# - The Pokemon icon tables are the GF header's too. sItemIconTable is the ROM's one run of 376 {24x24 LZ77 tiles, palette}
+#   pairs (FireRed's 375 items and the return arrow). gObjectEvents by the player's object: the save's map and position + 7.
+# - Battle (a wild one): gBattlerControllerFuncs[0] read 0x0803ECE1 at the action menu and 0x0803F361 at the move menu. The
+#   cursors are its own: a written action cell + A opened FIGHT, BAG and POKEMON, a written move cell + A took 1 PP off that
+#   move, for each of the three. No target screen (HandleInputChooseTarget) or gPartyMenu found, so none is named.
+[config.azul_agua]
+base = 'firered_rev0'
+monPalettes = 0x082E2948
+itemDescs = { base = 0x086F9F20, stride = 80, descOff = 48, idOff = 42, count = 375 }
+playerParty = 0x020386DC
+playerPartyCount = 0x02038481
+battleMons = 0x02021410
+battlerPositions = 0x02021400
+battlersCount = 0x020213F4
+battleTypeFlags = 0x02020374
+gMain = 0x03003EBC
+saveBlock1Ptr = 0x03005E40
+saveBlock2Ptr = 0x03005E44
+objectEvents = 0x02021B14
+mapHeader = 0x0202755C
+bagPockets = 0x020277EC
+encryptionKeyOff = 0xF24
+battlerControllerFuncs = 0x03004C14
+handleInputChooseAction = 0x0803ECE0
+handleInputChooseMove = 0x0803F360
+completeWhenChoseItem = 0x080410D0
+waitForMonSelection = 0x08040FF8
+handleInputChooseTarget = 0
+monIconTable = 0x0877DAB4
+monIconPaletteIndices = 0x0877E1A8
+monIconPaletteTable = 0x0877E368
+itemIconTable = 0x08701948
+enemyParty = 0x02038484
+battlerPartyIndexes = 0x020213F8
+actionCursor = 0x0202182C
+moveCursor = 0x02021830
+pokedex = 'POKEDEX_AZUL_AGUA'

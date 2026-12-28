@@ -148,6 +148,12 @@ static void no_backup(void* ctx) {
     (void) ctx;
 }
 
+// The sim's save is a copy already.
+static bool backup_ok(void* ctx) {
+    (void) ctx;
+    return true;
+}
+
 static void redraw(void) {
     struct pd_canvas bottom;
     pd_canvas_init(&bottom, PD_UI_WIDTH, PD_UI_HEIGHT, bottomPx);
@@ -941,7 +947,7 @@ int main(int argc, char** argv) {
     char settingsFile[1100];
     snprintf(settingsFile, sizeof(settingsFile), "%s/settings.ini", outDir);
     pd_settings_save(&settings, settingsFile);
-    struct pd_session_host files = { .statePath = state_path, .backupSave = no_backup, .flightAreaPath = flight_area_path, .nuzlockePath = nuzlocke_path, .gamePath = game_path, .settingsPath = settingsFile, .kitsDir = getenv("PD_SIM_KITS"),
+    struct pd_session_host files = { .statePath = state_path, .backupSave = no_backup, .backupForSave = backup_ok, .flightAreaPath = flight_area_path, .nuzlockePath = nuzlocke_path, .gamePath = game_path, .settingsPath = settingsFile, .kitsDir = getenv("PD_SIM_KITS"),
                                      .clock = sim_clock, .romAhead = pager_active() ? pager_ahead : NULL,
                                      .lookDir = getenv("PD_SIM_LOOK") }; // MAKEOVER's looks: a folder of the test's own
     session.host.batteryPct = 76;

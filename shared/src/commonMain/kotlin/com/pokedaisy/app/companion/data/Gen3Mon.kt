@@ -702,9 +702,10 @@ val TEAM_ROCKET_V3_BATTLE_MON = EXPANSION_BATTLE_MON.copy(size = 0x68, otId = 0x
  * Pokémon Wishes of Tomorrow's (pokeemerald-expansion 1.15.3) 0x88-byte struct BattlePokemon: expansion's fields where
  * [EXPANSION_BATTLE_MON] has them (types +0x22 / +0x23 and a third at +0x24, PP +0x25, HP +0x2A, level +0x2C, max HP +0x2E,
  * item +0x30, status1 +0x50), its volatiles grown to 0x88 (the reference build's sizeof; its wild and trainer battles
- * read the foe at +0x88, Heart and Soul's size).
+ * read the foe at +0x88, Heart and Soul's size), the otId after them at +0x80 (1.3.2's wild battles: both battlers' party
+ * structs' there; +0x58 is among the volatiles).
  */
-val WISHES_BATTLE_MON = EXPANSION_BATTLE_MON.copy(size = 0x88)
+val WISHES_BATTLE_MON = EXPANSION_BATTLE_MON.copy(size = 0x88, otId = 0x80)
 
 /**
  * Pokémon Generation 3 Evolved's (pokeemerald-expansion 1.16.3, FireRed build) 0x8C-byte struct BattlePokemon: expansion's

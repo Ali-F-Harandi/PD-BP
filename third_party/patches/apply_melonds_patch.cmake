@@ -51,6 +51,44 @@ function(pk_melonds_reapply_all)
     message(STATUS "melonDS: an older patch was in place; its files put back and every patch applied again")
 endfunction()
 
+# Two DS builds of one host configure at the same time (the Switch's): one at a time in here. (Not GUARD FILE: the CMake 3.31
+# in devkitPro's image crashes on it.)
+string(MD5 PK_MELONDS_ID "${MELONDS_DIR}")
+if(DEFINED ENV{TMPDIR})
+    set(PK_MELONDS_LOCK "$ENV{TMPDIR}/pk-melonds-${PK_MELONDS_ID}.lock")
+else()
+    set(PK_MELONDS_LOCK "/tmp/pk-melonds-${PK_MELONDS_ID}.lock")
+endif()
+file(LOCK "${PK_MELONDS_LOCK}" GUARD PROCESS TIMEOUT 120 RESULT_VARIABLE PK_MELONDS_LOCKED)
+
+# The whole set in place already: a later patch may change lines beside an earlier one's, and the earlier one checked by itself
+# then looks missing (every configure put the files back and built all of melonDS again). So what the patches made is
+# remembered beside the submodule's index: the patches' own sums and the sum of the working tree's changes.
+function(pk_melonds_state OUT)
+    set(PK_ALL "")
+    foreach(PK_P IN LISTS PK_MELONDS_PATCHES)
+        file(MD5 "${PK_P}" PK_SUM)
+        string(APPEND PK_ALL "${PK_SUM} ")
+    endforeach()
+    execute_process(COMMAND git diff --no-ext-diff --no-color --full-index HEAD
+        WORKING_DIRECTORY "${MELONDS_DIR}" OUTPUT_VARIABLE PK_DIFF ERROR_QUIET)
+    execute_process(COMMAND git ls-files --others --exclude-standard
+        WORKING_DIRECTORY "${MELONDS_DIR}" OUTPUT_VARIABLE PK_NEW ERROR_QUIET)
+    string(MD5 PK_SUM "${PK_DIFF}${PK_NEW}")
+    set(${OUT} "${PK_ALL}${PK_SUM}" PARENT_SCOPE)
+endfunction()
+execute_process(COMMAND git rev-parse --absolute-git-dir
+    WORKING_DIRECTORY "${MELONDS_DIR}" OUTPUT_VARIABLE PK_MELONDS_GIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+set(PK_MELONDS_STAMP "${PK_MELONDS_GIT}/pk-patches-applied")
+if(PK_MELONDS_GIT AND EXISTS "${PK_MELONDS_STAMP}")
+    file(READ "${PK_MELONDS_STAMP}" PK_MELONDS_WAS)
+    pk_melonds_state(PK_MELONDS_IS)
+    if(PK_MELONDS_WAS STREQUAL PK_MELONDS_IS)
+        file(LOCK "${PK_MELONDS_LOCK}" RELEASE RESULT_VARIABLE PK_MELONDS_LOCKED)
+        return()
+    endif()
+endif()
+
 foreach(PK_MELONDS_PATCH IN LISTS PK_MELONDS_PATCHES)
     get_filename_component(PK_PATCH_NAME "${PK_MELONDS_PATCH}" NAME)
     execute_process(COMMAND git apply --reverse --check "${PK_MELONDS_PATCH}"
@@ -73,3 +111,8 @@ foreach(PK_MELONDS_PATCH IN LISTS PK_MELONDS_PATCHES)
         message(STATUS "melonDS: applied ${PK_PATCH_NAME}")
     endif()
 endforeach()
+if(PK_MELONDS_GIT)
+    pk_melonds_state(PK_MELONDS_IS)
+    file(WRITE "${PK_MELONDS_STAMP}" "${PK_MELONDS_IS}")
+endif()
+file(LOCK "${PK_MELONDS_LOCK}" RELEASE RESULT_VARIABLE PK_MELONDS_LOCKED)

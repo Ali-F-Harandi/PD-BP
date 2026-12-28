@@ -214,6 +214,7 @@ HACKS = [
     # Heart and Soul v2.0.6: ScriptContext_SetupScript 0x08208094 (its gScriptCmdTable at 0x08293BF0), the vanilla box
     # with the expansion's shinyModifier.
     ("HEART_AND_SOUL", "BPEE", 0, "heart_and_soul", (LAZARUS_BOOT, False), 0x08208095, 0x0203FF00, EXPANSION_WHOLE),
+    ("WISHES_V1_3_2", "BPEE", 0, "wishes_v1_3_2", ("wishes_v1_3_2.txt", False), 0x082021B5, 0x0203FC00, EXPANSION_WHOLE),
     ("TEAM_ROCKET", "BPEE", 0, TEAM_ROCKET, ("team_rocket_battle.txt", True), 0x080CEDC5, 0x0203F800, EXPANSION_WHOLE),
     # No ScriptContext_SetupScript found: walked encounters (imperium_battle's Route 101 grass).
     ("IMPERIUM", "BPEE", 0, "imperium", ("rhh_splash.txt", False), ("walk", None, 0x02037850, IMPERIUM_GRASS), 0x0203FF00),

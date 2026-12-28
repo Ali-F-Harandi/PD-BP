@@ -121,7 +121,7 @@ internal object SetNames {
 
     fun ability(g: SaveGameData, id: Int): String? = english(
         g.abilityName(id).takeIf { it.isNotBlank() && it != "-" && !it.startsWith("#") },
-        if (!retail(g)) null else if (gen3(g) && id == 77) "Air Lock" else if (gen3(g) && id == 76) "Cacophony" else abilities.getOrNull(id),
+        if (!retail(g) || id < 1) null else if (gen3(g) && id == 77) "Air Lock" else if (gen3(g) && id == 76) "Cacophony" else abilities.getOrNull(id),
     )
 
     fun item(g: SaveGameData, id: Int): String? = when {

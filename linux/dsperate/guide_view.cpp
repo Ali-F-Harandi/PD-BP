@@ -9,6 +9,7 @@
 #include <string_view>
 extern "C" {
 #include "pd_tables.h"
+#include "pd_area_ds.h"
 }
 
 namespace ds_guide_data {
@@ -70,6 +71,8 @@ DsWildRates ds_wild_rates(DsGame game,int month,bool soulSilver){
   if(const auto* b=ds_boundless(game))return {b->wildRates[season].data(),int(b->wildRates[season].size()/3)};
   switch(game){
     case DsGame::Platinum:return rates(ptRates0);
+    case DsGame::Diamond:return rates(diamondRates0);
+    case DsGame::Pearl:return rates(pearlRates0);
     case DsGame::Johto:return soulSilver?rates(ssRates0):rates(hgRates0);
     case DsGame::Black:{
       constexpr DsWildRates seasons[]={rates(blackRates0),rates(blackRates1),rates(blackRates2),rates(blackRates3)};
@@ -94,6 +97,7 @@ DsWildRates ds_wild_rates(DsGame game,int month,bool soulSilver){
 const std::vector<DsFlySpot>& ds_fly_spots(DsGame game){
   using namespace ds_guide_data;
   static const std::vector<DsFlySpot> platinum(std::begin(platinumFly),std::end(platinumFly));
+  static const std::vector<DsFlySpot> diamond(std::begin(diamondFly),std::end(diamondFly)); // Pearl's too
   static const std::vector<DsFlySpot> johto(std::begin(heartgoldFly),std::end(heartgoldFly));
   static const std::vector<DsFlySpot> black(std::begin(blackFly),std::end(blackFly));
   static const std::vector<DsFlySpot> white(std::begin(whiteFly),std::end(whiteFly));
@@ -101,6 +105,7 @@ const std::vector<DsFlySpot>& ds_fly_spots(DsGame game){
   static const std::vector<DsFlySpot> empty;
   switch(game){
     case DsGame::Platinum:return platinum;
+    case DsGame::Diamond:case DsGame::Pearl:return diamond;
     case DsGame::Johto:return johto;
     case DsGame::Black:return black;
     case DsGame::White:return white;
@@ -123,6 +128,8 @@ std::vector<DsGuideSpot> ds_guide_spots(DsGame game,int species,bool soulSilver)
   using namespace ds_guide_data;
   switch(game){
     case DsGame::Platinum:return spots(ptLocations,ptEncounters,game,species);
+    case DsGame::Diamond:return spots(diamondLocations,diamondEncounters,game,species);
+    case DsGame::Pearl:return spots(pearlLocations,pearlEncounters,game,species);
     case DsGame::Johto:return soulSilver?spots(ssLocations,ssEncounters,game,species):spots(hgLocations,hgEncounters,game,species);
     case DsGame::Black:return spots(blackLocations,blackEncounters,game,species);
     case DsGame::White:return spots(whiteLocations,whiteEncounters,game,species);
@@ -142,6 +149,8 @@ DsGuideHere ds_guide_here(DsGame game,int map,int hour,int month,bool soulSilver
   const int key=map*4+(ds_unova(game)?(month-1)%4:time);
   switch(game){
     case DsGame::Platinum:return here(ptLocations,ptEncounters,key);
+    case DsGame::Diamond:return here(diamondLocations,diamondEncounters,key);
+    case DsGame::Pearl:return here(pearlLocations,pearlEncounters,key);
     case DsGame::Johto:return soulSilver?here(ssLocations,ssEncounters,key):here(hgLocations,hgEncounters,key);
     case DsGame::Black:return here(blackLocations,blackEncounters,key);
     case DsGame::White:return here(whiteLocations,whiteEncounters,key);
@@ -176,6 +185,12 @@ void append_items(std::vector<GuideRow>& rows,const DsCompanion& s,
       else rows.push_back({name,"ITEMS",{},(item->hidden?"Hidden ":"Lying ")+where+".",done});
     }
   }
+}
+template<size_t N>
+std::vector<pd_area_ds_item> area_items(const AreaItem (&items)[N]){
+  std::vector<pd_area_ds_item> out;
+  for(const auto& i:items)if(i.flag)out.push_back({i.hidden,i.flag,i.item});
+  return out;
 }
 std::string area_key(const char* place){
   std::string key;
@@ -215,6 +230,7 @@ void authored_rows(std::vector<GuideRow>& rows,const DsCompanion& s,GuidePage pa
   if(page==GuidePage::WhereIs){
     switch(s.game){
       case DsGame::Platinum:append_tips(rows,s,ptWhere,area);break;
+      case DsGame::Diamond:case DsGame::Pearl:append_tips(rows,s,dpWhere,area);break;
       case DsGame::Johto:ss?append_tips(rows,s,ssWhere,area):append_tips(rows,s,hgWhere,area);break;
       case DsGame::Black:case DsGame::White:append_tips(rows,s,blackWhere,area);break;
       case DsGame::Black2:case DsGame::White2:append_tips(rows,s,black2Where,area);break;
@@ -223,6 +239,7 @@ void authored_rows(std::vector<GuideRow>& rows,const DsCompanion& s,GuidePage pa
   }else if(page==GuidePage::Tips){
     switch(s.game){
       case DsGame::Platinum:append_tips(rows,s,ptTips,area);break;
+      case DsGame::Diamond:case DsGame::Pearl:append_tips(rows,s,dpTips,area);break;
       case DsGame::Johto:ss?append_tips(rows,s,ssTips,area):append_tips(rows,s,hgTips,area);break;
       case DsGame::Black:case DsGame::White:append_tips(rows,s,blackTips,area);break;
       case DsGame::Black2:case DsGame::White2:append_tips(rows,s,black2Tips,area);break;
@@ -230,6 +247,7 @@ void authored_rows(std::vector<GuideRow>& rows,const DsCompanion& s,GuidePage pa
     }
   }else if(page==GuidePage::Stuck){
     if(s.game==DsGame::Platinum)append_tips(rows,s,ptStuck,area);
+    if(ds_diamond_pearl(s.game))append_tips(rows,s,dpStuck,area);
     if(s.game==DsGame::Johto)ss?append_tips(rows,s,ssStuck,area):append_tips(rows,s,hgStuck,area);
   }
 }
@@ -330,6 +348,7 @@ std::vector<GuideRow> ds_guide_rows(const DsCompanion& s,GuidePage page,bool sou
     if(s.eventFlags.empty())return {};
     switch(s.game){
       case DsGame::Platinum:return boss_rows(s,ptBossTeams,ptBossMons);
+      case DsGame::Diamond:case DsGame::Pearl:return boss_rows(s,dpBossTeams,dpBossMons);
       case DsGame::Johto:return boss_rows(s,hgBossTeams,hgBossMons);
       case DsGame::Black:return boss_rows(s,blackBossTeams,blackBossMons);
       case DsGame::White:return boss_rows(s,whiteBossTeams,whiteBossMons);
@@ -343,7 +362,7 @@ std::vector<GuideRow> ds_guide_rows(const DsCompanion& s,GuidePage page,bool sou
     authored_rows(rows,s,page,soulSilver);
     return rows;
   }
-  const auto place=area_key(ds_place(s.map,s.game));
+  const auto place=area_key(ds_place_english(s.map,s.game));
   authored_rows(rows,s,GuidePage::WhereIs,soulSilver,&place);
   authored_rows(rows,s,GuidePage::Stuck,soulSilver,&place);
   if(!rows.empty())rows.insert(rows.begin(),{"TO DO",{},{},{},false,true});
@@ -366,6 +385,7 @@ std::vector<GuideRow> ds_guide_rows(const DsCompanion& s,GuidePage page,bool sou
   const size_t itemsBegin=rows.size();
   switch(s.game){
     case DsGame::Platinum:append_items(rows,s,ptPlaces,ptItems);break;
+    case DsGame::Diamond:case DsGame::Pearl:append_items(rows,s,dpPlaces,dpItems);break;
     case DsGame::Johto:append_items(rows,s,hgPlaces,hgItems);break;
     case DsGame::Black:append_items(rows,s,blackPlaces,blackItems);break;
     case DsGame::White:append_items(rows,s,blackPlaces,whiteItems);break;
@@ -377,9 +397,21 @@ std::vector<GuideRow> ds_guide_rows(const DsCompanion& s,GuidePage page,bool sou
   return rows;
 }
 
+std::vector<pd_area_ds_item> ds_guide_area_items(DsGame game){
+  switch(game){
+    case DsGame::Platinum:return area_items(ptItems);
+    case DsGame::Diamond:case DsGame::Pearl:return area_items(dpItems);
+    case DsGame::Johto:return area_items(hgItems);
+    case DsGame::Black:return area_items(blackItems);
+    case DsGame::White:return area_items(whiteItems);
+    case DsGame::Black2:return area_items(black2Items);
+    case DsGame::White2:return area_items(white2Items);
+    default:return {};
+  }
+}
 int ds_guide_page_count(DsGame game){
   if(const auto* x3=ds_external_for(game))return x3->has_bosses()?2:1; // HERE and NEXT BOSS: no hand-written pages
-  return game==DsGame::Platinum || game==DsGame::Johto?int(GuidePage::Count):int(GuidePage::Stuck);
+  return ds_sinnoh(game) || game==DsGame::Johto?int(GuidePage::Count):int(GuidePage::Stuck);
 }
 
 void ds_guide_view(pd_ui* ui,pd_canvas* c,const DsCompanion& s,const std::vector<GuideRow>& entries,bool soulSilver){
@@ -391,7 +423,11 @@ void ds_guide_view(pd_ui* ui,pd_canvas* c,const DsCompanion& s,const std::vector
   if(page==GuidePage::Here){
     const auto* place=ds_place(s.map,s.game);
     title=*place=='?'?"THIS MAP":place;
-    for(char& ch:title)if(ch>='a' && ch<='z')ch-='a'-'A';
+    // Capitals, the European carts' accented letters with them.
+    for(size_t i=0;i<title.size();++i){
+      char& ch=title[i];const uint8_t c=ch;
+      if((ch>='a' && ch<='z') || (i && uint8_t(title[i-1])==0xc3 && c>=0xa0 && c<=0xbe && c!=0xb7))ch-='a'-'A';
+    }
     view.push_back({title.c_str(),
       entries.empty()?"Nothing listed for this area.":"Its buildings included. A ball = done.",
       nullptr,nullptr,false,true});

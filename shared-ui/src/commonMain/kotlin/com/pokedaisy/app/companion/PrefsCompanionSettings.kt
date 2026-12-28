@@ -167,6 +167,8 @@ class PrefsCompanionSettings(
     override fun setFfMode(mode: FfMode) { prefs.ffMode = mode; changed(Change.PLAYBACK) }
     override val ffMusicMode get() = prefs.ffMusicMode
     override fun setFfMusicMode(mode: FfMusicMode) { prefs.ffMusicMode = mode; changed(Change.PLAYBACK) }
+    override val ffSounds get() = prefs.ffSounds
+    override fun setFfSounds(on: Boolean) { prefs.ffSounds = on; changed(Change.PLAYBACK) }
     override val gameVolume get() = prefs.gameVolume
     override fun setGameVolume(percent: Int) { prefs.gameVolume = percent; changed(Change.PLAYBACK) }
     override val gameMuted get() = prefs.gameMuted

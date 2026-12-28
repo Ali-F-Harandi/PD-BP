@@ -334,12 +334,16 @@ static void read_save(void) {
     G.saveQuiet = 0;
 }
 
-static bool write_save(void) {
-    // The cartridge's real size once the game has used its save memory, never less than the file had (an 8 KB EEPROM
-    // reads as 512 bytes until the game uses it: gpSP 3D's sram_file_size).
+// The cartridge's real size once the game has used its save memory, never less than the file had (an 8 KB EEPROM
+// reads as 512 bytes until the game uses it: gpSP 3D's sram_file_size).
+static size_t save_size(void) {
     size_t size = gpsp_backup_size();
     if (size < G.loadedSize) size = G.loadedSize;
-    if (size > sizeof(gamepak_backup)) size = sizeof(gamepak_backup);
+    return size > sizeof(gamepak_backup) ? sizeof(gamepak_backup) : size;
+}
+
+static bool write_save(void) {
+    size_t size = save_size();
     if (!size) return true; // the game never touched its save memory: nothing to keep
     if (G.retryWait) return false;
     size_t trailer = G.hadTrailer ? GBA_RTC_TRAILER : 0;
@@ -387,6 +391,11 @@ static void track_save(void) {
     }
     G.saveQuiet += 4;
     if (G.saveQuiet >= SAVE_QUIET_FRAMES) write_save();
+}
+
+const uint8_t* pd_gpsp_save_data(size_t* len) {
+    *len = G.savePath[0] ? save_size() : 0;
+    return *len ? gamepak_backup : NULL;
 }
 
 int pd_gpsp_save_dirty(void) {

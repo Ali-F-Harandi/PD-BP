@@ -207,6 +207,7 @@ nationalToSpecies = 'pokedex.nationalToSpecies'
 entriesBySpecies = 'pokedex.entriesBySpecies'
 entryCategoryLen = 'pokedex.entryCategoryLen'
 entryCategoryPtr = 'pokedex.entryCategoryPtr'
+entryCategoryNames = 'pokedex.entryCategoryNames'
 entryHeightOff = 'pokedex.entryHeightOff'
 entryDescOff = 'pokedex.entryDescOff'
 descriptionPage2Off = 'pokedex.descriptionPage2Off'
@@ -677,6 +678,11 @@ set = { itemDescs = { preset = 'vanilla', base = 0x09E22290 } }
 [config.frlg_plus]
 name = 'FRLG_PLUS'
 parts = ['ram', 'foes', 'dex', 'guide', 'battle', 'icons', 'engine']
+
+# FireRed 1.0 rebuilt too, in three languages: FireRed's names, no guide or field calls of its own.
+[config.azul_agua]
+name = 'AZUL_AGUA'
+parts = ['ram', 'foes', 'dex', 'battle', 'icons', 'engine']
 
 [config.rocket_edition]
 name = 'ROCKET_EDITION'
@@ -1225,7 +1231,7 @@ parts = ['ram', 'foes', 'icons', 'battle', 'engine']
 
 [config.recordkeepers]
 name = 'RECORDKEEPERS'
-parts = ['ram', 'foes', 'icons', 'engine']
+parts = ['ram', 'foes', 'icons', 'battle', 'engine']
 
 [config.oops_all_eevees]
 name = 'OOPS_ALL_EEVEES'

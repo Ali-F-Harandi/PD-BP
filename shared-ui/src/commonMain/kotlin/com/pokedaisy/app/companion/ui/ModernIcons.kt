@@ -80,6 +80,8 @@ enum class ModernGlyph(val top: Color, val low: Color) {
     LAND(Color(0xFF7CC8FF), Color(0xFF2F86E0)),
     FLASH(Color(0xFFFFD866), Color(0xFFE09C14)),
     GRASS(Color(0xFF7ADB86), Color(0xFF2F8A3E)),
+    GAME_SAVE(Color(0xFF7FB2FF), Color(0xFF3D6FE0)),
+    GAME_CLOCK(Color(0xFF8FB4FF), Color(0xFF3F66C8)),
     STATE_SAVE(Color(0xFFCB96F4), Color(0xFF8A48D6)),
     STATE_LOAD(Color(0xFFCB96F4), Color(0xFF8A48D6)),
     FAST(Color(0xFFFFAE5C), Color(0xFFEE6A1E)),
@@ -330,6 +332,12 @@ fun DrawScope.drawGlyph(glyph: ModernGlyph, c: Color) {
             path { m(9.5f, 20f); q(9f, 11f, 3.5f, 8f); q(3.5f, 16f, 6.5f, 20f) }
             path { m(9.5f, 20f); q(9.5f, 10f, 12f, 4f); q(14.5f, 10f, 14.5f, 20f) }
             path { m(14.5f, 20f); q(15f, 11f, 20.5f, 8f); q(20.5f, 16f, 17.5f, 20f); l(6.5f, 20f) }
+        }
+        ModernGlyph.GAME_SAVE -> {
+            // A disk: its cut corner, the shutter and the label.
+            path { m(5f, 4f); l(16f, 4f); l(20f, 8f); l(20f, 20f); l(4f, 20f); l(4f, 5f); q(4f, 4f, 5f, 4f) }
+            path { m(8f, 4f); l(8f, 9f); l(15f, 9f); l(15f, 4f) }
+            path { m(7.5f, 20f); l(7.5f, 13.5f); l(16.5f, 13.5f); l(16.5f, 20f) }
         }
         ModernGlyph.STATE_SAVE, ModernGlyph.STATE_LOAD -> {
             // A tray, an arrow into it (or out of it).
@@ -631,7 +639,7 @@ fun DrawScope.drawGlyph(glyph: ModernGlyph, c: Color) {
             q(13.5f, 4.5f, 16.5f, 4.5f); q(21f, 4.5f, 21f, 9f); q(21f, 14.5f, 12f, 20.5f); close()
         }
         ModernGlyph.LOCK -> { rrect(5f, 10.5f, 14f, 10f, 2.5f); path { m(8f, 10.5f); l(8f, 7.5f); q(8f, 3.5f, 12f, 3.5f); q(16f, 3.5f, 16f, 7.5f); l(16f, 10.5f) } }
-        ModernGlyph.CLOCK -> { circle(12f, 12f, 9f, fill = false); line(12f, 12f, 12f, 7f); line(12f, 12f, 15.5f, 14f) }
+        ModernGlyph.CLOCK, ModernGlyph.GAME_CLOCK -> { circle(12f, 12f, 9f, fill = false); line(12f, 12f, 12f, 7f); line(12f, 12f, 15.5f, 14f) }
         ModernGlyph.CURSOR_LEFT -> path(fill = true) { m(17f, 4f); l(17f, 20f); l(6f, 12f); close() }
         ModernGlyph.CURSOR_RIGHT -> path(fill = true) { m(7f, 4f); l(7f, 20f); l(18f, 12f); close() }
         ModernGlyph.ROTATE -> {

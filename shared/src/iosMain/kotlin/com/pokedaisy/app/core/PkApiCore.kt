@@ -113,6 +113,8 @@ import com.pokedaisy.app.core.pkapi.pk_nds_rom_revision
 import com.pokedaisy.app.core.pkapi.pk_nds_scale
 import com.pokedaisy.app.core.pkapi.pk_nds_set_cheats
 import com.pokedaisy.app.core.pkapi.pk_nds_set_cpu_boost
+import com.pokedaisy.app.core.pkapi.pk_nds_set_slot2
+import com.pokedaisy.app.core.pkapi.pk_nds_slot2_save
 import com.pokedaisy.app.core.pkapi.pk_nds_set_battle_zoom
 import com.pokedaisy.app.core.pkapi.pk_nds_set_draw
 import com.pokedaisy.app.core.pkapi.pk_nds_set_exp_share
@@ -136,6 +138,7 @@ import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.COpaquePointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.allocArray
@@ -451,6 +454,25 @@ object PkApiCore : EmulatorCore, RomOptionPatcher, GameCalls, FlightCore, Follow
 
     /** Whether the last [runFrame] actually drew its frame. Emu thread. */
     val ndsFrameDrawn: Boolean get() = pk_nds_active() && pk_nds_frame_drawn()
+
+    /** GBA SLOT: the GBA game in the DS's Slot 2 from the next [start] on; null = empty. Emu thread. */
+    fun ndsSetSlot2(rom: ByteArray?, save: ByteArray?) {
+        if (rom == null || rom.isEmpty()) { pk_nds_set_slot2(null, 0u, null, 0u); return }
+        rom.usePinned { r ->
+            val from = r.addressOf(0).reinterpret<UByteVar>()
+            if (save == null || save.isEmpty()) pk_nds_set_slot2(from, rom.size.toULong(), null, 0u)
+            else save.usePinned { pk_nds_set_slot2(from, rom.size.toULong(), it.addressOf(0).reinterpret<UByteVar>(), save.size.toULong()) }
+        }
+    }
+
+    private val slot2Bytes by lazy { ByteArray(0x20000 + 0x1000) }
+
+    /** The GBA save as the DS game left it, once, when it's done with it and its own is on the disk; else null. Emu thread. */
+    fun ndsSlot2Save(): ByteArray? {
+        if (!pk_nds_active()) return null
+        val n = slot2Bytes.usePinned { pk_nds_slot2_save(it.addressOf(0).reinterpret<UByteVar>(), slot2Bytes.size.toULong()) }.toInt()
+        return if (n > 0) slot2Bytes.copyOf(n) else null
+    }
 
     /** DS CPU BOOST (2x ARM9 clock). Emu thread. */
     fun ndsCpuBoost(on: Boolean) {

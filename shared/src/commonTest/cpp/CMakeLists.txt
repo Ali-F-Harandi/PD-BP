@@ -18,6 +18,11 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/melonds/src/NDS.h
     target_link_libraries(pk_nds_frame_test PRIVATE pk_nds)
     add_test(NAME pk_nds_frame COMMAND pk_nds_frame_test)
     set_tests_properties(pk_nds_frame PROPERTIES TIMEOUT 30)
+    # With a DS ROM and a copy of a save as arguments it runs the core too (by hand: no ROM in CI).
+    add_executable(pk_nds_slot2_test pk_nds_slot2_test.cpp)   # HeartGold, a save's copy, a GBA game and its save
+    target_link_libraries(pk_nds_slot2_test PRIVATE pk_nds)
+    add_test(NAME pk_nds_slot2 COMMAND pk_nds_slot2_test)
+    set_tests_properties(pk_nds_slot2 PROPERTIES TIMEOUT 30)
 endif()
 
 add_executable(pk_api_test pk_api_test.c)
@@ -46,6 +51,11 @@ add_executable(pk_state_test pk_state_test.c)
 target_link_libraries(pk_state_test PRIVATE pk_api)
 add_test(NAME pk_state COMMAND pk_state_test "${CMAKE_CURRENT_BINARY_DIR}")
 set_tests_properties(pk_state PROPERTIES FIXTURES_REQUIRED diagnostics TIMEOUT 60)
+
+add_executable(pk_gb_clock_test pk_gb_clock_test.c)
+target_link_libraries(pk_gb_clock_test PRIVATE pk_api)
+add_test(NAME pk_gb_clock COMMAND pk_gb_clock_test "${CMAKE_CURRENT_BINARY_DIR}")
+set_tests_properties(pk_gb_clock PROPERTIES FIXTURES_REQUIRED diagnostics TIMEOUT 60)
 
 add_executable(pk_rewind_api_test pk_rewind_api_test.c)
 target_link_libraries(pk_rewind_api_test PRIVATE pk_api)

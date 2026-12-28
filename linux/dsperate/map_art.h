@@ -15,7 +15,7 @@ struct DsMapArt {
 DsMapArt ds_map_art(const std::vector<uint8_t>& rom,DsGame game=DsGame::Platinum);
 void ds_map_update(DsMapArt&,const DsCompanion&);
 int ds_map_section(int x,int y);
-const char* ds_map_name(int section);
+const char* ds_map_name(int section,DsGame game=DsGame::Platinum); // in the running cart's own words
 
 // First 32x32 frame per national species; zero pixels are transparent.
 std::vector<std::vector<uint32_t>> ds_party_icons(const std::vector<uint8_t>& rom,DsGame game=DsGame::Platinum);

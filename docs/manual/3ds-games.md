@@ -90,7 +90,7 @@ lists them by date, and the save you have now is backed up first. A backup you [
 name](saves.md#name-a-backup-to-keep-it) there stays until you delete it.
 
 A 3DS game's library menu has no `SAVE FOLDER` or `LINK PLAY`: neither works for 3DS games yet. `CHEATS` is there: see
-[Cheats](cheats.md#3ds-games). On Android, `SAVE EDITOR` opens the save of every game in the table above but X Legacy and
+[Cheats](cheats.md#3ds-games). `SAVE EDITOR` in the library's `TOOLS` opens the save of every game in the table above but X Legacy and
 Y Legacy (see [Save editor and save trades](save-trade.md#3ds-games)).
 
 ### A copy you can edit

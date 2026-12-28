@@ -87,8 +87,10 @@ object DsWildRates {
     }
 
     /** EXP SHARE's answer for [ExpShare.dsFind]'s `hack`: a hack on a retail header whose battle EXP code isn't proven the
-     * retail cart's ([DsRetailCode]: Heartfelt Gold's is its own engine's). */
+     * retail cart's ([DsRetailCode]: Heartfelt Gold's is its own engine's), or a cart never seen here whose own file doesn't
+     * have the routine where it should be ([DsExpRoutine]: German Platinum). */
     fun expShareUnproven(path: Path, code: String, revision: Int?): Boolean =
+        DsExpRoutine.UNSEEN_CARTS[code to (revision ?: 0)]?.let { !DsExpRoutine.at(path, it) } == true ||
         isBattleHack(path, code) && DsHelper.EXP !in DsRetailCode.proven(path, code, revision)
 
     /** Whether [game] is a DS game whose Repel step counter offset is known (Platinum, HG/SS, B/W/B2/W2). */
@@ -187,7 +189,7 @@ object DsWildRates {
     /** Lazy wild-encounter rate loader for retail carts and language ports by 4-character DS cart code. */
     fun retailResolverForCode(code: String): (() -> IntArray)? = when (code) {
         "CPUE", "CPUF" -> PLATINUM_WORLD::wildRates
-        // Diamond / Pearl (USA): from pret/pokediamond (scripts/gen_dp_field_tables.py), no GUIDE world of theirs yet.
+        // Diamond / Pearl (USA): from pret/pokediamond (scripts/gen_dp_field_tables.py), the rates [DIAMOND_WORLD] / [PEARL_WORLD] have too.
         "ADAE" -> ({ DIAMOND_WILD_RATES })
         "APAE" -> ({ PEARL_WILD_RATES })
         "IPKE", "IPKD", "IPKF" -> HEARTGOLD_WORLD::wildRates
@@ -196,7 +198,8 @@ object DsWildRates {
         "IRAO", "IRAF" -> ({ WHITE_WORLD.wildRateWords() })
         "IREO" -> ({ BLACK2_WORLD.wildRateWords() })
         "IRDO" -> ({ WHITE2_WORLD.wildRateWords() })
-        else -> when (DsPorts.byCode(code)?.kind) {
+        else -> if (DsPorts.isDiamondPearl(code)) ({ if (DsPorts.isPearl(code)) PEARL_WILD_RATES else DIAMOND_WILD_RATES })
+        else when (DsPorts.byCode(code)?.kind) {
             GameKind.PLATINUM -> PLATINUM_WORLD::wildRates
             GameKind.HEARTGOLD -> HEARTGOLD_WORLD::wildRates
             GameKind.SOULSILVER -> SOULSILVER_WORLD::wildRates

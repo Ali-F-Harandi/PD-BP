@@ -255,11 +255,12 @@ def check_limits(limits, compat, builds):
 
 
 def check_ds(ds):
-    """The DS carts the desktop's companion reads: the seven US bases and the language ports it was generated with."""
+    """The DS carts the desktop's companion reads: the nine US bases and the language ports it was generated with."""
     ports = re.search(r"Port ports\[\] = \{(.*?)\};", read("linux/dsperate/data_gen.h"), re.S).group(1)
-    known = {"CPUE", "IPKE", "IPGE", "IRBO", "IRAO", "IREO", "IRDO"} | set(re.findall(r'"([A-Z0-9]{4})"', ports))
-    if known != set(ds["carts"]):
-        bad("platforms.toml", f"ds-companion's carts are {sorted(known)} in linux/dsperate (data_gen.h), not {sorted(ds['carts'])}")
+    known = {"CPUE", "IPKE", "IPGE", "IRBO", "IRAO", "IREO", "IRDO", "ADAE", "APAE"} | set(re.findall(r'"([A-Z0-9]{4})"', ports))
+    listed = [*ds["carts"], *ds["part"]]
+    if known != set(listed) or len(listed) != len(known):
+        bad("platforms.toml", f"ds-companion's carts are {sorted(known)} in linux/dsperate (data_gen.h), not {sorted(listed)}")
 
 
 def check_downloads(devices):

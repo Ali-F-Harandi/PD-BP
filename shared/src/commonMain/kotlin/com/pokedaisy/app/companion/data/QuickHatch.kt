@@ -196,6 +196,30 @@ val GEN4_QUICK_HATCH_CARTS: Map<Pair<String, Int>, Gen4Hatch> = mapOf(
     ("IPGE" to 10) to HEARTGOLD_HATCH,
     ("ADAE" to 5) to DIAMOND_PEARL_HATCH,
     ("APAE" to 5) to DIAMOND_PEARL_HATCH,
+    // Europe's English carts: the USA ones' code whole.
+    ("ADAE" to 13) to DIAMOND_PEARL_HATCH,
+    ("APAE" to 13) to DIAMOND_PEARL_HATCH,
+    // Italian (2026-12-25): the same saves; an Egg hatched on each cart.
+    ("CPUI" to 0) to PLATINUM_HATCH,
+    ("ADAI" to 5) to DIAMOND_PEARL_HATCH,
+    ("APAI" to 5) to DIAMOND_PEARL_HATCH,
+    // French, Spanish and German (2026-12-27): the same again.
+    ("ADAF" to 5) to DIAMOND_PEARL_HATCH,
+    ("APAF" to 5) to DIAMOND_PEARL_HATCH,
+    ("ADAS" to 5) to DIAMOND_PEARL_HATCH,
+    ("APAS" to 5) to DIAMOND_PEARL_HATCH,
+    ("ADAD" to 5) to DIAMOND_PEARL_HATCH,
+    ("APAD" to 5) to DIAMOND_PEARL_HATCH,
+    // Korean (2026-12-27).
+    ("ADAK" to 0) to DIAMOND_PEARL_HATCH,
+    ("APAK" to 0) to DIAMOND_PEARL_HATCH,
+    // Japanese (2026-12-27): every revision here.
+    ("ADAJ" to 0) to DIAMOND_PEARL_HATCH,
+    ("ADAJ" to 5) to DIAMOND_PEARL_HATCH,
+    ("APAJ" to 0) to DIAMOND_PEARL_HATCH,
+    ("APAJ" to 1) to DIAMOND_PEARL_HATCH,
+    ("APAJ" to 5) to DIAMOND_PEARL_HATCH,
+    ("APAJ" to 6) to DIAMOND_PEARL_HATCH,
 )
 
 /**

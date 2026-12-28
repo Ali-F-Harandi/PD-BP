@@ -98,7 +98,7 @@ Play for a while and it fills in. If you'd rather always hear something, set `FF
 
 The game is running faster than normal. Above `1×`, `FF MUSIC` on `STEADY` (the default) plays the song alone, without the game's own sounds. `GAME SPEED` is kept for each game, and the `SPEED CYCLE` hotkey changes it, so one press by mistake is enough to leave a game at `1.5×`.
 
-Set `GAME SPEED` back to `1×` in the companion's `SETTINGS`, and turn fast-forward off if it's on. To hear every sound at a higher speed, set `FF MUSIC` to `SPED-UP`.
+Set `GAME SPEED` back to `1×` in the companion's `SETTINGS`, and turn fast-forward off if it's on. To hear every sound at a higher speed, set `FF MUSIC` to `SPED-UP`. In a Game Boy game on Android you can also keep `STEADY` and turn on `FF SOUNDS`, in `SPEED OPTIONS`.
 
 ## The game feels choppy or the device runs hot
 

@@ -31,7 +31,7 @@ MapHead head(const DsCompanion& s,const DsMapArt& art){
 const char* map_label(const DsCompanion& s,int x,int y){
   if(const auto* x3=ds_external_for(s.game))return x3->map_label(x,y);
   using namespace pd_ds_data;
-  if(s.game==DsGame::Platinum)return ds_map_name(ds_map_section(x,y));
+  if(ds_sinnoh(s.game))return ds_map_name(ds_map_section(x,y),s.game);
   if(s.game==DsGame::Johto&&x>=0&&x<47&&y>=0&&y<20){
     const unsigned id=pgGrid[y*47+x];
     return id<std::size(pgPlaces)?pgPlaces[id]:"";
@@ -51,6 +51,22 @@ void map_head(pd_canvas* c,const DsCompanion& s,const DsMapArt& art,int x,int y)
     if(p>>24)pd_fill(c,x-sprite.size/2+col,y-sprite.size/2+row,1,1,p&0xffffff);
   }
 }
+}
+
+const std::vector<uint32_t>* ds_map_head(const DsCompanion& s,const DsMapArt& art,int* size){
+  const auto h=head(s,art);
+  *size=h.size;
+  return h.pixels && h.pixels->size()==size_t(h.size)*h.size?h.pixels:nullptr;
+}
+
+int ds_map_place(DsGame game,int x,int y){
+  if(x<0 || y<0)return -1;
+  if(ds_sinnoh(game))return ds_map_section(x,y);
+  if(ds_unova(game)){
+    const auto points=ds_map_points(game);
+    for(size_t i=0;i<points.count;++i)if(const int* p=points.row(i);p[2]/8==x && p[3]/8==y)return p[1];
+  }
+  return -1;
 }
 
 DsMapPosition ds_map_cursor_max(DsGame game){
@@ -80,7 +96,7 @@ DsMapPosition ds_map_position(const DsCompanion& s){
   if(const auto* x3=ds_external_for(s.game))return x3->map_position(s);
   using namespace pd_ds_data;
   if(s.mapX<0||s.mapY<0)return {};
-  if(s.game==DsGame::Platinum)return {int(mapOriginX)+s.mapX*int(mapTile)+3,int(mapOriginY)+s.mapY*int(mapTile)+3};
+  if(ds_sinnoh(s.game))return {int(mapOriginX)+s.mapX*int(mapTile)+3,int(mapOriginY)+s.mapY*int(mapTile)+3};
   if(ds_unova(s.game)){
     const int* p=ds_map_points(s.game).of_zone(s.map);
     return p?DsMapPosition{p[2],p[3]}:DsMapPosition{};
@@ -89,14 +105,17 @@ DsMapPosition ds_map_position(const DsCompanion& s){
 }
 
 // [region]: the other half of a map drawn half at a time, null for a map drawn whole.
-static void map_actions(pd_canvas* c,pd_map_viewport view,int selected,std::vector<ds_touch_hit>* hits,const char* region){
-  const int y=view.y+20;
-  const char* labels[]={"PLACES","ME",region};
-  const int ids[]={DS_HIT_MAP_PLACES,DS_HIT_MAP_ME,DS_HIT_MAP_REGION};
+// [area]: AREA MAP in a row of its own under them.
+static void map_actions(pd_canvas* c,pd_map_viewport view,int selected,std::vector<ds_touch_hit>* hits,const char* region,bool area){
+  const char* labels[]={"PLACES","ME",region,"AREA MAP"};
+  const int ids[]={DS_HIT_MAP_PLACES,DS_HIT_MAP_ME,DS_HIT_MAP_REGION,DS_HIT_MAP_AREA};
+  const int last=region?2:1;
   int right=view.x+view.w-4;
-  for(int i=region?2:1;i>=0;--i){
-    const int w=pd_text_width(labels[i])+16,x=right-w;
-    right=x-4;
+  if(selected>last)selected=3;
+  for(int i=area?3:last;i>=0;i=i==3?last:i-1){
+    const int y=view.y+(i==3?46:20);
+    const int w=pd_text_width(labels[i])+16,x=(i==3?view.x+view.w-4:right)-w;
+    if(i!=3)right=x-4;
     pd_title_box(c,x,y,w,22,selected==i?PD_ROW_SELECTED:PD_TITLE_FILL);
     if(selected==i)pd_fill(c,x+3,y+18,w-6,2,PD_VALUE);
     pd_text(c,x+8,pd_text_y(y,22),labels[i],selected==i?PD_VALUE:PD_TITLE_TEXT,PD_TITLE_SHADOW);
@@ -107,7 +126,7 @@ static void map_actions(pd_canvas* c,pd_map_viewport view,int selected,std::vect
 DsMapPosition ds_map_cell_at(DsGame game,const DsMapArt& art,DsMapViewport view,int x,int y){
   if(view.w<=0||view.h<=0||art.width<=0||art.height<=0)return {};
   int tile=8,originX=0,originY=0;
-  if(game==DsGame::Platinum){tile=int(pd_ds_data::mapTile);originX=int(pd_ds_data::mapOriginX);originY=int(pd_ds_data::mapOriginY);}
+  if(ds_sinnoh(game)){tile=int(pd_ds_data::mapTile);originX=int(pd_ds_data::mapOriginX);originY=int(pd_ds_data::mapOriginY);}
   const int px=view.left+(x-view.x)*(view.width?view.width:art.width)/view.w, py=(y-view.y)*art.height/view.h;
   const auto bounds=ds_map_cursor_max(game);
   DsMapPosition cell;
@@ -117,7 +136,7 @@ DsMapPosition ds_map_cell_at(DsGame game,const DsMapArt& art,DsMapViewport view,
 }
 
 DsMapViewport ds_map_view(pd_canvas* c,const DsCompanion& s,const DsMapArt& art,int mapX,int mapY,int action,
-                            std::vector<ds_touch_hit>* hits){
+                            std::vector<ds_touch_hit>* hits,bool area){
   ds_companion_backdrop(c,s.game,PD_TAB_MAP);
   if(!has_art(art)){pd_ui_map_view(c,nullptr);return {};}
   auto pixels=art.background;
@@ -126,10 +145,10 @@ DsMapViewport ds_map_view(pd_canvas* c,const DsCompanion& s,const DsMapArt& art,
   if(player.x>=0&&player.y>=0)map_head(&page,s,art,player.x,player.y);
   const char* label=map_label(s,mapX,mapY);
   if(!*label&&mapX==s.mapX&&mapY==s.mapY)label=ds_place(s.map,s.game);
-  const bool platinum=s.game==DsGame::Platinum;
-  const int tile=platinum?pd_ds_data::mapTile:8;
-  const int x=mapX<0?-1:mapX*tile+(platinum?int(pd_ds_data::mapOriginX):0);
-  const int y=mapY<0?-1:mapY*tile+(platinum?int(pd_ds_data::mapOriginY):0);
+  const bool sinnoh=ds_sinnoh(s.game);
+  const int tile=sinnoh?pd_ds_data::mapTile:8;
+  const int x=mapX<0?-1:mapX*tile+(sinnoh?int(pd_ds_data::mapOriginX):0);
+  const int y=mapY<0?-1:mapY*tile+(sinnoh?int(pd_ds_data::mapOriginY):0);
   if(ds_external_look(s.game)>=0&&x>=0&&y>=0){ // a 3DS game's: the companion's own, four white corners round the cell
     const bool me=mapX==s.mapX&&mapY==s.mapY&&player.x>=0;
     const int cx=me?player.x:x+tile/2,cy=me?player.y:y+tile/2,half=me?13:8;
@@ -160,7 +179,7 @@ DsMapViewport ds_map_view(pd_canvas* c,const DsCompanion& s,const DsMapArt& art,
     art.cursor.empty()?x-left:-1,art.cursor.empty()?y:-1,tile,tile};
   const DsMapViewport view{pd_ui_map_view(c,&source),left,width};
   ds_touch_add(hits,view.x,view.y,view.w,view.h,DS_HIT_MAP);
-  map_actions(c,view,action,hits,halves?left?"UNOVA":"JOHTO":nullptr);
+  map_actions(c,view,action,hits,halves?left?"UNOVA":"JOHTO":nullptr,area);
   return view;
 }
 

@@ -24,10 +24,11 @@ object PlaybackPolicy {
     fun muteFastAudio(speed: Float, mode: FfMusicMode): Boolean = mode == FfMusicMode.OFF && speed > 1f
 
     /** What [speed] leaves of the game's sound (English, for tr), null at 1x and where its own sound plays: a game left at
-     * 1.5x came back with its music alone, and players took the missing battle sounds for a bug (four reports, 1.7.0 / 1.7.1). */
-    fun soundNote(speed: Float, mode: FfMusicMode): String? = when {
+     * 1.5x came back with its music alone, and players took the missing battle sounds for a bug (four reports, 1.7.0 / 1.7.1).
+     * [effects]: FF SOUNDS plays them over STEADY's song. */
+    fun soundNote(speed: Float, mode: FfMusicMode, effects: Boolean = false): String? = when {
         speed < 1f || muteFastAudio(speed, mode) -> tk("No sound at this speed")
-        speed > 1f && mode == FfMusicMode.STEADY -> tk("Music only, no game sounds")
+        speed > 1f && mode == FfMusicMode.STEADY && !effects -> tk("Music only, no game sounds")
         else -> null
     }
 

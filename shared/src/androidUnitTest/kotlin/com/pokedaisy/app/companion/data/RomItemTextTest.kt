@@ -98,6 +98,8 @@ class RomItemTextTest {
         Case("Pokemon Rhythm (v1.7.1).gba", GameKind.RHYTHM, NATIVE_RHYTHM_V1_7_1, mapOf(13 to "20 points")),
         Case("Pokemon Oops All Eevees (v1.3.2).gba", GameKind.OOPS_ALL_EEVEES, NATIVE_OOPS_ALL_EEVEES, mapOf(13 to "20 points")),
         Case("Pokemon FireRed & LeafGreen+ (v1.5.1).gba", GameKind.FIRERED, NATIVE_FRLG_PLUS, mapOf(13 to "wound medicine")),
+        // 80-byte records with three languages' texts: the English one.
+        Case("Pokemon Azul Agua (Beta 1.4).gba", GameKind.FIRERED, NATIVE_AZUL_AGUA, mapOf(13 to "20 points")),
         Case("Pokemon Pisces (v1.5.4).gba", GameKind.PISCES, NATIVE_PISCES, mapOf(28 to "treating wounds")),
         Case("Pokemon Azoth (Beta 33) (English).gba", GameKind.AZOTH, NATIVE_AZOTH, mapOf(13 to "20")),
         Case("Pokemon Azoth (Beta 32) (English).gba", GameKind.AZOTH, NATIVE_AZOTH, mapOf(13 to "20")),

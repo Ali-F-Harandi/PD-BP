@@ -133,6 +133,9 @@ object ShinyOdds {
         // Dreamstone Mysteries: its own 1 in 256 (GetBoxMonData's MON_DATA_IS_SHINY at 0x081A40B2: shiny value <= 0xFF, XOR
         // the shinyModifier bit, Lazarus's code with 0xFF for 0xF); read off the ROM, tried on a device (expansion)
         "20e91aecb3243eea7cd610659846f37062f5d709" to 256,
+        // Wishes of Tomorrow: the same rule (SetBoxMonData's MON_DATA_IS_SHINY at 0x081B945C: shiny value <= 0xFF, the
+        // shinyModifier the rest: HNS_PARTY_MON)
+        "4a0eb6afb076aad32deadf8531da8dc8d2929cbf" to 256, // Wishes of Tomorrow v1.3.2 (its own 1 in 256) (expansion)
         "06e79d12afa578db97c23c1f7ba771fe2f8fe905" to 16, // Super Mariomon v1.5.2 (expansion)
         "831fe0f97301f17b24a9cd4a64ef0520835c4dde" to 16, // Super Mariomon v1.5.1 (expansion)
         "c2ee8cc6b0a80bde0f4fb0d4a2e1fb984bccec77" to 16, // Super Mariomon v1.4.2 (expansion)
@@ -325,6 +328,7 @@ object ShinyOdds {
         "3fa8e61ec1727cc51540c54677623f736a446e1b", // Too Many Types 2 v1.5.2
         "1d20091c4d936f5eb122db8780554dd0829ffb63", // Emerald Imperium v1.3.1
         "20e91aecb3243eea7cd610659846f37062f5d709", // Dreamstone Mysteries
+        "4a0eb6afb076aad32deadf8531da8dc8d2929cbf", // Wishes of Tomorrow v1.3.2
         "06e79d12afa578db97c23c1f7ba771fe2f8fe905", // Super Mariomon v1.5.2
         "831fe0f97301f17b24a9cd4a64ef0520835c4dde", // Super Mariomon v1.5.1
         "c2ee8cc6b0a80bde0f4fb0d4a2e1fb984bccec77", // Super Mariomon v1.4.2

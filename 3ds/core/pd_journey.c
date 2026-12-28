@@ -1,7 +1,9 @@
 #include "pd_journey.h"
 
+#include <stdio.h>
 #include <string.h>
 
+#include "pd_ctr_save.h"
 #include "pd_ds_cart.h"
 #include "pd_ds_save.h"
 #include "pd_save.h"
@@ -218,7 +220,7 @@ static void ds_left(struct pd_journey_day_care* d, const struct ds* ds, const ui
     l->species = m.species;
     l->level = pd_ds_level_for(data.growth, m.exp);
     l->levelNow = pd_ds_level_for(data.growth, walked(m.exp, steps));
-    memcpy(l->name, m.nickname, sizeof l->name);
+    snprintf(l->name, sizeof l->name, "%s", m.nickname);
 }
 
 static void ds_roamer(struct pd_journey* j, const struct ds* ds, const uint8_t* r) {
@@ -403,4 +405,70 @@ void pd_journey_gb(struct pd_journey* j, struct pd_gbs* s) {
         }
         if (t->count) j->teams++;
     }
+}
+
+// --- X to Alpha Sapphire, found on five saves: a Day Care's slots (in use, the steps, the record), Omega Ruby / Alpha Sapphire's
+// second one, and the Hall of Fame's sixteen teams: the first win for good, then the last fifteen. Sun and later: not checked. ---
+
+static void ctr_left(struct pd_journey_day_care* d, const struct pd_ctr_cart* c, const uint8_t* at) {
+    struct pd_ctr_mon m;
+    if (u32(at) != 1) return;
+    pd_ctm_read(at + 8, &m);
+    const int sp = pd_ctm_species(&m);
+    if (pd_ctm_empty(&m) || pd_ctm_bad(&m) || !pd_ctr_species_name(c, sp)) return;
+    struct pd_journey_left* l = &d->mons[d->count++];
+    l->species = sp;
+    l->level = l->levelNow = pd_ctm_level(c, &m);
+    const uint32_t steps = u32(at + 4), now = pd_ctm_exp(&m) + (steps < 0xFFFFFF ? steps : 0xFFFFFF);
+    while (l->levelNow < 100 && pd_ctr_exp_for(c, sp, l->levelNow + 1) <= now) l->levelNow++;
+    pd_ctm_nickname(&m, l->name, sizeof l->name);
+}
+
+bool pd_journey_ctr(struct pd_journey* j, const struct pd_ctr_save* s) {
+    enum { MON = 0x48, TEAM = 0x1B4, WINS = 16 };
+    start(j);
+    j->nationalIds = true;
+    const enum pd_ctr_kind kind = s->l->kind;
+    if (kind != PD_CTR_XY && kind != PD_CTR_ORAS) return false;
+    const bool hoenn = kind == PD_CTR_ORAS;
+    for (int i = 0; i < (hoenn ? 2 : 1); i++) {
+        struct pd_journey_day_care* d = &j->dayCare[j->dayCares++];
+        d->name = !hoenn ? NULL : i ? "BATTLE RESORT" : "ROUTE 117";
+        for (int k = 0; k < 2; k++) ctr_left(d, s->cart, s->d + (!hoenn ? 0x1B200 : i ? 0x1BDF0 : 0x1BC00) + k * 0xF0);
+    }
+    struct pd_journey_team first = { 0 };
+    bool again = false; // the first win is kept twice until fifteen later ones push it out of the rest
+    for (int i = 0; i < WINS; i++) {
+        const uint8_t* o = s->d + (hoenn ? 0x19E00 : 0x19400) + i * TEAM;
+        // The win's number (from 0), the year, the month and the day; the top bit says it's there.
+        const uint32_t v = u32(o + 6 * MON);
+        struct pd_journey_team t = { 0 };
+        if (!(v >> 31)) continue;
+        for (int m = 0; m < 6; m++) {
+            const uint8_t* b = o + m * MON;
+            const char* name = pd_ctr_species_name(s->cart, (int) u16(b));
+            const uint32_t w = u32(b + 0x14);
+            if (!name) continue;
+            struct pd_journey_fame_mon* f = &t.mons[t.count++];
+            f->species = (uint16_t) u16(b);
+            f->level = w >> 7 & 0x7F;
+            f->shiny = w >> 14 & 1;
+            pd_ctr_text(b + 0x18, 12, f->name, sizeof f->name);
+            if (!f->name[strspn(f->name, " ")]) snprintf(f->name, sizeof f->name, "%s", name);
+        }
+        if (!t.count) continue;
+        const int mo = v >> 22 & 15, day = v >> 26 & 31;
+        if (mo >= 1 && mo <= 12 && day >= 1) t.year = 2000 + (int) (v >> 14 & 0xFF), t.month = mo, t.day = day;
+        t.number = i ? (int) (v & 0x3FFF) : 1;
+        if (!i) {
+            first = t;
+            continue;
+        }
+        again |= t.number == 1;
+        int at = j->teams++;
+        for (; at && j->team[at - 1].number < t.number; at--) j->team[at] = j->team[at - 1];
+        j->team[at] = t;
+    }
+    if (first.count && !again) j->team[j->teams++] = first;
+    return true;
 }

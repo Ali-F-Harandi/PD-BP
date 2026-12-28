@@ -20,7 +20,11 @@ class GameQuickActionsTest {
     private val used = mutableListOf<Int>()
     private var openedPc = 0
     private var itemResult: ((ItemUseOutcome) -> Unit)? = null
+    private var hasSave = false
+    private var saving: ((GameSaveResult) -> Unit)? = null
     private val item = object : ItemUse {
+        override fun canSaveGame() = hasSave
+        override fun saveGame(done: (GameSaveResult) -> Unit) { saving = done }
         override fun canPc() = hasPc
         override fun canUse(itemId: Int) = itemId == 86
         override fun use(itemId: Int, done: (ItemUseOutcome) -> Unit) { used += itemId; itemResult = done }
@@ -64,6 +68,21 @@ class GameQuickActionsTest {
         actions.run(QuickAction.SAVE_STATE); actions.run(QuickAction.LOAD_STATE); actions.run(QuickAction.FF)
         assertEquals(listOf(Hotkeys.Action.SAVE_STATE, Hotkeys.Action.LOAD_STATE, Hotkeys.Action.FF_TOGGLE), events.map { it.action })
         assertTrue(events.all { it.pressed })
+    }
+
+    @Test fun saveGameAsksFirstAndSaysOnlyWhatTheGameDoesNot() {
+        assertFalse(actions.offered(QuickAction.SAVE_GAME))
+        hasSave = true
+        assertTrue(actions.offered(QuickAction.SAVE_GAME))
+        menu.items = listOf(QuickAction.SAVE_GAME)
+        menu.trigger(true); menu.key(MenuKey.A)
+        assertEquals(QuickAction.SAVE_GAME, menu.confirm); assertEquals(0, menu.pickIndex); assertNull(saving)
+        menu.key(MenuKey.A)
+        assertFalse(menu.open)
+        saving!!(GameSaveResult.SHOWN); assertTrue(notices.isEmpty())
+        saving!!(GameSaveResult.SAVED); saving!!(GameSaveResult.OTHER_SAVE); assertEquals(2, notices.size)
+        assertNotNull(quickBlocked(QuickAction.SAVE_GAME, SnapshotView(connected = true, inBattle = true)))
+        assertNull(quickBlocked(QuickAction.SAVE_GAME, SnapshotView(connected = true)))
     }
 
     @Test fun closedOrReopenedMenusRejectLateFlyDestinations() {

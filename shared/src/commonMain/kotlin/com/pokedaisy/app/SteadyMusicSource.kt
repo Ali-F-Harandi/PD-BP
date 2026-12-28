@@ -1,6 +1,7 @@
 package com.pokedaisy.app
 
 import com.pokedaisy.app.companion.data.FfMusicKey
+import com.pokedaisy.app.companion.data.GbEffectChannels
 import com.pokedaisy.app.companion.data.Gen1Music
 import com.pokedaisy.app.companion.data.Gen1MusicTables
 import com.pokedaisy.app.companion.data.MemoryReader
@@ -21,6 +22,10 @@ sealed class SteadyMusicSource {
         Gba -> FfMusicKey.playhead(reader)
         is GameBoy -> null
     }
+
+    /** FF SOUNDS: where the game says which channels its sound effects hold; null where they can't be told from the music
+     * (a GBA game mixes both itself). */
+    val effectChannels: GbEffectChannels? get() = (this as? GameBoy)?.tables?.effectChannels
 
     fun renderer(
         rom: Path,

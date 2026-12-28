@@ -56,7 +56,7 @@ string(REPLACE "\"" "" PD_VERSION_TEXT "${POCKET_VERSION}")
 
 # No web.c: the web companion is a server, and this build opens no socket (web_off.c answers "off").
 add_executable(pokedaisy ../linux/main.c ../linux/library.c ../linux/system_theme.c ../linux/support_ask.c ../linux/test_runs.c ../linux/cover_png.c ../linux/side_bars.c ../linux/rom_zip.c ../linux/texture_pack.c
-  ../linux/save_writer.c ../linux/save_journal.c ../linux/vault_files.c ../linux/shared_save.c ../linux/settings_file.c ../linux/pick.c ../linux/osk.c ../linux/browse.c ../linux/kit_files.c ../linux/screenscraper.c ../linux/pc_json.c ../linux/status_bar.c ../linux/battery.c ../linux/web_off.c ../linux/static_cores.c ../linux/switch_host.c ../3ds/desktop/pd_png.c
+  ../linux/save_writer.c ../linux/save_journal.c ../linux/vault_files.c ../linux/shared_save.c ../linux/settings_file.c ../linux/pick.c ../linux/osk.c ../linux/browse.c ../linux/kit_files.c ../linux/screenscraper.c ../linux/pc_json.c ../linux/status_bar.c ../linux/names_font_gen.c ../linux/battery.c ../linux/web_off.c ../linux/static_cores.c ../linux/switch_host.c ../3ds/desktop/pd_png.c
   rename.c ${PD_CORE})
 include(../linux/modern/modern.cmake)
 pd_add_modern(pokedaisy)

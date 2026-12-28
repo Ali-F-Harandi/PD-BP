@@ -29,7 +29,7 @@ base = 'emerald'
 # gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
 movesInfoBase = 0x086D00FC
 movesInfoStride = 0x44
-itemDescs = { base = 0x086AF788, stride = 0x2C, descOff = -8 }
+itemDescs = { base = 0x086AF788, stride = 0x2C, descOff = -8, count = 924 }
 playerParty = 0x02031EBC
 playerPartyCount = 0x02031C5D
 enemyParty = 0x02031C64
@@ -99,10 +99,13 @@ guideTables = 'GUIDE_TABLES_WISHES'
 [config.wishes_v1_3_2]
 base = 'wishes'
 movesInfoBase = 0x0870AAF4
-itemDescs = { base = 0x086E9390, stride = 0x2C, descOff = -8 }
+itemDescs = { base = 0x086E9390, stride = 0x2C, descOff = -8, count = 956 }
 playerParty = 0x02032148
 playerPartyCount = 0x02031EE9
 enemyParty = 0x02031EF0
+# The expansion's shinyModifier (0x40 of the box's +0x1F), as Heart and Soul's: SetBoxMonData's MON_DATA_IS_SHINY
+# (0x081B945C) stores (shiny value <= 0xFF) XOR the wanted value there. SHINY ODDS / ALERT go by the ROM's hash.
+partyMonLayout = 'HNS_PARTY_MON'
 gMain = 0x03006738
 saveBlock1Ptr = 0x0300523C
 saveBlock2Ptr = 0x03005238
@@ -138,6 +141,7 @@ speciesInfo = 0x0873FAB8
 abilityNames = 0x08D15F2C
 speciesCount = 1610
 regionalOrder = 0x08D158E0
+machineItems = 0x086E9270  # gTMHMItemMoveIds[1]: TM01 (582) to TM59, HM01 (682) to HM08
 
 # gTrainers' NORMAL array (885 GENERAL EDWARDS, 864 BLACK BELT Kenji, whose battles the captures met), gWildMonHeaders
 # (1.2.6's 142 headers and seven more), gMapGroups (13 / 18 pool words, as 1.2.6's).
@@ -151,7 +155,7 @@ mapGroups = 0x09087350
 [config.wishes_v1_3_0]
 base = 'wishes_v1_3_2'
 movesInfoBase = 0x0870A2CC
-itemDescs = { base = 0x086E8D80, stride = 0x2C, descOff = -8 }
+itemDescs = { base = 0x086E8D80, stride = 0x2C, descOff = -8, count = 951 }
 handleInputChooseAction = 0x0805DF85
 handleInputChooseMove = 0x0805CE79
 completeWhenChoseItem = 0x0805C575

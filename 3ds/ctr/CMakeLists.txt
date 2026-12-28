@@ -92,7 +92,7 @@ file(GLOB HOST_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/../host/*.c")
 add_executable(pokedaisy.elf main.c gpu.c devlink.c update3ds.c rom_pager.c host.c twl.c dsbench_dev.c ${CORE_SOURCES} ${HOST_SOURCES} ${PD_ARMGBA_GLUE} ${PD_GPSP_GLUE}
     ../../shared/src/commonMain/cpp/pk_host.c ../../shared/src/commonMain/cpp/pk_call.c ../../shared/src/commonMain/cpp/pk_wide.c
     ${PD_GB_GLUE} ../../shared/src/commonMain/cpp/pk_cheats.c ../../shared/src/commonMain/cpp/pk_gb_field.c
-    ../../shared/src/commonMain/cpp/pk_wide_gb.c ../../linux/fly.c ../../linux/flash.c ../../linux/flight.c ../../shared/src/commonMain/cpp/pk_flight.c ../../linux/tm_teach.c ../../linux/field_items.c ../../linux/gb_field.c ../../linux/wild.c ../../linux/hud.c
+    ../../shared/src/commonMain/cpp/pk_wide_gb.c ../../linux/fly.c ../../linux/flash.c ../../linux/flight.c ../../shared/src/commonMain/cpp/pk_flight.c ../../linux/tm_teach.c ../../linux/field_items.c ../../linux/game_save.c ../../linux/gb_field.c ../../linux/wild.c ../../linux/hud.c
     ../../linux/quick_menu.c ../../linux/status_bar.c ../../linux/settings_file.c ../../linux/kit_files.c ../../third_party/mgba/src/third-party/zlib/contrib/puff/puff.c)
 target_include_directories(pokedaisy.elf PRIVATE
     "${MGBA_DIR}/include"

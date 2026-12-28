@@ -471,23 +471,33 @@ int pd_font_text_small(void) { return small_font && !custom_count && !pd_smooth;
 static bool smooth_on(void) { return pd_smooth && !custom_count; }
 // What's written for [s]: VIEW MODERN's labels read as sentences.
 static const char* shown(const char* s) { return pd_modern && !custom_count ? pd_modern->label(s) : s; }
-// A Japanese / Korean / Chinese letter (pd_font_cjk_gen.c): the language on screen's table first, then the others.
+static const struct pd_glyph* find_glyph(const struct pd_glyph* glyphs, int count, uint32_t cp) {
+    int lo = 0, hi = count - 1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        uint32_t c = glyphs[mid].codepoint;
+        if (c == cp) return &glyphs[mid];
+        if (c < cp) lo = mid + 1;
+        else hi = mid - 1;
+    }
+    return NULL;
+}
+static struct pd_font_cjk names_font;
+void pd_font_names_set(const struct pd_glyph* glyphs, int count) {
+    names_font.glyphs = glyphs;
+    names_font.count = glyphs && count > 0 ? count : 0;
+}
+// A Japanese / Korean / Chinese letter (pd_font_cjk_gen.c): the language on screen's table first, then the others, then
+// a host's (pd_font_names_set).
 static const struct pd_glyph* cjk_glyph(uint32_t cp) {
     int first = pd_tr_language() - PD_LANG_JA;
     if (first < 0 || first > 2) first = 0;
     const int order[3] = { first, first == 0 ? 1 : 0, first == 2 ? 1 : 2 };
     for (int k = 0; k < 3; k++) {
-        const struct pd_font_cjk* t = &pd_font_cjk[order[k]];
-        int lo = 0, hi = t->count - 1;
-        while (lo <= hi) {
-            int mid = (lo + hi) / 2;
-            uint32_t c = t->glyphs[mid].codepoint;
-            if (c == cp) return &t->glyphs[mid];
-            if (c < cp) lo = mid + 1;
-            else hi = mid - 1;
-        }
+        const struct pd_glyph* g = find_glyph(pd_font_cjk[order[k]].glyphs, pd_font_cjk[order[k]].count, cp);
+        if (g) return g;
     }
-    return NULL;
+    return find_glyph(names_font.glyphs, names_font.count, cp);
 }
 const struct pd_glyph* pd_font_glyph(uint32_t cp) {
     // A game's own font (a Game Boy game's) is the game's look: it wins over the size.

@@ -30,6 +30,10 @@ struct pd_ds_layout {
     bool gen5;
 };
 
+// Black 2 / White 2's Memory Link block (pd_memory_link.c), outside both copies of the save.
+#define PD_DS_LINK 0x7E800
+#define PD_DS_LINK_LEN 0x220
+
 struct pd_ds_save {
     struct pd_ds_layout l;
     uint8_t* raw;
@@ -39,6 +43,7 @@ struct pd_ds_save {
     int half, pcHalf;
     uint32_t counter, generalCount, pcCount;
     bool dirty;
+    uint8_t link[PD_DS_LINK_LEN];
 };
 
 struct pd_ds_mon {

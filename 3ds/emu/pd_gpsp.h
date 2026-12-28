@@ -112,6 +112,8 @@ void pd_gpsp_set_clock(int64_t offset);
 // The save file (mGBA's layout: the save memory, then a 16-byte clock armGBA and mGBA keep, kept as it was).
 int pd_gpsp_save_dirty(void);
 void pd_gpsp_flush_save(void);
+// The cart's save memory as the game has it now, NULL before the game first touched it.
+const uint8_t* pd_gpsp_save_data(size_t* len);
 
 // pk_call.h on gpSP (3ds/emu/pd_dispatch.c picks): a game function run to its return between frames.
 int pd_gpsp_call(uint32_t fn, const uint32_t args[4], uint32_t* r0);

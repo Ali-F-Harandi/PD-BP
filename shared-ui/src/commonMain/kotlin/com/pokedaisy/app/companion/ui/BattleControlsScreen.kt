@@ -1274,6 +1274,9 @@ internal val buttonContent: Color get() = if (gen1Buttons) OptionColors.titleTex
 // HeartGold's battle buttons, sampled headless (the colours; everything is drawn here): one of its pixels on the Thor, the dark
 // outline, each button's upper and lower colour, and its bottom screen less the rows above the buttons, RUN's lower place kept.
 private val HG_PX = 1.5.dp
+/** What a [PlatinumButton]'s border takes of its height, top and bottom together. Drawn without HeartGold's layers: none. */
+internal val platinumButtonFrame: Dp
+    get() = if (com.pokedaisy.app.companion.data.battleRevolution || modernView || gen1Buttons) 0.dp else HG_PX * 8
 private val HgOutline = Color(0xFF414141)
 private val HgRed = Color(0xFFEB3838)
 private val HgRedLow = Color(0xFF8A4141)

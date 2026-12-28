@@ -19,6 +19,7 @@
 #include "../../linux/hud.h"
 #include "../../3ds/host/pd_top_wings.h"
 #include "../../linux/quick_menu.h"
+#include "../../linux/game_save.h"
 #include "../../3ds/core/pd_binput.h"
 #include "../../3ds/core/pd_boxes.h"
 #include "../../3ds/core/pd_game.h"
@@ -90,6 +91,9 @@ struct pd_session_host {
     void (*romAhead)(const void* at, size_t len);
     // MAKEOVER's looks, kept under <lookDir>/look from the games played here (pd_makeover.h); NULL: none.
     const char* lookDir;
+    // SAVE GAME: the save's file copied aside before the game writes over it, false = it couldn't be (nothing is saved). NULL: none here,
+    // so no SAVE GAME.
+    bool (*backupForSave)(void* ctx);
 };
 
 // Clock ticks spent since the host last zeroed it: in the core, waiting for its renderer, in EXPAND, reading the snapshot,
@@ -102,7 +106,7 @@ struct pd_session_prof {
     int startSteps;
 };
 
-enum pd_job { PD_JOB_NONE, PD_JOB_GB_TAKEN, PD_JOB_PC, PD_JOB_HEAL, PD_JOB_REPEL, PD_JOB_BIKE, PD_JOB_BIKE_WAIT, PD_JOB_BIKE_RESTORE };
+enum pd_job { PD_JOB_NONE, PD_JOB_GB_TAKEN, PD_JOB_PC, PD_JOB_SAVE, PD_JOB_HEAL, PD_JOB_REPEL, PD_JOB_BIKE, PD_JOB_BIKE_WAIT, PD_JOB_BIKE_RESTORE };
 
 // The window's rectangle the frame fills (w 0: none): the game's pixels from (gameX, gameY) go in at (x, y).
 struct pd_wide_hole {
@@ -174,6 +178,9 @@ struct pd_session {
     struct quick_item quick[QUICK_COUNT];
     char repelWhy[32];
     bool flyList, repelList;
+    struct game_save gameSave; // SAVE GAME (linux/game_save.c), its question's list, and whether this start's backup was made
+    bool saveList, saveBackedUp;
+    int saveSel;
     int flySel, repelSel;
     int flyAsk, flyStage, flyWait, flyMapsec;
     bool flyFromMap; // the MAP's FLY asked: its list is the companion's

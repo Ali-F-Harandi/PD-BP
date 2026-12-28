@@ -21,6 +21,7 @@
 
 #include "pk_nds_cores.h"
 #include "pk_nds_field.h"
+#include "pk_nds_slot2.h"
 #include "pk_nds_music_stream.h"
 #include "pk_nds_main_screen.h"
 #include "pk_nds_call_memory.h"
@@ -88,6 +89,9 @@ struct Ds {
     bool saveReadOnly = false;
     u32 saveWrites = 0;                      // the chip's write count when last seen (Cart::sram_writes)
     int saveQuiet = 0;                       // frames since the game last wrote its save
+    bool saveStored = true;                  // the last write of the save reached its file
+    pk::nds::Slot2Save slot2;                // the GBA game in Slot 2: its save, waiting for the host (pk_nds_slot2.h)
+    u32 slot2Writes = 0;                     // the GBA chip's write count when last seen (GameCart::save_writes)
     u32 keys = 0;
     u32 top[PK_NDS_W * PK_NDS_H] {};
     u32 bottom[PK_NDS_W * PK_NDS_H] {};
@@ -751,6 +755,14 @@ void pk_ndsd_run_frame(void)
     } else if (n.cart->sram_dirty() && ++d->saveQuiet >= SAVE_QUIET_FRAMES) {
         pk_ndsd_flush_save();
     }
+    if (const auto* gba = n.gba_cart()) {
+        if (gba->save_writes() != d->slot2Writes) {
+            d->slot2Writes = gba->save_writes();
+            d->slot2.wrote();
+        } else {
+            d->slot2.frame();
+        }
+    }
 }
 
 uint32_t* pk_ndsd_top(void) { return d ? d->top : nullptr; }
@@ -799,8 +811,30 @@ bool pk_ndsd_flush_save(void)
 {
     if (!d || !d->nds->cart->sram_dirty()) return false;
     d->nds->cart->clear_sram_dirty();
-    writeSaveFile();
+    d->saveStored = writeSaveFile();
     return true;
+}
+
+bool pk_ndsd_slot2_put(const uint8_t* rom, size_t romLen, const uint8_t* save, size_t saveLen)
+{
+    if (!d) return false;
+    auto cart = std::make_unique<ds::slot2::GameCart>(std::vector<u8>(rom, rom + romLen), std::vector<u8>(save, save + saveLen));
+    d->slot2Writes = cart->save_writes();
+    d->nds->slot2 = std::move(cart);
+    d->slot2.taken();
+    return true;
+}
+
+bool pk_ndsd_slot2_in(void) { return d && d->nds->gba_cart(); }
+
+size_t pk_ndsd_slot2_save(uint8_t* out, size_t cap)
+{
+    if (!d || !d->slot2.ready() || d->nds->cart->sram_dirty() || !d->saveStored || d->savePath.empty() || d->saveReadOnly) return 0;
+    const auto* gba = d->nds->gba_cart();
+    if (!gba || gba->save().empty() || gba->save().size() > cap) return 0;
+    memcpy(out, gba->save().data(), gba->save().size());
+    d->slot2.taken();
+    return gba->save().size();
 }
 
 int pk_ndsd_finish_save(int maxFrames)
@@ -811,7 +845,7 @@ int pk_ndsd_finish_save(int maxFrames)
     u32 t = touch.exchange(0);
     d->keys = 0;
     const auto start = std::chrono::steady_clock::now();
-    while (d->nds->cart->sram_dirty() && n < maxFrames && pk_nds_finish_save_in_time(start)) {
+    while ((d->nds->cart->sram_dirty() || d->slot2.settling()) && n < maxFrames && pk_nds_finish_save_in_time(start)) {
         pk_ndsd_run_frame();
         n++;
     }
@@ -881,6 +915,7 @@ bool pk_ndsd_load_state(const char* path)
     const u8* state = data.data() + 16;
     const size_t stateLen = data.size() - 16;
     bool noMemory = false;
+    std::unique_ptr<ds::slot2::Device> slot2;   // the GBA game goes over to the new console as it is now, never the state's copy
     auto next = consoleWithState(state, stateLen, err, noMemory);
     if (!next && noMemory && music.nds) {
         // The cart doesn't fit in memory again (a 32-bit process and a 512 MB one): the music's copy goes first...
@@ -898,6 +933,7 @@ bool pk_ndsd_load_state(const char* path)
         }
         const bool wasDirty = d->nds->cart->sram_dirty();
         detachConsole();   // its hooks go with the console
+        slot2 = std::move(d->nds->slot2);
         d->nds.reset();
         next = consoleWithState(state, stateLen, err, noMemory);
         if (!next) {
@@ -908,6 +944,7 @@ bool pk_ndsd_load_state(const char* path)
                 pk_ndsd_deinit();
                 return false;
             }
+            d->nds->slot2 = std::move(slot2);
             attachConsole();
             // Its save memory is the one it had: a save still being written goes on and reaches the file as usual.
             d->saveWrites = d->nds->cart->sram_writes();
@@ -921,7 +958,9 @@ bool pk_ndsd_load_state(const char* path)
         return false;
     }
     detachConsole();
+    if (d->nds) slot2 = std::move(d->nds->slot2);
     d->nds = std::move(next);
+    d->nds->slot2 = std::move(slot2);
     attachConsole();
     d->crashFrames = d->framesSinceStart = 0;
     d->in.clear();

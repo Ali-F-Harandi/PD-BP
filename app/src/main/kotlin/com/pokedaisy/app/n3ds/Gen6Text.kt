@@ -124,7 +124,7 @@ class Gen6Text private constructor(private val files: List<ByteArray>, private v
             return out
         }
 
-        /** A Gen 6 text file's lines, the game's variables (0x10, a count, its words) left out. */
+        /** A Gen 6 text file's lines, the game's variables (0x10, a count, its words) left out, its own male / female signs as anyone's. */
         fun textLines(f: ByteArray): List<String> {
             if (f.size < 0x10) return emptyList()
             val b = le(f)
@@ -148,7 +148,7 @@ class Gen6Text private constructor(private val files: List<ByteArray>, private v
                     val c = chars[j]
                     if (c == 0) break
                     if (c == 0x10) { j += 2 + (chars.getOrElse(j + 1) { 0 }); continue }
-                    s.append(c.toChar())
+                    s.append(when (c) { 0xE08E -> '♂'; 0xE08F -> '♀'; else -> c.toChar() })
                     j++
                 }
                 out += s.toString()

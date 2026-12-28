@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Writes 3ds/core/pd_set_names_gen.c / .h: the English names a Pokémon's text uses (pd_set_text.c, the app's SetNames) and
-the original GBA games' egg moves, from the app's own tables: moves (Gen5TablesBlack.kt), items as Gen 3 numbers them
-(ItemNames.kt) and as the DS games do (Gen5ItemsBlack.kt), abilities (SetNames.kt), egg moves (EggMoveTableGen.kt).
+the original GBA games' egg moves, from the app's own tables: moves (Gen5TablesBlack.kt, the 3DS games' in SetNames.kt), items
+as Gen 3 numbers them (ItemNames.kt) and as the DS games do (Gen5ItemsBlack.kt), abilities (SetNames.kt), the Pokémon after Gen
+5's (SpeciesNamesNationalDex.kt), egg moves (EggMoveTableGen.kt).
 
     python3 3ds/tools/gen_set_names.py [--check]
 """
@@ -14,7 +15,8 @@ DATA = os.path.join(ROOT, "shared/src/commonMain/kotlin/com/pokedaisy/app/compan
 OUT_C = os.path.join(ROOT, "3ds/core/pd_set_names_gen.c")
 OUT_H = os.path.join(ROOT, "3ds/core/pd_set_names_gen.h")
 STR = r'"((?:[^"\\]|\\.)*)"'
-LAST_ABILITY = 164  # Gen 5's
+LAST_ABILITY = 191  # Omega Ruby and Alpha Sapphire's
+FIRST_SPECIES, LAST_SPECIES = 650, 809  # the ones pd_ds_save_species_name hasn't got, up to the last of the 3DS games'
 
 
 def read(name):
@@ -36,6 +38,10 @@ def named(text, val, value):
     return found
 
 
+def listed(text, start):
+    return "".join(re.findall(STR, block(text, start, ").split("))).split("|")
+
+
 def names(cname, table, last=None):
     count = (last if last is not None else max(table)) + 1
     rows = "".join('    [%d] = "%s",\n' % (i, table[i]) for i in sorted(table) if 0 < i < count)
@@ -46,10 +52,16 @@ def main():
     moves = named(read("Gen5TablesBlack.kt"), "moveDataBlack", r"MoveInfo\(")
     gen3 = named(read("ItemNames.kt"), "itemNames", "")
     ds = named(read("Gen5ItemsBlack.kt"), "itemNamesBlack", "")
-    lines = block(read("save/SetNames.kt"), "val abilities = (", ").split(")
-    abilities = dict(enumerate("".join(re.findall(STR, lines)).split("|")))
-    if abilities.get(LAST_ABILITY) != "Teravolt":
+    sets = read("save/SetNames.kt")
+    abilities = dict(enumerate(listed(sets, "val abilities = (")))
+    if abilities.get(164) != "Teravolt" or abilities.get(LAST_ABILITY) != "Delta Stream":
         sys.exit("gen_set_names: the abilities moved")
+    first = int(re.search(r"FIRST_GEN6_MOVE = (\d+)", sets).group(1))
+    if first != max(moves) + 1:
+        sys.exit("gen_set_names: the 3DS games' moves don't follow the DS games'")
+    moves.update(enumerate(listed(sets, "val gen6Moves = ("), first))
+    dex = named(read("SpeciesNamesNationalDex.kt"), "speciesNamesNationalDex", "")
+    later = {i - FIRST_SPECIES + 1: dex[i] for i in range(FIRST_SPECIES, LAST_SPECIES + 1)}
     eggs = re.findall(r'^    "([0-9a-f]*)",$', block(read("save/EggMoveTableGen.kt"), "val retailEggMoves", "\n)"), re.M)
     if len(eggs) != 412 and len(eggs) != 411:
         sys.exit("gen_set_names: %d species' egg moves" % len(eggs))
@@ -68,10 +80,12 @@ def main():
     for macro, cname, table, last in (("PD_SET_MOVES", "pd_set_move_names", moves, None),
                                       ("PD_SET_ITEMS_GEN3", "pd_set_item_names_gen3", gen3, None),
                                       ("PD_SET_ITEMS_DS", "pd_set_item_names_ds", ds, None),
-                                      ("PD_SET_ABILITIES", "pd_set_ability_names", abilities, LAST_ABILITY)):
+                                      ("PD_SET_ABILITIES", "pd_set_ability_names", abilities, LAST_ABILITY),
+                                      ("PD_SET_LATER_SPECIES", "pd_set_later_species", later, None)):
         count, text = names(cname, table, last)
         h += "#define %s %d\nextern const char* const %s[%s]; // NULL = none by that number\n" % (macro, count, cname, macro)
         c += "\n" + text
+    h += "#define PD_SET_LATER_FROM %d // pd_set_later_species[1]'s National Pokédex number, less one\n" % (FIRST_SPECIES - 1)
     h += ("\n// gEggMoves by species (an internal index): [species]'s are pd_set_egg_moves[start[species]] up to start[species + 1].\n"
           "#define PD_SET_EGG_SPECIES %d\nextern const uint16_t pd_set_egg_start[PD_SET_EGG_SPECIES + 1];\n"
           "extern const uint16_t pd_set_egg_moves[%d];\n\n#endif\n") % (len(eggs), len(all_moves))

@@ -165,6 +165,18 @@ class GameRuntime(
         return owner
     }
 
+    private val gameSaveOwner = atomic<GameSaveAction?>(null)
+    val gameSave get() = gameSaveOwner.value
+
+    /** SAVE GAME ([GameSaveAction]). [code]: the cart's four letters. */
+    fun bindGameSave(support: () -> FieldItemSupport?, code: () -> String?, read: (Long, Int) -> ByteArray,
+                     rom: (Long, Int) -> ByteArray?, host: GameSaveAction.Host): GameSaveAction {
+        gameSaveOwner.value?.let { return it }
+        val owner = GameSaveAction(session, { if (closed.value) null else support() }, code, { activeNativeConfig }, { gameBoyFields?.field },
+            read, rom, { telemetry.snapshot.value.inBattle }, host)
+        return if (gameSaveOwner.compareAndSet(null, owner)) owner else gameSaveOwner.value!!
+    }
+
     val autoRefill = GameAutoRefill(prefs, session)
     val shinyAlert = GameShinyAlert(prefs)
     val uncaughtAlert = GameUncaughtAlert(prefs)
@@ -215,7 +227,7 @@ class GameRuntime(
         autoRefill.reset()
         battle.ball?.resetSample()
         flight?.cancelActions()
-        try { registeredItems?.cancel() } finally { gameBoyFields?.cancel() }
+        try { registeredItems?.cancel() } finally { try { gameSave?.cancel() } finally { gameBoyFields?.cancel() } }
     }
 
     fun bindActions(settings: CompanionSettings, slots: StateSlots, selectSlot: (Int) -> Unit,
@@ -423,6 +435,7 @@ class GameRuntime(
         spoilerGame = if (!blocked && FlaggedFeatures.spoilerFree) Spoilers.start(prefs, romKey) else null
         if ((gba || battle.ball?.thrower != null) && !blocked) battle.ball?.start(romPath, romKey)
         activeAreaMapCrc = if (gba && !blocked) areaMapCrc else 0L
+        com.pokedaisy.app.companion.data.DsAreaMap.start(romPath.takeIf { nds && !blocked })
         AreaMaps.romChanged()
         val learned = prefs.ffMenuCallbacks(romKey)
         FfMenuWatch.load(code.orEmpty(), learned.first, learned.second)
@@ -563,6 +576,7 @@ class GameRuntime(
         }
         release(::quiesce)
         release { registeredItems?.cancel() }
+        release { gameSave?.cancel() }
         release { gameBoyFields?.close() }
         battle.changed = {}
         release { actions?.close() }

@@ -811,6 +811,29 @@ CallFns fns4p(const PkNdsPort4P& r)
     return f;
 }
 
+// The Diamond / Pearl ports' functions: the US rev 5 table with each port's addresses.
+CallFns fns4d(const PkNdsPort4D& r)
+{
+    CallFns f = DIAMOND_PEARL;
+    f.scriptContextJump = r.scriptJump;
+    f.stringTemplateNew = r.messageFormatNew;
+    f.stringInit = r.stringNew;
+    f.fieldMovesSetUsableMoves = r.fieldMoveInit;
+    f.fieldMovesCheckFly = r.fieldMoveCheckFly;
+    f.checkFlyLocationUnlocked = r.checkFlyFlag;
+    f.saveDataGetParty = r.partyGet;
+    f.partyGetPokemonBySlotIndex = r.partyGetMon;
+    f.flyContextNew = r.flyNew;
+    f.fieldMovesFlyTask = r.flyTask;
+    f.fieldSystemCreateTask = r.createTask;
+    f.journalCreateEventUsedMove = r.journalCreate;
+    f.journalSaveData = r.journalSave;
+    f.scriptEnvironmentNew = r.scriptEnvNew;
+    f.createScriptContext = r.createScriptContext;
+    f.taskRunScripts = r.taskRunScripts;
+    return f;
+}
+
 Gen5Fns fns5(const PkNdsPort5& r)
 {
     Gen5Fns f = BLACK;
@@ -864,6 +887,16 @@ const CallFns* portPlatinumFns(int n)
     return n >= 0 && n < (int) fns.size() ? &fns[n] : nullptr;
 }
 
+const CallFns* portDiamondFns(int n)
+{
+    static const std::vector<CallFns> fns = [] {
+        std::vector<CallFns> v;
+        for (int i = 0; i < PK_NDS_PORTS4D_COUNT; i++) v.push_back(fns4d(PK_NDS_PORTS4D[i]));
+        return v;
+    }();
+    return n >= 0 && n < (int) fns.size() ? &fns[n] : nullptr;
+}
+
 const Gen5Fns* portGen5Fns(int n)
 {
     if (n == PK_NDS_KIT_PORT) {
@@ -892,6 +925,7 @@ const CallFns* fnsFor(const PkNdsFieldGame* game)
     default:
         if (game->callSet >= 100 && game->callSet < 200) return portFns(game->callSet - 100);
         if (game->callSet >= 300 && game->callSet < 400) return portPlatinumFns(game->callSet - 300);
+        if (game->callSet >= 400 && game->callSet < 500) return portDiamondFns(game->callSet - 400);
         return nullptr;
     }
 }
@@ -1461,8 +1495,9 @@ int pk_nds_call_action(const PkNdsCallMemory& mem, const PkNdsFieldGame* game, i
         if (f->scriptEnvironmentNew) {
             hgScriptJob(o, *f, fs, *game);
             // Diamond / Pearl: HeartGold's way of running it, their own commands (scripts/gen_dp_pc_script.py)
-            script = f == &DIAMOND_PEARL ? PK_NDS_DIAMOND_PC : PK_NDS_HEARTGOLD_PC;
-            scriptLen = f == &DIAMOND_PEARL ? sizeof(PK_NDS_DIAMOND_PC) : sizeof(PK_NDS_HEARTGOLD_PC);
+            const bool diamond = game->callSet == 11 || (game->callSet >= 400 && game->callSet < 500);
+            script = diamond ? PK_NDS_DIAMOND_PC : PK_NDS_HEARTGOLD_PC;
+            scriptLen = diamond ? sizeof(PK_NDS_DIAMOND_PC) : sizeof(PK_NDS_HEARTGOLD_PC);
         } else {
             scriptJob(o, *f, fs, *game);
             script = PK_NDS_PLATINUM_PC;

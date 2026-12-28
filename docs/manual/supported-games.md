@@ -44,8 +44,8 @@ Any GBA, Game Boy or DS game plays in PokeDaisy. "Supported" is about the compan
 
 <!-- games ds: scripts/gen_support.py writes this from support/games/, don't edit -->
 
-- Pokémon Platinum: the USA releases (revisions 0 and 1), the European English one (revision 10), and the French, Spanish and German ones (revision 0).
-- Pokémon Diamond and Pearl: the USA releases (revision 5). The companion reads their party, bag, money, the place you're in and their battles, with icons from your cart. `EXPAND`, the battle buttons, `WILD ENCOUNTERS`, `PC`, `FLY`, `QUICK HATCH` and `DS LAYOUT`'s floating touch screen work in them; their Pokédex, guide and map picture come later.
+- Pokémon Platinum: the USA releases (revisions 0 and 1), the European English one (revision 10), and the French, Spanish, German and Italian ones (revision 0).
+- Pokémon Diamond and Pearl: the USA releases (revision 5), the English ones sold in Europe (revision 13), the French, Spanish, German and Italian ones (revision 5), the Korean ones, and the Japanese ones (Diamond's first release and revision 5, Pearl's first release and revisions 1, 5 and 6). The companion has their party, bag, Town Map, Pokédex, guide and battles, with the pictures and pages read from your cart, and each version with its own wild Pokémon. `EXPAND`, the battle buttons, `CATCH`, `WILD ENCOUNTERS`, `PC`, `FLY`, `QUICK HATCH`, `EXP SHARE` and `DS LAYOUT`'s floating touch screen work in them. The Japanese ones don't show the chance `CATCH` gives.
 - Pokémon HeartGold: the USA, German, French, Spanish, Italian, Japanese and Korean releases (revision 0), and the English one sold in Europe (revision 10).
 - Pokémon SoulSilver: the USA, German, French, Spanish, Italian, Japanese and Korean releases (revision 0), and the English one sold in Europe (revision 10).
 - Pokémon Black: the USA / Europe, French, German, Spanish, Italian, Japanese and Korean releases.
@@ -130,6 +130,7 @@ They play from a decrypted `.3ds`, `.cci` or `.cxi` dump of your own cart. The c
 | Pokémon Super Dark Worship | 2.0.3 (the English translation) |
 | Pokémon Azoth | Beta 32 and Beta 33 (English) |
 | Pokémon FireRed & LeafGreen+ | 1.5.1 |
+| Pokémon Azul Agua | Beta 1.4 (multilingual) |
 | Pokémon FireRed Reignited | 2.19.5 |
 | Pokémon Pisces | 1.5.4 |
 | Pokémon Platinum Emerald | 0.52.1 and 0.54.8 |

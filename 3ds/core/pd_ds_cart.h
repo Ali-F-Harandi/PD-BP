@@ -34,6 +34,8 @@ int pd_ds_cart_item_pocket(struct pd_ds_cart* c, int item);
 bool pd_ds_cart_abilities(struct pd_ds_cart* c, int species, int out[2]);
 // An ability's name in the cart's text ("" unknown).
 const char* pd_ds_cart_ability(struct pd_ds_cart* c, int ability);
+// Black 2 / White 2's MEMORY LIST (a [line] of its text file, pd_memory_link.h's PD_LINK_TITLE and PD_LINK_HINT on), its line breaks spaces ("" on the other carts).
+void pd_ds_cart_memory(struct pd_ds_cart* c, int line, char* out, size_t len);
 // GetMonEvolution with EVOCTX_TRADE: what [species] holding [heldItem] becomes when traded (for [partner] in Gen 5), 0
 // none; [itemUsed] when the item goes with it. An Everstone stops it.
 int pd_ds_cart_trade_evolution(struct pd_ds_cart* c, int species, int heldItem, int partner, bool* itemUsed);
@@ -41,9 +43,11 @@ int pd_ds_cart_trade_evolution(struct pd_ds_cart* c, int species, int heldItem, 
 int pd_ds_cart_hidden_ability(struct pd_ds_cart* c, int species);
 // A move's PP (its move record's), 0 when it can't be read.
 int pd_ds_cart_move_pp(struct pd_ds_cart* c, int move);
-// What [species] (or what it evolved from) could know at [level]: its level-up moves to then and its machines (into [out],
-// at most [max]); its count.
+// What [species] (or what it evolved from) could know at [level]: its level-up moves to then, its machines and the
+// tutors' moves (into [out], at most [max]); its count.
 int pd_ds_cart_learnable(struct pd_ds_cart* c, int species, int level, uint16_t* out, int max);
+// What [species] can have hatched with, its family's lists (into [out], at most [max]); its count, -1 when the cart's aren't read.
+int pd_ds_cart_egg_moves(struct pd_ds_cart* c, int species, uint16_t* out, int max);
 // The species' gender ratio (the personal record's: 0 always male, 254 always female, 255 genderless), -1 unknown.
 int pd_ds_cart_gender_ratio(struct pd_ds_cart* c, int species);
 // The species' number in the game's regional Pokédex (Johto, Sinnoh, Unova; Unova's VICTINI is 0), -1 when it isn't in

@@ -324,6 +324,7 @@ fun MapScreen(
                 self = mapFocus,
             ) { zoomed, toggleZoom ->
                 val m = rememberGbaTextMetrics(1f)
+                if (area != null) OptionButton(tr("AREA MAP"), m, onClick = { AreaMapChoice.showArea(area) }, emphasis = true)
                 OptionButton(tr("PLACES"), m, onClick = { placesOpen = true })
                 if (openFly != null) FlyButton(openFly, badge = fly?.actionBadge)
                 if (takeOff != null) TakeOffButton(takeOff, flyingNow)
@@ -374,7 +375,7 @@ fun MapScreen(
                     RegionMap(
                         bitmap = bitmap,
                         style = style,
-                        head = regionMapBitmap(regionMapHead(snapshot, style)),
+                        head = regionMapBitmap(playerHeadAsset(snapshot, style)),
                         headTile = playerTile,
                         cursor = sel?.tiles ?: if (playerRegion == shown) model.tilesOf(playerSection) else emptyList(),
                         label = gameCase(name),
@@ -451,15 +452,6 @@ fun MapScreen(
     }
 }
 
-/** The player's head (or figure) on the game's region map: the MAP tab's and the minimap's. */
-internal fun regionMapHead(snapshot: SnapshotView, style: MapLabelStyle): String? = when {
-    snapshot.game.isPcGame -> com.pokedaisy.app.companion.data.PcTownMap.head
-    snapshot.game.isGen5 -> NdsArt.gen5Player(snapshot.game)
-    snapshot.game.isHgss -> if (snapshot.playerGender == 1) com.pokedaisy.app.companion.data.PokegearMap.HEAD_F else com.pokedaisy.app.companion.data.PokegearMap.HEAD_M
-    snapshot.game.isDsGame -> if (snapshot.playerGender == 1) NdsArt.PLATINUM_HEAD_F else NdsArt.PLATINUM_HEAD_M
-    else -> style.headAsset(snapshot.playerGender, snapshot.game)
-}
-
 /** Where the cursor is when it's not on the player: an image, the tiles it frames, and the label's text. */
 private data class MapSelection(val region: Int, val tiles: List<MapTiles>, val name: String, val dungeon: String?, val mapsec: Int = -1)
 
@@ -471,6 +463,14 @@ private fun RegionMapModel.select(region: Int, tx: Int, ty: Int): MapSelection {
     val tiles = if (pick.dungeon >= 0) listOf(MapTiles(tx, ty, 1, 1)) else tilesOf(main).ifEmpty { listOf(MapTiles(tx, ty, 1, 1)) }
     return MapSelection(region, tiles, sections[main]?.name.orEmpty(), dungeon, main)
 }
+
+/** The player's head on the running game's maps, region and AREA alike; null = none fits. */
+internal fun playerHeadAsset(snapshot: SnapshotView, style: MapLabelStyle = MapLabelStyle.of(snapshot.game)): String? =
+    if (snapshot.game.isPcGame) com.pokedaisy.app.companion.data.PcTownMap.head
+    else if (snapshot.game.isGen5) NdsArt.gen5Player(snapshot.game)
+    else if (snapshot.game.isHgss) (if (snapshot.playerGender == 1) com.pokedaisy.app.companion.data.PokegearMap.HEAD_F else com.pokedaisy.app.companion.data.PokegearMap.HEAD_M)
+    else if (snapshot.game.isDsGame) NdsArt.sinnohHead(female = snapshot.playerGender == 1)
+    else style.headAsset(snapshot.playerGender, snapshot.game)
 
 /** The player's map head the MAP tab draws for [game] (a `regionmap/<name>.png` in the art cache, by [gender]), or null:
  * for the website's card picture (the app's CloudLooks). */

@@ -1,5 +1,6 @@
 package com.pokedaisy.app
 
+import androidx.compose.ui.geometry.Rect
 import com.pokedaisy.app.companion.ui.*
 import kotlin.test.*
 
@@ -74,6 +75,29 @@ class GameScreenStateTest {
         assertEquals(plain.companion.bottom + 100f, moved.companion.bottom)
         assertEquals(plain.portrait!!.gripTop + 100, moved.portrait!!.gripTop)
         assertSame(plain, plain.shiftedDown(0))
+    }
+
+    /** Sideways on an iPhone 734 x 372 of the screen is clear of the notch and the home bar: the picture takes the rest
+     * too, everything else stays (Discord, 2026-12-25: black bars at the sides and along the bottom). */
+    @Test fun thePictureGoesPastTheStageToTheScreensEdges() {
+        val notch = ScreenBleed(left = 59, right = 59, bottom = 21)
+        val plain = gameScreenFrames(734, 372, 489, 28, SidePanelState(), PortraitPanelState())
+        val f = plain.bled(734, 372, notch)
+        assertEquals(Rect(-59f, 0f, 793f, 393f), f.game)
+        assertEquals(plain.game, f.overlay)
+        assertEquals(plain.controls, f.controls)
+        assertEquals(plain.companion, f.companion)
+        assertSame(plain, plain.bled(734, 372, ScreenBleed.NONE))
+    }
+
+    /** A docked side panel has the right of the screen: the picture ends at it. */
+    @Test fun aDockedPanelKeepsThePictureOnItsSide() {
+        val plain = gameScreenFrames(734, 372, 489, 28, SidePanelState(enabled = true, window = false, open = true, docked = true), PortraitPanelState())
+        val f = plain.bled(734, 372, ScreenBleed(left = 59, right = 59, bottom = 21))
+        assertTrue(plain.game.right < 734f)
+        assertEquals(plain.game.right, f.game.right)
+        assertEquals(-59f, f.game.left)
+        assertEquals(393f, f.game.bottom)
     }
 
     @Test fun dsCannotBeHiddenAndTabletopAlwaysUsesBothPages() {

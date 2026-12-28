@@ -54,6 +54,9 @@ class Gen2BoxCalls(
 ) {
     fun codeMatches(rom: (Long, Int) -> ByteArray?): Boolean = signatures.all { matches(rom, it) }
 
+    /** SAVE GAME: this cart's own SaveGameData, which CHANGE BOX runs too. */
+    val gameSave = Gen2GameSave(at, saveGame, playerId, savedPlayerId, saveCheck, signatures)
+
     /** The party menu's SWITCH ([swapParty]) is where [switchSignature] says. */
     fun switchMatches(rom: (Long, Int) -> ByteArray?): Boolean = switchSignature?.let { matches(rom, it) } == true
 

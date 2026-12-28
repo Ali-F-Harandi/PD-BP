@@ -275,6 +275,22 @@ int main(int argc,char**argv) {
     int freeSlot=-1;for(int i=0;i<PD_BOX_SLOTS;i++)if(!boxed.boxes[0].has[size_t(i)]){freeSlot=i;break;}
     if(freeSlot>=0 && !boxed.party.empty()){
       auto work=ram;std::string why;const size_t party=boxed.party.size();
+      if(!ds_party_settled(work.data(),work.size(),expect.game)){
+        // The HeartGold capture is one of the frames that end inside the game's own decrypting (its second record lies
+        // open): nothing moves then. The hosts run on to a settled frame; here the open record is closed by hand.
+        assert(expect.game==G::Johto);
+        assert(!ds_box_move(work.data(),work.size(),expect.game,0,0,0,-1,why) && work==ram);
+        uint32_t save=0;std::memcpy(&save,work.data()+(pd_ds_data::johto_saveDataPtr-0x02000000u),4);
+        uint8_t* mons=work.data()+(save-0x02000000u)+pd_ds_data::johto_bodyOff+pd_ds_data::johto_partyOff+8;
+        for(size_t m=0;m<party;m++){
+          uint8_t* raw=mons+m*pd_ds_data::monSize;uint16_t want,sum=0,v;std::memcpy(&want,raw+6,2);
+          for(int k=8;k<136;k+=2){std::memcpy(&v,raw+k,2);sum=uint16_t(sum+v);}
+          if(sum!=want)continue;
+          uint32_t seed=want;
+          for(int k=8;k<136;k+=2){seed=seed*0x41c64e6du+0x6073u;std::memcpy(&v,raw+k,2);v=uint16_t(v^(seed>>16));std::memcpy(raw+k,&v,2);}
+        }
+        assert(ds_party_settled(work.data(),work.size(),expect.game));
+      }
       assert(ds_box_move(work.data(),work.size(),expect.game,0,0,0,-1,why));
       DsCompanion moved=ds_read_companion(work.data(),work.size(),expect.game);assert(moved.party.size()==party-1);
       assert(ds_read_boxes(work.data(),work.size(),expect.game,moved));assert(moved.boxes[0].has[size_t(freeSlot)]);

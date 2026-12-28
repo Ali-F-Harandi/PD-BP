@@ -3,7 +3,9 @@
 #include "pk_rom_touch.h"
 
 #include <stdbool.h>
+#include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include <mgba/core/core.h>
 #include <mgba/internal/gba/gba.h>
@@ -59,10 +61,138 @@ static bool renamedPokemonHack(const struct GBA* gba) {
 
 int64_t pk_clock_offset_seconds = 0;
 
+#define PK_DAY 86400
+#define PK_GEN2_DAYS 140   // Gold / Silver / Crystal keep the clock's days modulo this (FixDays): twenty whole weeks
+
+#ifdef M_CORE_GB
+static struct GB* clockCart(struct mCore* core) {
+    if (!core || core->platform(core) != mPLATFORM_GB) return NULL;
+    struct GB* gb = (struct GB*) core->board;
+    return gb && gb->memory.mbcType == GB_MBC3_RTC ? gb : NULL;
+}
+
+static int64_t clockNow(struct GB* gb) {
+    struct mRTCSource* rtc = gb->memory.rtc;
+    if (!rtc) return time(NULL);
+    if (rtc->sample) rtc->sample(rtc);
+    return rtc->unixTime(rtc);
+}
+
+static int64_t clockRegs(const struct GB* gb) {
+    const uint8_t* r = gb->memory.rtcRegs;
+    return r[0] + 60 * (int64_t) r[1] + 3600 * (int64_t) r[2] + PK_DAY * (int64_t) (r[3] | (r[4] & 1) << 8);
+}
+
+// The carry (0x80) and halt (0x40) bits are left to the caller.
+static void clockSetRegs(struct GB* gb, int64_t seconds, int64_t now) {
+    uint8_t* r = gb->memory.rtcRegs;
+    int64_t days = seconds / PK_DAY;
+    r[0] = seconds % 60;
+    r[1] = seconds / 60 % 60;
+    r[2] = seconds / 3600 % 24;
+    r[3] = days & 0xFF;
+    r[4] = (r[4] & 0xFE) | (days >> 8 & 1);
+    gb->memory.rtcLastLatch = now;
+}
+#endif
+
+void pk_gb_clock_settle(struct mCore* core) {
+#ifdef M_CORE_GB
+    struct GB* gb = clockCart(core);
+    if (!gb) return;
+    int64_t now = clockNow(gb), past = now - (int64_t) gb->memory.rtcLastLatch;
+    if (past >= 0) return;
+    int64_t clock = (clockRegs(gb) + past) % (PK_GEN2_DAYS * (int64_t) PK_DAY);
+    clockSetRegs(gb, clock < 0 ? clock + PK_GEN2_DAYS * (int64_t) PK_DAY : clock, now);
+#else
+    (void) core;
+#endif
+}
+
+int64_t pk_gb_clock_get(struct mCore* core) {
+#ifdef M_CORE_GB
+    struct GB* gb = clockCart(core);
+    if (gb) {
+        pk_gb_clock_settle(core);
+        return clockRegs(gb) + clockNow(gb) - (int64_t) gb->memory.rtcLastLatch;
+    }
+#else
+    (void) core;
+#endif
+    return -1;
+}
+
+bool pk_gb_clock_set(struct mCore* core, int64_t seconds) {
+#ifdef M_CORE_GB
+    struct GB* gb = clockCart(core);
+    if (gb && seconds >= 0) {
+        gb->memory.rtcRegs[4] = 0;
+        clockSetRegs(gb, seconds % (PK_GEN2_DAYS * (int64_t) PK_DAY), clockNow(gb));
+        return true;
+    }
+#else
+    (void) core;
+    (void) seconds;
+#endif
+    return false;
+}
+
+#ifdef M_CORE_GB
+static uint64_t clockWord(const uint8_t* p, int bytes) {
+    uint64_t v = 0;
+    for (int i = bytes; i--;) v = v << 8 | p[i];
+    return v;
+}
+#endif
+
+bool pk_gb_clock_import(struct mCore* core, const char* savePath, int64_t saveSize) {
+#ifdef M_CORE_GB
+    struct GB* gb = clockCart(core);
+    // A save with anything after its data has a clock of its own.
+    if (!gb || !savePath || saveSize <= 0 || saveSize > (int64_t) gb->sramSize) return false;
+    const char* slash = strrchr(savePath, '/');
+    const char* ext = strrchr(savePath, '.');
+    char path[4096];
+    if (!ext || (slash && ext < slash) || (size_t) (ext - savePath) + 5 > sizeof path) return false;
+    snprintf(path, sizeof path, "%.*s.rtc", (int) (ext - savePath), savePath);
+    FILE* f = fopen(path, "rb");
+    if (!f) return false;
+    uint8_t b[49];
+    size_t n = fread(b, 1, sizeof b, f);
+    fclose(f);
+    int64_t today = time(NULL);
+    if (n == 8) {   // Gambatte's: when the clock stood at zero
+        int64_t zero = (int64_t) clockWord(b, 8);
+        if (zero <= 0 || zero > today) return false;
+        gb->memory.rtcRegs[4] = 0;
+        clockSetRegs(gb, (today - zero) % (PK_GEN2_DAYS * (int64_t) PK_DAY), today);
+    } else if (n == 48) {   // mGBA's own: five clock words, the five latched ones, when they were latched
+        int64_t when = (int64_t) clockWord(b + 40, 8);
+        const uint64_t s = clockWord(b + 20, 4), m = clockWord(b + 24, 4), h = clockWord(b + 28, 4);
+        const uint64_t low = clockWord(b + 32, 4), high = clockWord(b + 36, 4);
+        if (when <= 0 || when > today || s > 59 || m > 59 || h > 23 || low > 255 || high > 255) return false;
+        gb->memory.rtcRegs[4] = (uint8_t) high & 0xC0;
+        clockSetRegs(gb, (int64_t) (s + 60 * m + 3600 * h + PK_DAY * (low | (high & 1) << 8)), when);
+    } else return false;
+    PK_LOG("the save has no clock: taken from its .rtc file (%d bytes)", (int) n);
+    pk_gb_clock_settle(core);
+    return true;
+#else
+    (void) core;
+    (void) savePath;
+    (void) saveSize;
+    return false;
+#endif
+}
+
+void pk_core_clock_offset(struct mCore* core, int64_t seconds) {
+    core->rtc.override = seconds ? RTC_WALLCLOCK_OFFSET : RTC_NO_OVERRIDE;
+    core->rtc.value = seconds * 1000;
+    pk_gb_clock_settle(core);
+}
+
 void pk_apply_clock_offset(struct mCore* core) {
-    if (!core) return;
-    core->rtc.override = pk_clock_offset_seconds ? RTC_WALLCLOCK_OFFSET : RTC_NO_OVERRIDE;
-    core->rtc.value = pk_clock_offset_seconds * 1000;
+    if (core) pk_core_clock_offset(core, pk_clock_offset_seconds);
 }
 
 void pk_heal_rtc(struct mCore* core) {

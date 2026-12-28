@@ -717,7 +717,7 @@ private fun EntryPage(
             // The pages a font pixel smaller where there's room (the Thor): more of them on screen.
             val m = rememberGbaTextMetrics()
             if (sections.size > 1) {
-                DexSectionChips(sections, section, small, eggMoves = t.gen1 == null && t.gen4 == null) { ui.section = it; ui.move = null }
+                DexSectionChips(sections, section, small, eggMoves = t.gen1 == null) { ui.section = it; ui.move = null }
                 Spacer(Modifier.height(u * 3))
             }
             val body = Modifier.fillMaxWidth().weight(1f)

@@ -15,6 +15,7 @@ import okio.Path.Companion.toPath
  */
 object DsMoveStats {
     const val PLATINUM = "nds/platinum/moves.bin"
+    const val DIAMOND = "nds/diamond/moves.bin"
     const val HEARTGOLD = "nds/heartgold/moves.bin"
     const val BLACK = "nds/black/moves.bin"
     const val BLACK2 = "nds/black2/moves.bin"
@@ -46,7 +47,7 @@ object DsMoveStats {
     /** The running game's file, or null where there's no advice (not a DS game, a hack). */
     private fun path(): String? = when {
         renegadePlatinum || black2Redux || boundlessBlack2 || originHeartGold || heartfeltGold || hgReloaded || sacredGold || blazeBlack -> null
-        activeGame == GameKind.PLATINUM -> PLATINUM
+        activeGame == GameKind.PLATINUM -> if (diamondPearl) DIAMOND else PLATINUM
         activeGame.isHgss -> HEARTGOLD
         activeGame.isBw2 -> BLACK2
         activeGame.isGen5 -> BLACK

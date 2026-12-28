@@ -98,6 +98,18 @@ class M4aSongsTest {
         assertNotNull(s.idleLoop)
     }
 
+    /** Wishes of Tomorrow 1.3.2: song 0 apart, the rest behind its music switch; song 413 played through it headless. */
+    @Test fun wishesOfTomorrow() {
+        val f = File(File(RomFileReader.FIRERED_REV1_PATH).parentFile, "Pokemon Wishes of Tomorrow (v1.3.2).gba")
+        assumeTrue("no $f", f.isFile)
+        val s = songs(f.path)
+        assertEquals(0x0817E969L, s.songNumStart)
+        assertEquals(0x09101E98L, s.songTable)
+        assertEquals(413, s.songId("song_1d498bc"))
+        assertTrue(413 in s.bgmSongIds)
+        assertNotNull(s.idleLoop)
+    }
+
     @Test fun epsilonEmerald() {
         val dir = File(RomFileReader.FIRERED_REV1_PATH).parentFile
         // STEADY's song call and table: the live m4aSongNumStart and 655-song table, never the leftover retail copy

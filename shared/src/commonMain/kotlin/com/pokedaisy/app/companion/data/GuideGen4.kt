@@ -322,6 +322,9 @@ class Gen4World(
 
 // The League's rematch teams (<KEY>_2, scripts/gen_gen4_rematch.py) ride along with the first ones.
 val PLATINUM_WORLD = Gen4World(PT_WILD_RAW, PT_BOSSES_RAW + PT_REMATCH_RAW, heartGold = false, code = "CPUE")
+/** Diamond's and Pearl's (scripts/gen_dp_world.py): Platinum's tables, the same teams in both. One League: no rematch teams. */
+val DIAMOND_WORLD = Gen4World(DIAMOND_WILD_RAW, DP_BOSSES_RAW, heartGold = false, code = "ADAE")
+val PEARL_WORLD = Gen4World(PEARL_WILD_RAW, DP_BOSSES_RAW, heartGold = false, code = "APAE")
 val HEARTGOLD_WORLD = Gen4World(HG_WILD_RAW, HG_BOSSES_RAW + HG_REMATCH_RAW, heartGold = true, code = "IPKE")
 val SOULSILVER_WORLD = Gen4World(SS_WILD_RAW, HG_BOSSES_RAW + HG_REMATCH_RAW, heartGold = true, code = "IPGE")
 

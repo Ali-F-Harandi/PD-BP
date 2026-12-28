@@ -305,6 +305,7 @@ internal fun kitBuildDexFlags(t: KitNode, base: DexFlags?): DexFlags {
 
 /** What a spelled-out [DexFlags]'s `base` may name. */
 internal fun kitBaseDexFlags(name: String): DexFlags = when (name) {
+    "AZUL_AGUA_DEX_FLAGS" -> AZUL_AGUA_DEX_FLAGS
     "EMERALD_DEX_FLAGS" -> EMERALD_DEX_FLAGS
     "FIRERED_DEX_FLAGS" -> FIRERED_DEX_FLAGS
     "FIRERED_REIGNITED_DEX_FLAGS" -> FIRERED_REIGNITED_DEX_FLAGS
@@ -1246,6 +1247,7 @@ internal fun kitBuildPokedexTables(t: KitNode, base: PokedexTables?): PokedexTab
         sb2DexOff = t.long("sb2DexOff", b.sb2DexOff, null),
         nationalMagicOff = t.int("nationalMagicOff", b.nationalMagicOff, null),
         nationalMagic = t.int("nationalMagic", b.nationalMagic, null),
+        machineItems = t.long("machineItems", b.machineItems, null),
         evolutions = t.long("evolutions", b.evolutions, null),
         probeCategory = t.string("probeCategory", b.probeCategory, null),
         probeHeight = t.int("probeHeight", b.probeHeight, null),
@@ -1253,6 +1255,7 @@ internal fun kitBuildPokedexTables(t: KitNode, base: PokedexTables?): PokedexTab
         probeSpecies = t.int("probeSpecies", b.probeSpecies, null),
         entryCategoryLen = t.int("entryCategoryLen", b.entryCategoryLen, null),
         entryCategoryPtr = t.bool("entryCategoryPtr", b.entryCategoryPtr, null),
+        entryCategoryNames = t.long("entryCategoryNames", b.entryCategoryNames, null),
         baseStats = t.ref("baseStats", b.baseStats, false, null),
         entryHeightOff = t.int("entryHeightOff", b.entryHeightOff, null),
         entryDescOff = t.int("entryDescOff", b.entryDescOff, null),
@@ -1274,6 +1277,7 @@ internal fun kitBasePokedexTables(name: String): PokedexTables = when (name) {
     "POKEDEX_AMETHYST" -> POKEDEX_AMETHYST
     "POKEDEX_AMETHYST_V1_4_1" -> POKEDEX_AMETHYST_V1_4_1
     "POKEDEX_AMETHYST_V1_4_3" -> POKEDEX_AMETHYST_V1_4_3
+    "POKEDEX_AZUL_AGUA" -> POKEDEX_AZUL_AGUA
     "POKEDEX_CELIA" -> POKEDEX_CELIA
     "POKEDEX_CLOVER" -> POKEDEX_CLOVER
     "POKEDEX_DREAMSTONE" -> POKEDEX_DREAMSTONE
@@ -1563,6 +1567,7 @@ private fun kitRefTrainerCardSaveStyle(name: String): CardStyle = when (name) {
 }
 
 private fun kitRefTrainerCardSaveDexFlags(name: String): DexFlags = when (name) {
+    "AZUL_AGUA_DEX_FLAGS" -> AZUL_AGUA_DEX_FLAGS
     "EMERALD_DEX_FLAGS" -> EMERALD_DEX_FLAGS
     "FIRERED_DEX_FLAGS" -> FIRERED_DEX_FLAGS
     "FIRERED_REIGNITED_DEX_FLAGS" -> FIRERED_REIGNITED_DEX_FLAGS
@@ -1663,6 +1668,7 @@ private fun kitRefNativeConfigPokedex(name: String): PokedexTables? = when (name
     "POKEDEX_AMETHYST" -> POKEDEX_AMETHYST
     "POKEDEX_AMETHYST_V1_4_1" -> POKEDEX_AMETHYST_V1_4_1
     "POKEDEX_AMETHYST_V1_4_3" -> POKEDEX_AMETHYST_V1_4_3
+    "POKEDEX_AZUL_AGUA" -> POKEDEX_AZUL_AGUA
     "POKEDEX_CELIA" -> POKEDEX_CELIA
     "POKEDEX_CLOVER" -> POKEDEX_CLOVER
     "POKEDEX_DREAMSTONE" -> POKEDEX_DREAMSTONE
@@ -2186,6 +2192,7 @@ private fun kitRefPcStorageLayoutFormat(name: String): BoxRecordFormat = when (n
 }
 
 private fun kitRefPokedexTablesFlags(name: String): DexFlags = when (name) {
+    "AZUL_AGUA_DEX_FLAGS" -> AZUL_AGUA_DEX_FLAGS
     "EMERALD_DEX_FLAGS" -> EMERALD_DEX_FLAGS
     "FIRERED_DEX_FLAGS" -> FIRERED_DEX_FLAGS
     "FIRERED_REIGNITED_DEX_FLAGS" -> FIRERED_REIGNITED_DEX_FLAGS

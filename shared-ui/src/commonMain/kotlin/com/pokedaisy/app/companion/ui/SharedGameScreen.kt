@@ -17,7 +17,13 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import kotlin.math.roundToInt
@@ -47,6 +53,8 @@ fun GameScreen(
      * gives a touch to the topmost view it lands in only: there the companion goes above, or nothing reached it (GitLab #20,
      * a Pixel Fold on 1.7.2 beta 1). */
     tabletopPanelUnderControls: Boolean = false,
+    /** The game's picture runs this far past this composable's bounds ([GameScreenFrames.bled]), nothing else does. */
+    bleed: ScreenBleed = ScreenBleed.NONE,
     onFrames: (GameScreenFrames, List<Rect>) -> Unit = { _, _ -> },
 ) {
     val side = state.side
@@ -69,11 +77,27 @@ fun GameScreen(
                 reserved[0].none { it.contains(down.position) }) state.hide()
         }
     }
-    Layout(modifier = modifier.fillMaxSize().clipToBounds().then(outside), content = {
+    Layout(modifier = modifier.fillMaxSize().then(if (bleed == ScreenBleed.NONE) Modifier.clipToBounds() else Modifier).then(outside), content = {
         Box(Modifier.clipToBounds(), propagateMinConstraints = true) { game() }
         Box(Modifier.clipToBounds(), propagateMinConstraints = true) { controls() }
         Box(propagateMinConstraints = true) { gameOverlay() }
-        Box(Modifier.clipToBounds().alpha(if (!portrait.enabled && side.isWindow) reveal else 1f), propagateMinConstraints = true) {
+        // Past the stage: a window's dim goes on to the screen's edges, and a side panel's strip beside the notch is black
+        // rather than a sliver of the game.
+        val past = when {
+            bleed == ScreenBleed.NONE -> Modifier.clipToBounds()
+            portrait.enabled || side.isWindow -> Modifier
+            else -> Modifier.drawBehind {
+                drawRect(Color.Black, Offset(0f, -bleed.top.toFloat()),
+                    Size(size.width + bleed.right, size.height + bleed.top + bleed.bottom))
+            }.clipToBounds()
+        }
+        val shownBy = if (!portrait.enabled && side.isWindow) reveal else 1f
+        // Modifier.alpha clips to its bounds while it fades, and cut the dim off at the stage's edge.
+        val fading = if (bleed == ScreenBleed.NONE) Modifier.alpha(shownBy) else Modifier.graphicsLayer {
+            alpha = shownBy
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+        }
+        Box(past.then(fading), propagateMinConstraints = true) {
             if (side.enabled || portrait.enabled) {
                 CompositionLocalProvider(LocalCompanionVisible provides companionVisible) {
                     companion()
@@ -117,14 +141,14 @@ fun GameScreen(
         // Upright, everything starts under the camera cutout and the screen's rounded top corners ([GameScreenState.topSafe]).
         val top = if (portrait.enabled && portrait.hinge == null) state.topSafe.coerceIn(0, h / 4) else 0
         state.width = w; state.height = h - top; state.gameHeight = gh; state.gripHeight = grip.height
-        val frames = gameScreenFrames(w, h - top, gh, grip.height, side, portrait).shiftedDown(top)
+        val frames = gameScreenFrames(w, h - top, gh, grip.height, side, portrait).bled(w, h - top, bleed).shiftedDown(top)
         state.gripPlacement = frames.portrait?.grip ?: PortraitLayout.Grip.ABOVE
         val full = Rect(0f, 0f, w.toFloat(), h.toFloat())
         fun measured(index: Int, rect: Rect) = items[index].measure(Constraints.fixed(
             rect.width.roundToInt().coerceAtLeast(0), rect.height.roundToInt().coerceAtLeast(0)))
         val surface = measured(0, frames.game)
         val pad = measured(1, frames.controls)
-        val picture = overlayRect()?.translate(frames.game.left, frames.game.top) ?: frames.game
+        val picture = overlayRect()?.translate(frames.game.left, frames.game.top) ?: frames.overlay
         val hud = measured(2, picture)
         val underlay = measured(9, frames.game)
         val capture = measured(10, picture)
@@ -137,7 +161,7 @@ fun GameScreen(
         val overlayTop = screenOverlayTop().coerceIn(0, h)
         val overlay = measured(8, Rect(0f, overlayTop.toFloat(), full.right, full.bottom))
         val gap = (12 * density).roundToInt()
-        val slide = if (!portrait.enabled && !side.isWindow) ((frames.companion.width + handle.width) * (1f - reveal)).roundToInt() else 0
+        val slide = if (!portrait.enabled && !side.isWindow) ((frames.companion.width + handle.width + bleed.right) * (1f - reveal)).roundToInt() else 0
         val panelLeft = frames.companion.left.roundToInt() + slide
         fun chromeRect(x: Int, y: Int, width: Int, height: Int) = Rect(x.toFloat(), y.toFloat(), (x + width).toFloat(), (y + height).toFloat())
         val gripRect = chromeRect((w - grip.width) / 2, frames.portrait?.gripTop ?: 0, grip.width, grip.height)

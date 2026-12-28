@@ -793,6 +793,12 @@ class GameViewController(
     /** Initial open only (emulator thread, before the core opens the ROM): what the native side must know first (a game
      * kit's DS cart), and the slow looks at the file that shouldn't hold the screen (its CRC32). */
     @Volatile var beforeCoreStart: () -> Unit = {}
+    /** GBA SLOT: the GBA game in the DS's Slot 2 at the start (null = none), and the one in it (emulator thread). */
+    @Volatile var gbaSlot: com.pokedaisy.app.companion.data.save.GbaSlotHost? = null
+    private var gbaSlotIn: com.pokedaisy.app.companion.data.save.GbaSlotHost? = null
+    private var gbaSlotTick = 0
+    /** The DS game changed the GBA game's save, written or not (emulator thread, also as the game closes). */
+    @Volatile var onGbaSlotStored: () -> Unit = {}
     /** Initial open only (emulator thread, before the first frame); foreground returns keep the paused core. */
     @Volatile var onCoreStarted: () -> Unit = {}
     /** Runs on the emulator thread right before [PkApiCore.finishSave] and [PkApiCore.stop]. */
@@ -962,8 +968,20 @@ class GameViewController(
         loop.start()
     }
 
+    /** GBA SLOT: a save the DS game changed goes to the GBA game's file, on this thread, so nothing stops the core or takes a
+     * state between the two saves. */
+    private fun storeGbaSlotOnEmuThread() {
+        val slot = gbaSlotIn ?: return
+        val chip = PkApiCore.ndsSlot2Save() ?: return
+        slot.store(chip)
+        runCatching { onGbaSlotStored() }
+    }
+
     private fun startCoreOnEmuThread(): Boolean {
         beforeCoreStart()
+        val slotCart = gbaSlot?.open()
+        gbaSlotIn = gbaSlot.takeIf { slotCart != null }
+        PkApiCore.ndsSetSlot2(slotCart?.rom, slotCart?.save)
         if (!PkApiCore.start(romPath, savePath)) {
             NSLog("PokeDaisy: the game didn't open: %s", romPath)
             return false
@@ -1106,6 +1124,7 @@ class GameViewController(
         frameBuffer.clearReady()
         ndsBottomBuffer.clear()
         PkApiCore.finishSave(FINISH_SAVE_FRAMES)
+        storeGbaSlotOnEmuThread()
         PkApiCore.stop()
         iosurfaceTextures.clear()
         ndsActive = false
@@ -1206,7 +1225,9 @@ class GameViewController(
             ndsTaps.cancel()
             PkApiCore.setKeys(0)
             if (ndsActive) ndsTouch(false, 0, 0)
-            if (PkApiCore.finishSave(600) >= 600) false else operation()
+            val finished = PkApiCore.finishSave(600) < 600
+            storeGbaSlotOnEmuThread()
+            if (finished) operation() else false
         } finally {
             stateChanging = previous
             camera.reset()
@@ -1438,6 +1459,10 @@ class GameViewController(
             PkApiCore.setKeys(keys)
             val coreStart = if (ndsPlan?.timed == true) CACurrentMediaTime() else 0.0
             PkApiCore.runFrame()
+            if (gbaSlotIn != null && ++gbaSlotTick >= 30) {
+                gbaSlotTick = 0
+                storeGbaSlotOnEmuThread()
+            }
             if (ndsActive && dsSoftwareModePending && PkApiCore.ndsScale <= 1) {
                 dsSoftwareModePending = false
                 if (ndsScale <= 1) onDsSoftwareModeApplied?.invoke()

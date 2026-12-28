@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <cstdio>
+#include <vector>
 #ifdef __ANDROID__
 #include <android/log.h>
 #endif
@@ -40,6 +41,29 @@ extern "C" void pk_nds_set_language(int lang)
     pk_ndsd_set_language(lang);
     pk_ndsb_set_language(lang);
 #endif
+}
+
+extern "C" bool pk_nds_slot2_put(const uint8_t* rom, size_t romLen, const uint8_t* save, size_t saveLen);
+
+namespace {
+
+std::vector<uint8_t> slot2Rom, slot2Save;   // pk_nds_set_slot2, until the next init puts it in
+
+// Before the first frame: the games look at the slot as they start. The core has its own copy then.
+void putSlot2()
+{
+    std::vector<uint8_t> rom, save;
+    rom.swap(slot2Rom);
+    save.swap(slot2Save);
+    if (!rom.empty()) pk_nds_slot2_put(rom.data(), rom.size(), save.data(), save.size());
+}
+
+} // namespace
+
+extern "C" void pk_nds_set_slot2(const uint8_t* rom, size_t romLen, const uint8_t* save, size_t saveLen)
+{
+    slot2Rom.assign(rom, rom + (rom ? romLen : 0));
+    slot2Save.assign(save, save + (save ? saveLen : 0));
 }
 
 namespace {
@@ -92,7 +116,10 @@ bool pk_nds_init(const char* romPath, const char* savePath, int sampleRate)
         : core == PK_NDS_CORE_BANANADS ? pk_ndsb_init(romPath, savePath, sampleRate)
         : pk_ndsm_init(romPath, savePath, sampleRate);
     up.store(ok ? core : PK_NDS_CORE_MELONDS);
-    if (ok) applyLanguage();
+    if (ok) {
+        applyLanguage();
+        putSlot2();
+    }
     return ok;
 }
 
@@ -141,7 +168,10 @@ bool pk_nds_init(const char* romPath, const char* savePath, int sampleRate)
 {
     pk_nds_deinit();
     const bool ok = pk_ndsm_init(romPath, savePath, sampleRate);
-    if (ok) applyLanguage();
+    if (ok) {
+        applyLanguage();
+        putSlot2();
+    }
     return ok;
 }
 

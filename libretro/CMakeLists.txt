@@ -40,10 +40,10 @@ else()
   set(PD_CORE_KIND SHARED)
 endif()
 add_library(pokedaisy_gbc_libretro ${PD_CORE_KIND} ${MGBA_SRC} pd_libretro.c pd_lr_mem.c ${PD_CORE}
-  ../linux/hud.c ../linux/quick_menu.c ../linux/fly.c ../linux/flight.c ../linux/flash.c ../linux/field_items.c ../linux/wild.c ../linux/gb_field.c
+  ../linux/hud.c ../linux/quick_menu.c ../linux/fly.c ../linux/flight.c ../linux/flash.c ../linux/field_items.c ../linux/game_save.c ../linux/wild.c ../linux/gb_field.c
   ../linux/polished_field.c ../3ds/host/pd_rom_options.c ../3ds/host/pd_items.c
   ../linux/side_bars.c ../linux/kit_files.c ../linux/cover_png.c ../third_party/zlib/contrib/puff/puff.c
-  pd_flight_area.c pd_ffmusic.c pd_ffmusic_common.c ${APP}/pk_call.c ${APP}/pk_cheats.c ${APP}/pk_flight.c ${APP}/pk_wide.c ${APP}/pk_wide_gb.c ${APP}/pk_gb_field.c ${APP}/pk_gb_follow.c ${APP}/pk_gb_audio.c)
+  pd_flight_area.c pd_ffmusic.c pd_ffmusic_common.c ${APP}/pk_host.c ${APP}/pk_call.c ${APP}/pk_cheats.c ${APP}/pk_flight.c ${APP}/pk_wide.c ${APP}/pk_wide_gb.c ${APP}/pk_gb_field.c ${APP}/pk_gb_follow.c ${APP}/pk_gb_audio.c)
 set_source_files_properties(${APP}/pk_wide.c ${APP}/pk_wide_gb.c PROPERTIES COMPILE_OPTIONS -Wno-unused-parameter)
 # SIDE BARS' pictures (linux/side_bars.c): zlib's puff, as the host's covers, without its warnings.
 set_source_files_properties(../third_party/zlib/contrib/puff/puff.c PROPERTIES COMPILE_OPTIONS -w)

@@ -38,6 +38,16 @@ bool pk_nds_init(const char* romPath, const char* savePath, int sampleRate);
 void pk_nds_deinit(void);
 bool pk_nds_active(void);
 
+// The GBA game in the DS's Slot 2 from the next pk_nds_init on (its ROM and its save's bytes, copied; saveLen 0 = no save;
+// NULL = the slot empty). Its save's file is the host's: nothing here writes it (pk_nds_slot2.h).
+void pk_nds_set_slot2(const uint8_t* rom, size_t romLen, const uint8_t* save, size_t saveLen);
+// Whether a GBA game is in the slot.
+bool pk_nds_slot2_in(void);
+// The GBA save as the game left it, once: its length, or 0 while there's nothing new to store. Only what the game wrote,
+// after it's done and its own save is on the disk; for the host to store by its rules. Emu thread, between frames, and
+// after pk_nds_finish_save.
+size_t pk_nds_slot2_save(uint8_t* out, size_t cap);
+
 // GBA key bits 0-9 (A .. L, as MgbaCore.Key) plus X (bit 10) and Y (bit 11); 1 = held.
 void pk_nds_set_keys(uint32_t keys);
 // The stylus on the bottom screen at (x, y) in DS pixels, or lifted (down = false).

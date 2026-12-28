@@ -102,6 +102,8 @@ bool pd_armgba_save_state(const char* path);
 enum pd_armgba_state pd_armgba_load_state(const char* path);
 // Writes the save file now if the game wrote to its save memory since the last time.
 void pd_armgba_flush_save(void);
+// The cart's save memory as the game has it now, NULL before the game first touched it.
+const uint8_t* pd_armgba_save_data(size_t* len);
 
 // pk_host.h / pk_call.h / pk_cheats.h for armGBA (the mGBA versions are built as *_mgba; 3ds/emu/pd_dispatch.c picks).
 int pd_armgba_save_dirty(void);

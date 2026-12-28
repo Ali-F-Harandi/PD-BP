@@ -14,6 +14,7 @@ import androidx.compose.ui.window.ComposeUIViewController
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import com.pokedaisy.app.companion.SaveImportFlow
+import com.pokedaisy.app.companion.data.RomIdentityReader
 import com.pokedaisy.app.companion.SharedStatesBrowser
 import com.pokedaisy.app.companion.coop.CoopRelay
 import com.pokedaisy.app.companion.i18n.tk
@@ -87,6 +88,9 @@ internal class IosLibraryHost(
     private var paths by mutableStateOf(PokeDaisyHost.games())
     private var savedGames by mutableStateOf<Set<String>>(emptySet())
     private var saveMenuGames by mutableStateOf<Set<String>>(emptySet())
+    /** The DS games whose menu has GBA SLOT; its pick-list (the DS game, the GBA games it would see). */
+    private var gbaSlotGames by mutableStateOf<Set<String>>(emptySet())
+    private var gbaSlotFor by mutableStateOf<Pair<String, List<String>>?>(null)
     private data class RomStamp(val path: String, val size: Long, val mtime: Long)
     /** A kit whose game didn't get going last time ([IosGameKits.takeSuspect]): asked whether to turn it off. */
     private var suspectKit by mutableStateOf<String?>(null)
@@ -134,7 +138,8 @@ internal class IosLibraryHost(
     private var coverPickerFor by mutableStateOf<String?>(null)
     private var coverSaving by mutableStateOf(false)
     private var coverError by mutableStateOf<String?>(null)
-    private var notice by mutableStateOf<Pair<String, String>?>(failed?.let { tr("ERROR") to it.substringAfterLast('/') })
+    private var notice by mutableStateOf<Pair<String, String>?>(failed?.let { tr("ERROR") to it.substringAfterLast('/') }
+        ?: IosGbaSlotGame.takeNotice()?.let { tr("GBA SLOT") to it })
 
     private enum class SettingsSubPage {
         RA, COOP, COVER_ART, HIDDEN, STATES, STATES_GAME, SETTINGS_FILE, CHEATS, GAME_KITS, MY_LOOK, THEME_EDIT,
@@ -271,6 +276,7 @@ internal class IosLibraryHost(
                 saveMenuGames = withContext(Dispatchers.Default) {
                     listed.filter { iosRomCategory(it) != RomCategory.GBA && isIosSaveMenuEligible(it) }.toSet()
                 }
+                gbaSlotGames = withContext(Dispatchers.Default) { listed.filter(IosGbaSlotGame::offered).toSet() }
             }
             LaunchedEffect(paths, saveRefresh) {
                 val listed = paths
@@ -482,7 +488,7 @@ internal class IosLibraryHost(
         if (category(game.id) == RomCategory.GBA) {
             LibraryMenuItem("LINK PLAY", LibraryIcons.Link, opens = true) { link = LinkRequest(game.id) }
         } else null,
-        LibraryMenuItem("LOAD SAVE", LibraryIcons.FileOpen, opens = true) { pickSave(game.id) },
+        LibraryMenuItem("LOAD SAVE", LibraryIcons.FileOpen, opens = true) { pickSave(game.id, scope) },
         LibraryMenuItem(
             tr("EXPORT SAVE"), LibraryIcons.Save, opens = true,
             badge = NewFeatures.badge(NewFeatures.EXPORT_SAVE),
@@ -492,6 +498,14 @@ internal class IosLibraryHost(
         ) { restorePath = game.id },
         if (category(game.id) == RomCategory.GBA || game.id in saveMenuGames) {
             LibraryMenuItem("SAVE EDITOR", LibraryIcons.Inventory2, opens = true) { editingSave = game.id }
+        } else null,
+        if (game.id in gbaSlotGames) {
+            LibraryMenuItem(tr("GBA SLOT"), LibraryIcons.Link, opens = true, badge = NewFeatures.badge(NewFeatures.GBA_SLOT)) {
+                val listed = paths
+                scope.launch {
+                    gbaSlotFor = game.id to withContext(Dispatchers.Default) { IosGbaSlotGame.games(game.id, listed) }.sortedBy { label(it).lowercase() }
+                }
+            }
         } else null,
         LibraryMenuItem("CHEATS", LibraryIcons.Code, opens = true) {
             cheatsInitialRom = game.id
@@ -1087,7 +1101,16 @@ internal class IosLibraryHost(
                     )
                 }
                 if (choosingSaveGame && paths.isNotEmpty()) OptionSelector(tr("LOAD SAVE"), paths, paths.first(), ::label, m,
-                    onPick = { choosingSaveGame = false; pickSave(it) }, onDismiss = { choosingSaveGame = false })
+                    onPick = { choosingSaveGame = false; pickSave(it, scope) }, onDismiss = { choosingSaveGame = false })
+                gbaSlotFor?.let { (ds, games) ->
+                    val none = tr("NONE")
+                    OptionSelector(tr("GBA SLOT"), listOf<String?>(null) + games,
+                        iosPreferences.romGbaSlot(key(ds))?.let { name -> games.find { key(it) == name } }, { it?.let(::label) ?: none }, m,
+                        onPick = { gbaSlotFor = null; iosPreferences.setRomGbaSlot(key(ds), it?.let(::key)) },
+                        onDismiss = { gbaSlotFor = null },
+                        note = gbaSlotNote(games.isEmpty()),
+                        subtitle = { it?.let { game -> gbaSlotFile(label(game), key(game), games.map(::label)) } })
+                }
                 exportChoices?.let { games ->
                     OptionSelector(tr("EXPORT SAVE"), games, games.first(), ::label, m,
                         onPick = { exportChoices = null; exportSave(it, scope) },
@@ -1132,7 +1155,7 @@ internal class IosLibraryHost(
                                         val bytes = withContext(Dispatchers.Default) {
                                             runCatching { GameSaves.readPicked(FileSystem.SYSTEM.source(backup.source)) }.getOrNull()
                                         }
-                                        finishSaveRead(pick, bytes, backup.name ?: backup.source.name)
+                                        finishSaveRead(pick, SaveImportFlow.Read(bytes), backup.name ?: backup.source.name)
                                     }
                                 }
                             },
@@ -1162,7 +1185,7 @@ internal class IosLibraryHost(
                     val currentExists = remember(picked) { RomPicker.savePathFor(picked.target).toPath().isFile }
                     val backup = "saves/${iosRomTitle(picked.target)}.backup-*.sav".takeIf { currentExists }
                     val size = GameInfoDetails.sizeLabel(picked.bytes.size.toLong())
-                    LibraryLoadSaveDialog(label(picked.target), "${picked.fileName} ($size)", backup, m,
+                    LibraryLoadSaveDialog(label(picked.target), "${picked.fileName} ($size)", backup, m, half = picked.half,
                         onConfirm = { saveImports.confirm(picked) }, onDismiss = { saveImports.dismiss(picked) })
                 }
                 LibraryIntroModals(
@@ -1408,21 +1431,29 @@ internal class IosLibraryHost(
         refreshGames()
     }
 
-    private fun pickSave(rom: String) {
+    private fun pickSave(rom: String, scope: kotlinx.coroutines.CoroutineScope) {
         val pick = saveImports.begin(rom) ?: return
         RomPicker.pickSave(host) { picked ->
             if (picked == null) saveImports.cancel(pick)
             else {
+                // The picker's copy is only there during this call; what the bytes are is worked out off the main thread.
                 val bytes = runCatching { GameSaves.readPicked(FileSystem.SYSTEM.source(picked.toPath())) }.getOrNull()
-                finishSaveRead(pick, bytes, picked.substringAfterLast('/'))
+                scope.launch {
+                    val read = withContext(Dispatchers.Default) {
+                        runCatching { SaveImportFlow.read(RomIdentityReader.forPath(rom.toPath()), bytes, GameSaves.MAX_BYTES) }
+                            .getOrElse { SaveImportFlow.Read(bytes) }
+                    }
+                    finishSaveRead(pick, read, picked.substringAfterLast('/'))
+                }
             }
         }
     }
 
-    private fun finishSaveRead(pick: SaveImportFlow.Request<String>, bytes: ByteArray?, name: String) {
-        val problem = saveImports.ready(pick, bytes, name) ?: return
+    private fun finishSaveRead(pick: SaveImportFlow.Request<String>, read: SaveImportFlow.Read, name: String) {
+        val problem = saveImports.ready(pick, read, name) ?: return
         val message = when (problem.failure) {
             SaveImportFlow.Failure.UNREADABLE -> tr("Couldn't read {0}", name)
+            SaveImportFlow.Failure.OTHER_GAME -> tr("That isn't a save of this game")
             SaveImportFlow.Failure.TOO_LARGE -> tr("{0} is too big for a save file. Another emulator's save state can't be loaded: save inside the game there, then pick that save.", problem.fileName)
         }
         notice = tr("LOAD SAVE") to message

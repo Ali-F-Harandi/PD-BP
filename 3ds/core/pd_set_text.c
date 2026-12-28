@@ -43,7 +43,8 @@ static const struct { int species; const char* names[6]; } FORMS[] = {
     { 386, { "", "Attack", "Defense", "Speed" } }, { 413, { "", "Sandy", "Trash" } },
     { 479, { "", "Heat", "Wash", "Frost", "Fan", "Mow" } }, { 487, { "", "Origin" } }, { 492, { "", "Sky" } },
     { 550, { "", "Blue-Striped" } }, { 641, { "", "Therian" } }, { 642, { "", "Therian" } }, { 645, { "", "Therian" } },
-    { 646, { "", "White", "Black" } }, { 647, { "", "Resolute" } },
+    { 646, { "", "White", "Black" } }, { 647, { "", "Resolute" } }, { 678, { "", "F" } },
+    { 710, { "", "Small", "Large", "Super" } }, { 711, { "", "Small", "Large", "Super" } }, { 720, { "", "Unbound" } },
 };
 
 // A name as it's compared: letters and digits only, small, a gender sign its letter, an accented e plain.
@@ -113,7 +114,9 @@ static const char* english(const char* own, const char* name, char* out, size_t 
 }
 
 static const char* species_text(const struct pd_set_mon* m, char* out, size_t len) {
-    const char* n = m->species > 0 && m->species <= 649 ? pd_ds_save_species_name(m->species) : NULL;
+    const int later = m->species - PD_SET_LATER_FROM; // (Gen 8 has none of them, nor of Gen 5's)
+    const char* n = m->species > 0 && m->species <= (m->gen == 8 ? 493 : 649) ? pd_ds_save_species_name(m->species)
+                  : m->gen < 8 && later > 0 && later < PD_SET_LATER_SPECIES ? pd_set_later_species[later] : NULL;
     const char* sign = n ? strstr(n, "\xE2\x99") : NULL;
     if (sign) snprintf(out, len, "%.*s%s", (int) (sign - n), n, (unsigned char) sign[2] == 0x80 ? "-F" : "-M");
     else english(m->speciesOwn, n && n[0] ? n : NULL, out, len);
@@ -122,7 +125,7 @@ static const char* species_text(const struct pd_set_mon* m, char* out, size_t le
 
 static const char* form_text(const struct pd_set_mon* m) {
     for (size_t i = 0; m->gen >= 4 && i < sizeof FORMS / sizeof *FORMS; i++)
-        if (FORMS[i].species == m->species && m->form > 0 && m->form < 6) return FORMS[i].names[m->form] ? FORMS[i].names[m->form] : "";
+        if (FORMS[i].species == m->species && !(m->gen == 8 && m->species > 493) && m->form > 0 && m->form < 6) return FORMS[i].names[m->form] ? FORMS[i].names[m->form] : "";
     return "";
 }
 
@@ -143,10 +146,11 @@ static const char* item_text(int gen, int item, const char* own, bool mail, char
     return english(own, n, out, len);
 }
 
-static const char* ability_text(int gen, int ability) {
+static const char* ability_text(int gen, int ability, const char* own) {
     if (gen == 3 && ability == 77) return "Air Lock";
     if (gen == 3 && ability == 76) return "Cacophony";
-    return ability > 0 && ability < PD_SET_ABILITIES && pd_set_ability_names[ability] ? pd_set_ability_names[ability] : "";
+    if (ability > 0 && ability < PD_SET_ABILITIES && pd_set_ability_names[ability]) return pd_set_ability_names[ability];
+    return ability > 0 && gen >= 7 && own[0] != '#' ? own : ""; // the later games' own
 }
 
 // --- writing (SetText.write) ---
@@ -203,7 +207,8 @@ size_t pd_set_write(const struct pd_set_mon* m, char* out, size_t len) {
     if (has_item(m) && both_genders(m)) PUT("%s", m->gender == 1 ? " (F)" : " (M)");
     if (has_item(m) && m->item && m->itemOwn[0]) PUT(" @ %s", item_text(m->gen, m->item, m->itemOwn, m->mail, b, sizeof b));
     PUT("\n");
-    if (has_nature(m) && ability_text(m->gen, m->ability)[0]) PUT("Ability: %s\n", ability_text(m->gen, m->ability));
+    const char* ability = has_nature(m) ? ability_text(m->gen, m->ability, m->abilityOwn) : "";
+    if (ability[0]) PUT("Ability: %s\n", ability);
     PUT("Level: %d\n", m->level);
     if (has_item(m) && m->shiny) PUT("Shiny: Yes\n");
     if (has_item(m)) PUT("Happiness: %d\n", m->friendship);
@@ -267,7 +272,8 @@ static int one_roll(const struct pd_set_mon* m) {
 
 // Its moves' PP and its species' abilities may be another game's: one brought from an older game keeps what it had there.
 static bool from_elsewhere(const struct pd_set_mon* m) {
-    return m->gen == 4 ? m->origin < 7 || m->origin > 12 : m->gen == 5 ? m->origin < 20 || m->origin > 23 : false;
+    return m->gen == 4 ? m->origin < 7 || m->origin > 12 : m->gen == 5 ? m->origin < 20 || m->origin > 23
+         : m->gen == 6 ? m->origin < 24 || m->origin > 27 : m->gen == 7 && (m->origin < 30 || m->origin > 33);
 }
 
 static void check_moves(const struct pd_set_mon* m, struct pd_set_lines* out) {
@@ -289,7 +295,8 @@ static void check_moves(const struct pd_set_mon* m, struct pd_set_lines* out) {
             add(out, PD_SET_WRONG, "It knows a move this game doesn't have", NULL, NULL);
             fine = false;
         } else if (m->pp[i] > m->ppMost[i]) {
-            if (from_elsewhere(m)) add(out, PD_SET_ODD, "{0} has more PP than this cart gives it. One from an older game or another version of this one can", name, NULL);
+            // (A real X save has Pokémon caught in it with 25 PP for a move its cart gives 20.)
+            if (from_elsewhere(m) || m->gen >= 6) add(out, PD_SET_ODD, "{0} has more PP than this cart gives it. One from an older game or another version of this one can", name, NULL);
             else add(out, PD_SET_WRONG, "{0} has more PP than it can have", name, NULL);
             fine = false;
         } else if (!m->learns[i] && m->eggMovesKnown && m->hatches[i]) {
@@ -342,9 +349,9 @@ void pd_set_check(const struct pd_set_mon* m, struct pd_set_lines* out) {
     if (has_nature(m) && (m->nature < 0 || m->nature > 24)) add(out, PD_SET_WRONG, "There's no such nature", NULL, NULL);
     if (has_item(m) && m->genderRatio >= 0) {
         const int fixed = m->genderRatio == 0 ? 0 : m->genderRatio == 254 ? 1 : m->genderRatio == 255 ? 2 : -1;
-        // The Game Boy games and Gen 3 keep no gender of their own to disagree with; Azurill's line can keep one its number doesn't give.
+        // The Game Boy games and Gen 3 keep no gender of their own to disagree with, the 3DS games' has no number; Azurill's line can keep one its number doesn't give.
         const bool azurill = m->species == 183 || m->species == 184 || m->species == 298;
-        const int number = fixed >= 0 ? fixed : m->gen < 4 || azurill ? -1 : (int) (m->personality & 0xFF) < m->genderRatio ? 1 : 0;
+        const int number = fixed >= 0 ? fixed : (m->gen != 4 && m->gen != 5) || azurill ? -1 : (int) (m->personality & 0xFF) < m->genderRatio ? 1 : 0;
         if (fixed < 0 ? m->gender == 2 : m->gender != fixed) add(out, PD_SET_WRONG, "Its species can't have that gender", NULL, NULL);
         else if (number >= 0 && m->gender != number) add(out, PD_SET_WRONG, "Its gender isn't the one its personality gives", NULL, NULL);
         else add(out, PD_SET_OK, "Its species can have that gender", NULL, NULL);
@@ -581,6 +588,7 @@ static void paste_traits(struct paste* p, const struct pd_set* s) {
     struct want { const char *label, *text; int nature, shiny, gender, ability; } wants[4];
     int n = 0;
     const char* none = pd_tr("No Pokémon like that can exist");
+    char abilityName[PD_SET_NAME];
     if (has_nature(&m) && s->nature[0]) {
         char a[96], b[96];
         int id = -1;
@@ -589,11 +597,14 @@ static void paste_traits(struct paste* p, const struct pd_set* s) {
         if (id < 0) refuse(p, "NATURE", s->nature, pd_tr("There's no nature by that name"));
         else if (id != m.nature) wants[n++] = (struct want){ "NATURE", NATURES[id], id, -1, -1, -1 };
     }
-    if (has_nature(&m) && s->ability[0] && !same_as(s->ability, m.abilityOwn, ability_text(m.gen, m.ability))) {
+    if (has_nature(&m) && s->ability[0] && !same_as(s->ability, m.abilityOwn, ability_text(m.gen, m.ability, m.abilityOwn))) {
         int i = -1;
-        for (int k = 1; k >= 0; k--) if (m.abilities[k] && same_as(s->ability, m.abilitiesOwn[k], ability_text(m.gen, m.abilities[k]))) i = k;
+        for (int k = 1; k >= 0; k--) if (m.abilities[k] && same_as(s->ability, m.abilitiesOwn[k], ability_text(m.gen, m.abilities[k], m.abilitiesOwn[k]))) i = k;
         if (i < 0) refuse(p, "ABILITY", s->ability, pd_tr("It can't have it here"));
-        else wants[n++] = (struct want){ "ABILITY", ability_text(m.gen, m.abilities[i]), -1, -1, -1, i };
+        else {
+            snprintf(abilityName, sizeof abilityName, "%s", m.abilitiesOwn[i][0] ? m.abilitiesOwn[i] : ability_text(m.gen, m.abilities[i], ""));
+            wants[n++] = (struct want){ "ABILITY", abilityName, -1, -1, -1, i };
+        }
     }
     if (has_item(&m) && s->gender >= 0 && s->gender != m.gender) {
         const char* name = pd_tr(s->gender ? "FEMALE" : "MALE");
@@ -621,7 +632,7 @@ static void paste_traits(struct paste* p, const struct pd_set* s) {
 }
 
 static int find_item(const struct pd_set_ops* o, int gen, const char* text) {
-    const int last = gen == 2 ? 255 : gen == 3 ? 376 : gen == 4 ? 536 : 626;
+    const int last = gen == 2 ? 255 : gen == 3 ? 376 : gen == 4 ? 536 : gen == 5 ? 626 : 0x7FF;
     char own[PD_SET_NAME], b[PD_SET_NAME];
     for (int i = 1; i <= last; i++) {
         const char* n = o->item_name(o->ctx, i, own, sizeof own);
@@ -631,10 +642,11 @@ static int find_item(const struct pd_set_ops* o, int gen, const char* text) {
 }
 
 static int find_move(const struct pd_set_ops* o, int gen, const char* text) {
-    static const int LAST[6] = { 0, 165, 251, 354, 467, 559 };
+    static const int LASTS[6] = { 0, 165, 251, 354, 467, 559 };
+    const int last = gen < 6 ? LASTS[gen] : 0x3FF;
     char own[PD_SET_NAME], b[PD_SET_NAME], k[96];
     if (!strncmp(key(text, k, sizeof k), "hiddenpower", 11)) text = "Hidden Power";
-    for (int i = 1; i <= LAST[gen]; i++) {
+    for (int i = 1; i <= last; i++) {
         const char* n = o->move_name(o->ctx, i, own, sizeof own);
         if (n && n[0] && same_as(text, n, move_text(i, n, b, sizeof b))) return i;
     }

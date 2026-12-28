@@ -74,7 +74,16 @@ legal pages promise they never go online.** A test's server: `POCKET_UPDATE_URL=
 **Library menu: LOAD SAVE / INFO / HIDE**: LOAD SAVE (`GameSaves.load`) renames the current save to
 `<rom>.backup-<yyyyMMdd-HHmmss>.<ext>` beside it and writes the picked file under the name the game reads,
 then drops `SaveStates.freshBootFile` so the next start boots from the save instead of resuming (a resume
-or manual state holds the old progress and would write it back). INFO is `GameInfo` (quick pass, then a
+or manual state holds the old progress and would write it back).
+A GBA game's picked file first goes through `GbaSaveImport` (Android, iPhone) or `pd_save_import.c` (the computers' and
+Switch's IMPORT SAVE), which finds the save inside whatever another emulator put around it. **The two give the same answer and
+the same bytes: change both**, then `GBA_IMPORT_OUT=DIR` with `GbaSaveImportRealTest` and `make -C 3ds test-save-import
+SAVE_IMPORT_CASES=DIR` compare them. My Boy! publishes no format and we had no file from it, so nothing assumes one: the save is
+found by the game's own sector signatures and checksums, up to 4 KB in, and anything after it is dropped. VisualBoyAdvance's
+`.sav` is the plain memory; `.sps`, `.xps` and `.gsv` are its GameShark exports. Traps: Ruby and Sapphire's word at 0xAC isn't
+always 0 (Battle Tower record), so they are told by the rest of sector 0; only the original games (by the ROM's hash, never by its
+name) are held to their own kind, since a hack may have any layout; a hack with a signature of its own (Unbound, GS Chronicles) is
+known by it; a 64 KB file is half a save (the wrong flash size) and loads with a warning if it holds a whole slot. INFO is `GameInfo` (quick pass, then a
 second with CRC32/SHA1/companion check). **Releases + updater**: `versionName` is semver (`1.0.3`),
 tags are `v<versionName>`, GitHub releases with the APK attached; `AppUpdater` picks the highest-versioned
 release with an `.apk`, skipping drafts and pre-releases (publish a test build as a pre-release to keep it from users) and `AppUpdateFlow` downloads it into `cache/updates/` and opens the installer via the

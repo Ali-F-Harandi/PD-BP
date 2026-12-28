@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The retail Platinum / HeartGold / SoulSilver carts' ball throw, fingerprinted -> DsCatchCodeGen.kt.
+"""The retail Diamond / Pearl / Platinum / HeartGold / SoulSilver carts' ball throw, fingerprinted -> DsCatchCodeGen.kt.
 
 The CATCH line on the DS games works a throw out by the retail rules (Gen4CatchRules.kt), so it's offered only where the
 running game's throw is the retail one: DsCatchCode.kt checks it in RAM while the battle overlay is loaded, against what
@@ -30,7 +30,18 @@ DEFAULT_ROMS = "~/Downloads/Game ROMs & Emulation/nds"
 
 PLATINUM = ["Pokemon - Platinum Version (USA).nds", "Pokemon - Platinum Version (USA) (Rev 1).nds",
             "Pokemon - Platinum Version (Europe) (Rev 10).nds", "Pokemon - Version Platine (France).nds",
-            "Pokemon - Edicion Platino (Spain).nds", "Pokemon - Platin Edition (Germany).nds"]
+            "Pokemon - Edicion Platino (Spain).nds", "Pokemon - Platin Edition (Germany).nds",
+            "Pokemon - Versione Platino (Italy).nds"]
+# Diamond / Pearl's is Platinum's routine compiled again, in overlay 11 (the same arithmetic, tables and context offsets,
+# compared instruction by instruction with the US Platinum's): the same family. The Japanese Diamond / Pearl's comes from
+# another compiler and hasn't been compared that way, so they aren't here and get no line.
+DIAMOND = ["Pokemon - Diamond Version (USA) (Rev 5).nds", "Pokemon - Pearl Version (USA) (Rev 5).nds",
+           "Pokemon - Diamond Version (Europe) (Rev 5).nds", "Pokemon - Pearl Version (Europe) (Rev 5).nds",
+           "Pokemon - Versione Diamante (Italy) (Rev 5).nds", "Pokemon - Versione Perla (Italy) (Rev 5).nds",
+           "Pokemon - Version Diamant (France) (Rev 5).nds", "Pokemon - Version Perle (France) (Rev 5).nds",
+           "Pokemon - Edicion Diamante (Spain) (Rev 5).nds", "Pokemon - Edicion Perla (Spain) (Rev 5).nds",
+           "Pokemon - Diamant-Edition (Germany) (Rev 5).nds", "Pokemon - Perl-Edition (Germany) (Rev 5).nds",
+           "Pocket Monsters DP - Dialga (Korea).nds", "Pocket Monsters DP - Palkia (Korea).nds"]
 HEARTGOLD = [
     "Pokemon - HeartGold Version (USA).nds", "Pokemon - SoulSilver Version (USA).nds",
     "Pokemon - HeartGold Version (Europe) (Rev 10).nds", "Pokemon - SoulSilver Version (Europe) (Rev 10).nds",
@@ -53,6 +64,8 @@ POOL_END = [0x040002B0, 0x040002B8, 0x040002B4, 0x000FFFF0]
 
 def windows(cart, family):
     overlay, tables = FAMILIES[family]
+    if cart.code[:3] in ("ADA", "APA"):
+        overlay = 11
     ram, data = cart.regions[overlay]
     ends = [i for i in range(16, len(data) - 3, 4) if [u32(data, i - 12 + 4 * k) for k in range(4)] == POOL_END]
     if len(ends) != 1:
@@ -78,7 +91,7 @@ def windows(cart, family):
 def main():
     rom_dir = Path(os.path.expanduser(sys.argv[1] if len(sys.argv) > 1 else DEFAULT_ROMS))
     found = {}   # (family, windows) -> carts
-    for family, names in (("PLATINUM", PLATINUM), ("HEARTGOLD", HEARTGOLD)):
+    for family, names in (("PLATINUM", PLATINUM), ("PLATINUM", DIAMOND), ("HEARTGOLD", HEARTGOLD)):
         for name in names:
             if not (rom_dir / name).is_file():
                 print(f"missing, left out: {name}", file=sys.stderr)

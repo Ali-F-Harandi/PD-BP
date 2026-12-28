@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.IntSize
 import com.pokedaisy.app.companion.data.AreaMap
 import com.pokedaisy.app.companion.data.AreaMaps
 import com.pokedaisy.app.companion.data.AreaMarkers
+import com.pokedaisy.app.companion.data.ExpansionMachines
 import com.pokedaisy.app.companion.data.SnapshotView
 import com.pokedaisy.app.companion.data.areaMapFirst
 import com.pokedaisy.app.companion.data.gameCase
@@ -191,6 +192,7 @@ internal fun markerColor(kind: AreaMarkers.Kind): Color = when (kind) {
 /** What a tap on [m] says: the item's name, "(hidden)" for a hidden one, "picked up" once the save has taken it. */
 internal fun markerLabel(m: AreaMarkers.Marker, taken: Boolean): String = buildString {
     append(itemName(m.item))
+    ExpansionMachines.moveName(m.item)?.let { append(' ').append(it) }   // "TM14 Blizzard"
     if (m.kind == AreaMarkers.Kind.HIDDEN) append(' ').append(tr("(hidden)"))
     if (taken) append(' ').append(tr("picked up"))
 }
@@ -252,11 +254,14 @@ fun AreaMapPane(
     fun playerPx(): Offset = tile.value.let { Offset((it.x + originNow.x) * 16 + 8f, (it.y + originNow.y) * 16 + 8f) }
     fun focus(): Offset? = if (onFloorNow) playerPx() else null
     val image = rememberAreaImage(floor.id)
+    // The picture's size in map pixels, sixteen a tile: a DS map's is drawn at half that ([AreaMap.Floor.tilePx]).
+    val mapW = (image?.width ?: 0) * 16 / floor.tilePx
+    val mapH = (image?.height ?: 0) * 16 / floor.tilePx
     val markers = rememberAreaMarkers(floor.id)
     // The marker the last tap hit (its name shows in the title bar), until the next tap or floor change.
     var picked by remember(area, shown) { mutableStateOf<AreaMarkers.Marker?>(null) }
     val style = MapLabelStyle.of(snapshot.game)
-    val head = regionMapBitmap(style.headAsset(snapshot.playerGender, snapshot.game))
+    val head = regionMapBitmap(playerHeadAsset(snapshot, style))
     val headImage = remember(head) { head }
     val gbaPx = with(LocalDensity.current) { u.toPx() }
     // Screen pixels a map pixel at [zoom] for a view of this size: never smaller than fitted. null = fitted.
@@ -279,42 +284,42 @@ fun AreaMapPane(
                     // A tap on a marker names it, anywhere else clears the name. Outside the drag below, so a drag isn't a tap.
                     detectTapGestures { tap ->
                         val room = Offset(size.width.toFloat(), size.height.toFloat())
-                        val fit = minOf(room.x / image.width, room.y / image.height)
-                        val at = areaPlacement(room, image.width, image.height, scaleIn(fit), pan, focus()).tileAt(tap)
+                        val fit = minOf(room.x / mapW, room.y / mapH)
+                        val at = areaPlacement(room, mapW, mapH, scaleIn(fit), pan, focus()).tileAt(tap)
                         picked = AreaMarkers.hit(markers, at.x - floor.originX, at.y - floor.originY)
                     }
                 }.pointerInput(image, shown) {
                     detectTransformGestures { centroid, drag, zoom, _ ->
                         val room = Offset(size.width.toFloat(), size.height.toFloat())
-                        val fit = minOf(room.x / image.width, room.y / image.height)
+                        val fit = minOf(room.x / mapW, room.y / mapH)
                         val scale = scaleIn(fit)
                         val s0 = scale ?: fit
                         if (!areaCanZoom(fit, gbaPx)) return@detectTransformGestures
                         val s1 = areaPinch(s0 * zoom, fit, gbaPx)
                             ?: run { AreaMapChoice.zoom = null; pan = Offset.Zero; return@detectTransformGestures }
-                        val f = focus() ?: Offset(image.width / 2f, image.height / 2f)
+                        val f = focus() ?: Offset(mapW / 2f, mapH / 2f)
                         // Where the map's corner is now, then zoomed about the fingers and moved with them.
-                        val left0 = areaPlace(image.width * s0, room.x, f.x * s0, if (scale == null) 0f else pan.x, fitted = scale == null)
-                        val top0 = areaPlace(image.height * s0, room.y, f.y * s0, if (scale == null) 0f else pan.y, fitted = scale == null)
+                        val left0 = areaPlace(mapW * s0, room.x, f.x * s0, if (scale == null) 0f else pan.x, fitted = scale == null)
+                        val top0 = areaPlace(mapH * s0, room.y, f.y * s0, if (scale == null) 0f else pan.y, fitted = scale == null)
                         val left1 = centroid.x - (centroid.x - left0) * (s1 / s0) + drag.x
                         val top1 = centroid.y - (centroid.y - top0) * (s1 / s0) + drag.y
                         AreaMapChoice.zoom = s1 / gbaPx
                         // Kept as an offset from centring on the focus (so the view follows the player), within the map.
                         pan = Offset(
-                            areaPan(image.width * s1, room.x, f.x * s1, left1),
-                            areaPan(image.height * s1, room.y, f.y * s1, top1),
+                            areaPan(mapW * s1, room.x, f.x * s1, left1),
+                            areaPan(mapH * s1, room.y, f.y * s1, top1),
                         )
                     }
                 },
             ) {
-                val fit = minOf(size.width / image.width, size.height / image.height)
+                val fit = minOf(size.width / mapW, size.height / mapH)
                 // Fitted: centred. Zoomed: the player (or the floor's middle) in the middle and the drag, the map kept on screen.
-                val place = areaPlacement(Offset(size.width, size.height), image.width, image.height, scaleIn(fit), pan, focus())
+                val place = areaPlacement(Offset(size.width, size.height), mapW, mapH, scaleIn(fit), pan, focus())
                 val s = place.s
                 val left = place.left
                 val top = place.top
-                val w = image.width * s
-                val h = image.height * s
+                val w = mapW * s
+                val h = mapH * s
                 drawImage(
                     image, dstOffset = IntOffset(left.toInt(), top.toInt()), dstSize = IntSize(w.toInt(), h.toInt()),
                     filterQuality = FilterQuality.None,
@@ -457,7 +462,7 @@ internal fun HudAreaMap(snapshot: SnapshotView, mapW: Int, mapH: Int, u: Dp, mod
     val oy = floor?.originY ?: 0
     val markers = rememberAreaMarkers(id)
     val style = MapLabelStyle.of(snapshot.game)
-    val head = regionMapBitmap(style.headAsset(snapshot.playerGender, snapshot.game))
+    val head = regionMapBitmap(playerHeadAsset(snapshot, style))
     val headImage = remember(head) { head }
     val tile = rememberGlidingTile(snapshot.mapGroup, snapshot.mapNum, snapshot.x, snapshot.y)
     // Quantize to whole map pixels here so sub-pixel glide frames that land on the same pixel skip redraws.

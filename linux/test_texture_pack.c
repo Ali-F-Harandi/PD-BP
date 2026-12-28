@@ -94,6 +94,11 @@ int main(void) {
   rmdir("texture-pack-test/load/textures");
   rmdir("texture-pack-test/load");
   rmdir(ROOT);
+  // Where a 3DS game keeps its save: the save tools write there.
+  char save[256], small[40];
+  assert(n3ds_save_main("s", 0x000400000011C400ull, save, sizeof save));
+  assert(!strcmp(save, "s/Azahar/sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title/00040000/0011c400/data/00000001/main"));
+  assert(!n3ds_save_main("s", 0x000400000011C400ull, small, sizeof small) && !n3ds_save_main("s", 0, save, sizeof save));
   puts("texture pack: ok");
   return 0;
 }

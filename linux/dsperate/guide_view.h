@@ -33,6 +33,9 @@ DsGuideHere ds_guide_here(DsGame,int map,int hour,int month,bool soulSilver=fals
 DsGuideHere ds_guide_here(const DsCompanion&,bool soulSilver=false);
 std::vector<DsGuideSpot> ds_guide_spots(DsGame,int species,bool soulSilver=false);
 const char* ds_guide_method(int method);
+// Every item lying about or hidden in the game with the flag it sets, for the AREA map's MAP ITEMS.
+struct pd_area_ds_item;
+std::vector<pd_area_ds_item> ds_guide_area_items(DsGame);
 std::vector<GuideRow> ds_guide_rows(const DsCompanion&,GuidePage,bool soulSilver=false);
 // LEVEL CAP: the top level of the first boss NEXT BOSS has ahead (the League's whole run), 0 = none left / not read yet.
 int ds_level_cap(const DsCompanion&);

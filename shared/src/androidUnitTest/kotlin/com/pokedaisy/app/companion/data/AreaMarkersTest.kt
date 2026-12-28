@@ -26,11 +26,13 @@ class AreaMarkersTest {
         itemBallScript: Long = 0,
         hiddenFlagBase: Int = -1,
         hiddenIdWide: Boolean = false,
+        groundBalls: Boolean = false,
+        script: IntArray? = null,
     ) {
         val bytes = ByteArray(0x10000)
         val tables = AreaMapTables(
             mapGroups = BASE + 0x100, mapGroupSizes = listOf(1), primaryTiles = 512, primaryMetatiles = 512, primaryPalettes = 6,
-            itemBallScript = itemBallScript, hiddenFlagBase = hiddenFlagBase, hiddenIdWide = hiddenIdWide,
+            itemBallScript = itemBallScript, hiddenFlagBase = hiddenFlagBase, hiddenIdWide = hiddenIdWide, groundBalls = groundBalls,
         )
         val read: (Long, Int) -> ByteArray = { a, n -> bytes.copyOfRange((a - BASE).toInt(), (a - BASE).toInt() + n) }
 
@@ -61,6 +63,7 @@ class AreaMarkersTest {
             }
             classicBall(SCRIPT, 0x0D)
             classicBall(SCRIPT + 0x100, 0x0E)
+            script?.forEachIndexed { i, b -> bytes[SCRIPT + 0x200 + i] = b.toByte() }
         }
 
         /** setvar 0x8000 item; setvar 0x8001 1; callstd 1. */
@@ -123,6 +126,33 @@ class AreaMarkersTest {
     @Test fun `other background events are not hidden items`() {
         val r = FakeRom(bgs = listOf(Bg(2, 3, 0, 0x0005_0021), Bg(4, 4, 1, 0x0005_0021)), hiddenFlagBase = 1000)
         assertTrue(r.markers().isEmpty())
+    }
+
+    /** lock (as given); checkflag; goto_if_eq; setvar 0x8000 item; setvar 0x8001 1; callstd; [check]; setflag. */
+    private fun groundScript(lock: List<Int>, item: Int, flag: Int, check: Boolean, setFlag: Int = flag): IntArray {
+        val taken = listOf(0x06, 0x01, 0x00, 0x30, 0x00, 0x08)
+        fun w(v: Int) = listOf(v and 0xFF, v shr 8)
+        return (lock + 0x2B + w(flag) + taken + listOf(0x1A, 0x00, 0x80) + w(item) + listOf(0x1A, 0x01, 0x80, 1, 0, 0x09, 0) +
+            (if (check) listOf(0x21, 0x07, 0x80, 0, 0) + taken else emptyList()) + 0x29 + w(setFlag)).toIntArray()
+    }
+
+    private fun ground(script: IntArray, on: Boolean = true, kind: Int = 0) = FakeRom(
+        bgs = listOf(Bg(7, 8, kind, classic + 0x200), Bg(9, 9, 0, classic)), groundBalls = on, script = script,
+    ).markers()
+
+    @Test fun `a ball painted into the map, picked up through a sign`() {
+        val ball = listOf(Marker(Kind.BALL, 7, 8, 0x253, 0x44))
+        assertEquals(ball, ground(groundScript(listOf(0x69), 0x253, 0x44, check = false)))
+        assertEquals(ball, ground(groundScript(emptyList(), 0x253, 0x44, check = true)))
+        assertEquals(ball, ground(groundScript(listOf(0x6A, 0x5A), 0x253, 0x44, check = true)))
+    }
+
+    @Test fun `a sign is a ball only in a game known to paint them, and only when it sets the flag it checks`() {
+        val script = groundScript(listOf(0x69), 0x253, 0x44, check = false)
+        assertTrue(ground(script, on = false).isEmpty())
+        assertTrue(ground(script, kind = 7).none { it.kind == Kind.BALL })
+        assertTrue(ground(groundScript(listOf(0x69), 0x253, 0x44, check = false, setFlag = 0x45)).isEmpty())
+        assertTrue(ground(groundScript(listOf(0x69), 0, 0x44, check = false)).isEmpty())
     }
 
     @Test fun `coins skipped`() {

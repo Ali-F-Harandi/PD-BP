@@ -194,6 +194,18 @@ hacks = "none"
 # What most hacks keep all the same: it goes by the cart's header and only reads the game.
 keeps = ["battle-buttons", "expand"]
 note = "Most DS hacks still get the battle buttons and the floating menus."
+# The carts below whose companion has only some of its pages here yet: [ds-companion.reads] says which.
+part = [
+    "ADAE", "APAE", "ADAF", "APAF", "ADAS", "APAS", "ADAD", "APAD", "ADAI", "APAI", "ADAK", "APAK", "ADAJ", "APAJ", # Diamond, Pearl
+]
+[ds-companion.reads."Diamond / Pearl"]
+since = "1.7.3"
+has = [
+    "party", "dex", "map", "area-map", "guide", "bag", "boxes", "box-moves", "battle-info", "battle-focus", "battle-controls",
+    "battle-switch", "battle-buttons", "last-ball", "nuzlocke", "hunt", "hud",
+    "status-bar", "auto-run", "wild-encounters", "pc", "fly", "flight-area", "shiny-alert", "game-clock", "low-hp-beep",
+    "exp-share", "scene-speeds", "expand", "zoom", "look-around",
+]
 # The hacks they do read (linux/dsperate/boundless.cpp): [has] is every feature that asks the companion and works in one there,
 # [later] what a newer release added, [without] what a build lacks of those. Anything else that needs the companion isn't there yet.
 [ds-companion.reads."Boundless Black 2"]

@@ -894,6 +894,12 @@ static void backup_for_load(void* ctx) {
     if (!backup_save(f->base, f->save)) host_log("backup: the save before this state load wasn't copied");
 }
 
+// SAVE GAME: the file as it was before the game writes over it. No copy, no save.
+static bool backup_for_save(void* ctx) {
+    const struct game_files* f = ctx;
+    return backup_save(f->base, f->save);
+}
+
 static void settings_changed(void* ctx) {
     (void) ctx;
     pd_settings_save(&settings, SETTINGS_FILE);
@@ -1201,6 +1207,7 @@ static void run_game(const char* file) {
                                      flight_area_path, nuzlocke_path, game_path, SETTINGS_FILE, BASE_DIR "/kits",
                                      0 /* companionIntervalMs: the frame cadence, as a New 3DS */ };
     files.lookDir = BASE_DIR;
+    files.backupForSave = backup_for_save;
     session.host = (struct pd_host_info) { .count = 2 };
     front_rows(&session.host);
     session.oneScreen = true;

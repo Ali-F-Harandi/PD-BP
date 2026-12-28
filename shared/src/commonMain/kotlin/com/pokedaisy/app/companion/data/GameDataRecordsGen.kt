@@ -4,6 +4,39 @@ package com.pokedaisy.app.companion.data
 // TOML there and run `make gamedata` (gamedata/README.md). Each one is built on first use, so
 // they can name each other and vals in any other file, whichever file is initialised first.
 
+// ---- gamedata/gen3/records/azul_agua.toml ----
+
+// The seen bits sit one byte later than FireRed's; both SaveBlock1 copies hold the same bytes, and caught is a subset.
+val AZUL_AGUA_DEX_FLAGS: DexFlags by lazy {
+    DexFlags(
+        block = DexFlagBlock.SAVE_BLOCK_2,
+        seen = 0x5DL,
+        caught = 0x28L,
+        bytes = 52,
+        seenCopies = listOf(0x5F8L, 0x3A6CL),
+    )
+}
+
+// Its gPokedexEntries are rev 0's 0x24 bytes, but a u16 id stands where the category's text was, into a table of 20-byte
+// names (entry 1: id 1, SEED, 0.7 m, 6.9 kg). TM / HM learnsets by BULBASAUR's bytes, sTMHMMoves by its moves. Its
+// evolutions aren't rev 0's rows, and its footprints weren't found.
+val POKEDEX_AZUL_AGUA: PokedexTables by lazy {
+    PokedexTables(
+        entries = 0x0875B5D8L,
+        entryCategoryNames = 0x0873EA44L,
+        entryCategoryLen = 20,
+        frontPics = 0x082E0684L,
+        palettes = 0x082E2948L,
+        speciesInfo = 0x08772BD4L,
+        speciesToNational = 0x0877005CL,
+        abilityNames = 0x082BE9A4L,
+        footprints = 0,
+        tmhmLearnsets = 0x08770FE4L,
+        tmhmMoves = 0x0873E308L,
+        flags = AZUL_AGUA_DEX_FLAGS,
+    )
+}
+
 // ---- gamedata/gen3/records/egg_moves.toml ----
 
 // gEggMoves' (daycare.c, GetEggMoves): u16 20000 + species, then its moves, ending 0xFFFF.

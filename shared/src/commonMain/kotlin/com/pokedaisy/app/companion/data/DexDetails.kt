@@ -641,15 +641,28 @@ object DexDetails {
         syncMoves(t, g)
         other[species]?.let { return it }
         val x = t.expansion
+        t.gen4?.let { g4 ->
+            val eggs = runCatching { dsEggMoves(t, g4, species) }.onFailure { Logs.w("egg moves $species failed", it) }.getOrNull()
+            // (The pages may still be on their way: asked again.)
+            return OtherMoves(Gen4Dex.tutors(g4, species), eggs).also { if (Gen4Dex.ready(g4)) other[species] = it }
+        }
         val tutors = if (t.cartDex || (x?.teachableOff ?: -1) >= 0) null else EggMoves.tutors(species, ::rd)
         val eggs = runCatching { eggMoves(t, species) }.onFailure { Logs.w("egg moves $species failed", it) }.getOrNull()
         // A Game Boy cart's bytes may still be on their way: asked again.
         return OtherMoves(tutors, eggs).also { if (t.gen2 == null || Gen1Dex.rom != null) other[species] = it }
     }
 
+    /** A DS game's, from the cart's pages: a form with none of its own has its species' family's. */
+    private fun dsEggMoves(t: PokedexTables, g: Gen4DexTables, species: Int): List<Int>? {
+        val own = Gen4Dex.eggs(g, species) ?: return null
+        evolutions(t)
+        val first = if (own.isEmpty() && parents?.get(species) == null) g.species(g.national(species)) else species
+        return familyMoves(first) { Gen4Dex.eggs(g, it).orEmpty() }
+    }
+
     private fun eggMoves(t: PokedexTables, species: Int): List<Int>? {
         val x = t.expansion
-        if (t.gen4 != null || t.gen1 != null) return null
+        if (t.gen1 != null) return null
         val perSpecies = x != null && x.eggOff >= 0
         if (!perSpecies && !eggsRead) {
             eggTable = when {
@@ -660,15 +673,19 @@ object DexDetails {
             eggsRead = t.gen2 == null || Gen1Dex.rom != null
         }
         if (!perSpecies && eggTable == null) return null
-        // Down to the first stage: every one that has a list of its own (a baby and the stage it grew from both may).
         evolutions(t)
+        return familyMoves(species) { s ->
+            if (perSpecies) EggMoves.list(u32le(rd(t.speciesInfo + s.toLong() * x.stride + x.eggOff, 4), 0), ::rd) else eggTable?.get(s).orEmpty()
+        }
+    }
+
+    /** [own] for [species] and down to its first stage: every one that has a list of its own (a baby and the stage it grew from both may). */
+    private fun familyMoves(species: Int, own: (Int) -> List<Int>): List<Int> {
         val out = LinkedHashSet<Int>()
         val seen = HashSet<Int>()
         var stage = listOf(species)
         while (stage.isNotEmpty() && seen.size < 12) {
-            stage.filter { seen.add(it) }.forEach { s ->
-                out += if (perSpecies) EggMoves.list(u32le(rd(t.speciesInfo + s.toLong() * x.stride + x.eggOff, 4), 0), ::rd) else eggTable?.get(s).orEmpty()
-            }
+            stage.filter { seen.add(it) }.forEach { s -> out += own(s) }
             stage = stage.flatMap { s -> parents?.get(s).orEmpty().map { it.from } }.filter { it !in seen }
         }
         return out.toList()

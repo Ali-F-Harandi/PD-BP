@@ -21,12 +21,14 @@ struct kind {
   const char *exts[KIND_EXTS];
 };
 static const struct kind KINDS[] = {
-    [LIB_PICK_SAVE] = {"Save files", {"sav", "dsv", "srm"}},  [LIB_PICK_PICTURE] = {"PNG pictures", {"png"}},
+    [LIB_PICK_SAVE] = {"Save files", {"sav", "dsv", "srm", "sps", "xps", "gsv"}},  [LIB_PICK_PICTURE] = {"PNG pictures", {"png"}},
     [LIB_PICK_ZIP] = {"Zip files", {"zip"}},                  [LIB_PICK_BPS] = {"BPS patches", {"bps"}},
     [LIB_PICK_ROM] = {"ROMs", {"gba", "gb", "gbc", "nds"}},   [LIB_PICK_FOLDER] = {"", {0}},
     [LIB_PICK_CHEATS] = {"Cheat databases", {"dat"}},
     [LIB_PICK_SETTINGS] = {"Settings files", {"txt"}},       [LIB_PICK_KIT] = {"Game kits", {"pdkit"}},
     [LIB_PICK_GAME] = {"Games", {"gba", "gb", "gbc", "nds", "zip", "3ds", "cci", "cxi", "iso", "gcm", "ciso", "rvz", "gcz", "wbfs", "wia", "tgc"}},
+    [LIB_PICK_CARD] = {"Wonder Cards", {"pcd", "pgt", "pgf"}},
+    [LIB_PICK_BIN] = {"Save files", {"bin"}},
 };
 
 bool pd_pick_takes(int kind, const char *name) {

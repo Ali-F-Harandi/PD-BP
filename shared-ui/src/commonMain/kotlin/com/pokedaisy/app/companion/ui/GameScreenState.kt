@@ -135,11 +135,33 @@ class GameScreenState(
 data class GameScreenFrames(
     val game: Rect, val controls: Rect, val companion: Rect,
     val companionShown: Boolean, val portrait: PortraitLayout.Arrangement? = null,
+    /** What's drawn over the game (the HUD, pop-ups): [game], less what of it runs past the stage ([bled]). */
+    val overlay: Rect = game,
+)
+
+/** How far (px) the screen goes on past the stage on each side: an iPhone's notch and home indicator. */
+data class ScreenBleed(val left: Int = 0, val top: Int = 0, val right: Int = 0, val bottom: Int = 0) {
+    companion object { val NONE = ScreenBleed() }
+}
+
+/**
+ * The game's picture out to the screen's edges, past a [width] x [height] stage kept clear of an iPhone's notch and home
+ * indicator (a Discord report: black bars round the game there, none on Android). Only where the game meets the stage's
+ * edge, so never under a docked side panel; the controls, the HUD and the companion stay on the stage.
+ */
+fun GameScreenFrames.bled(width: Int, height: Int, by: ScreenBleed): GameScreenFrames = if (by == ScreenBleed.NONE) this else copy(
+    game = Rect(
+        if (game.left <= 0f) game.left - by.left else game.left,
+        if (game.top <= 0f) game.top - by.top else game.top,
+        if (game.right >= width) game.right + by.right else game.right,
+        if (game.bottom >= height) game.bottom + by.bottom else game.bottom,
+    ),
+    overlay = overlay,
 )
 
 /** These frames [dy] px lower (the upright layout under [GameScreenState.topSafe]). */
 fun GameScreenFrames.shiftedDown(dy: Int): GameScreenFrames = if (dy == 0) this else copy(
-    game = game.translate(0f, dy.toFloat()), controls = controls.translate(0f, dy.toFloat()),
+    game = game.translate(0f, dy.toFloat()), overlay = overlay.translate(0f, dy.toFloat()), controls = controls.translate(0f, dy.toFloat()),
     companion = companion.translate(0f, dy.toFloat()),
     portrait = portrait?.let { it.copy(gameBottom = it.gameBottom + dy, gameAreaBottom = it.gameAreaBottom + dy,
         companionTop = it.companionTop + dy, gripTop = it.gripTop + dy, padTop = it.padTop + dy, padBottom = it.padBottom + dy) },

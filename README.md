@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="https://pokedaisy.com/og.png" alt="PokeDaisy: Game Boy, Game Boy Color, GBA and DS player with a live companion, on two screens or one, for Pokemon games and ROM hacks, free and open source" width="100%">
+<img src="https://pokedaisy.com/og.png" alt="PokeDaisy: Game Boy, Game Boy Color, GBA, DS and 3DS player with a live companion, on two screens or one, for Pokemon games and ROM hacks, free and open source" width="100%">
 
-<h3>Pokémon, played better. Game Boy to DS, with a live companion, a widescreen overworld, a HUD and quick menu, and every chore one button away.</h3>
+<h3>Pokémon, played better. Game Boy to 3DS, with a live companion, a widescreen overworld, a HUD and quick menu, and every chore one button away.</h3>
 
 <p>
   <a href="https://pokedaisy.com/#download"><img src="https://img.shields.io/badge/download-pokedaisy.com-2f81f7?style=for-the-badge" alt="Download PokeDaisy"></a>
@@ -20,9 +20,9 @@
 
 </div>
 
-PokeDaisy plays Game Boy, Game Boy Color, GBA and Nintendo DS games on Android handhelds (and iPhone, iPad, Linux,
-Windows, Mac, the 3DS, the Switch and the PS Vita), made for the Pokemon games
-from Red to Black 2 and White 2 and dozens of ROM hacks. Next to the game runs a live companion that reads it as you
+PokeDaisy plays Game Boy, Game Boy Color, GBA, Nintendo DS and 3DS games on Android handhelds (and iPhone, iPad, Linux,
+Windows, Mac, the 3DS, the Switch and the PS Vita; the 3DS games on Android and computers), made for the Pokemon games
+of every generation from Red and Blue to Ultra Sun and Ultra Moon and dozens of ROM hacks. Next to the game runs a live companion that reads it as you
 play: your party, bag, map, battle matchups, Pokedex and a spoiler-free guide, drawn in the game's own menu style. On
 a dual-screen handheld it gets the bottom screen; on one screen it opens over the game.
 
@@ -270,8 +270,8 @@ ROM hacks, **in the exact version listed** (another version shows a "not support
 | Sapphire | USA, rev 0, 1 and 2 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Sapphire | ES/DE/FR/IT/JP, rev 0-1 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | Mystery Dungeon: Red Rescue Team | USA, Europe | ✅ | ✅ | — | ◐ | — | — |
-| Platinum (DS) | USA rev 0 / 1, Europe rev 10, FR/ES/DE rev 0 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
-| Diamond / Pearl (DS) | USA rev 5 | ✅ | ✅ | — | ◐ | — | — |
+| Platinum (DS) | USA rev 0 / 1, Europe rev 10, FR/ES/DE/IT rev 0 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Diamond / Pearl (DS) | USA, FR/ES/DE/IT rev 5, Europe rev 13, KO, JP | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | HeartGold (DS) | USA, EU, every language | ✅ | ✅ | — | ✅ | ✅ | ✅ |
 | SoulSilver (DS) | USA, EU, every language | ✅ | ✅ | — | ✅ | ✅ | ✅ |
 | Black (DS) | USA/Europe, every language | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
@@ -338,6 +338,7 @@ ROM hacks, **in the exact version listed** (another version shows a "not support
 | Super Dark Worship | 2.0.3 (English) | ✅ | ✅ | ◐ | ✅ | — | — |
 | Azoth | Beta 32, Beta 33 (English) | ✅ | ✅ | ◐ | ✅ | — | — |
 | FireRed & LeafGreen+ | 1.5.1 | ✅ | ✅ | ◐ | ✅ | ✅ | ◐ |
+| Azul Agua | Beta 1.4 (multilingual) | ✅ | ✅ | ✅ | ✅ | ✅ | — |
 | FireRed Reignited | 2.19.5 | ✅ | ✅ | ✅ | ✅ | ✅ | ◐ |
 | Pisces | 1.5.4 | ✅ | ✅ | ◐ | ◐ | — | — |
 | Platinum Emerald | 0.52.1, 0.54.8 | ✅ | ✅ | ◐ | ◐ | — | — |

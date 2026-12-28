@@ -71,6 +71,78 @@ done:
     return ok;
 }
 
+#define UNPACKED_MAX (4u << 20)
+
+uint8_t* pd_nds_unpack(uint8_t* d, uint32_t* len) {
+    const uint32_t size = *len;
+    uint8_t* out = NULL;
+    if (size >= 8) {
+        const uint32_t word = u32(d, size - 8), grow = u32(d, size - 4), head = word >> 24, packed = word & 0xFFFFFF;
+        if (grow <= UNPACKED_MAX && packed <= size && head <= packed && (out = malloc(size + grow))) {
+            uint32_t src = size - head, dst = size + grow;
+            const uint32_t end = size - packed;
+            bool ok = true;
+            memcpy(out, d, size);
+            memset(out + size, 0, grow);
+            while (ok && src > end) {
+                uint8_t flags = d[--src];
+                for (int bit = 0; bit < 8 && ok && src > end; bit++, flags = (uint8_t) (flags << 1)) {
+                    if (flags & 0x80) {
+                        if (src < 2) { ok = false; break; }
+                        src -= 2;
+                        const uint32_t v = u16(d, src), n = (v >> 12) + 3, back = (v & 0xFFF) + 3;
+                        if (dst < n || dst - 1 + back >= size + grow) { ok = false; break; }
+                        for (uint32_t i = 0; i < n; i++) dst--, out[dst] = out[dst + back];
+                    } else if (dst) {
+                        out[--dst] = d[--src];
+                    } else {
+                        ok = false;
+                    }
+                }
+            }
+            *len = size + grow;
+            if (!ok) {
+                free(out);
+                out = NULL;
+            }
+        }
+    }
+    free(d);
+    return out;
+}
+
+uint8_t* pd_nds_arm9(const struct pd_nds* n, uint32_t* len) {
+    uint8_t h[0x10];
+    if (n->read(n->ctx, 0x20, h, sizeof h) != sizeof h) return NULL;
+    const uint32_t off = u32(h, 0), ram = u32(h, 8), size = u32(h, 12);
+    uint8_t* b = size >= 8 && size <= UNPACKED_MAX ? malloc(size) : NULL;
+    if (!b || n->read(n->ctx, off, b, size) != size) {
+        free(b);
+        return NULL;
+    }
+    *len = size;
+    // The module parameters sit 0x1C before the nitro code's magic; +0x14 is where the packed part ends in RAM (0: not packed).
+    for (uint32_t i = 0x1C; i + 8 <= size; i += 4) {
+        if (u32(b, i) != 0xDEC00621u || u32(b, i + 4) != 0x2106C0DEu) continue;
+        const uint32_t end = u32(b, i - 0x1C + 0x14), packed = end - ram;
+        if (!end) return b;
+        uint8_t* front = packed >= 8 && packed <= size ? malloc(packed) : NULL;
+        uint32_t frontLen = packed;
+        if (front) memcpy(front, b, packed);
+        front = front ? pd_nds_unpack(front, &frontLen) : NULL;
+        uint8_t* all = front ? realloc(front, frontLen + (size - packed)) : NULL;
+        if (all) {
+            memcpy(all + frontLen, b + packed, size - packed);
+            *len = frontLen + (size - packed);
+        } else {
+            free(front);
+        }
+        free(b);
+        return all;
+    }
+    return b;
+}
+
 bool pd_narc_open(struct pd_narc* a, const struct pd_nds* n, const char* path) {
     uint32_t off, len;
     memset(a, 0, sizeof *a);

@@ -28,11 +28,12 @@ object AreaMap {
     /** One map of an area: its size in metatiles (Gen 2: steps), the floor the header says (null = none), the label its
      * chip shows, and the game's screen in the same units (the GBA's 15 x 10 metatiles, the Game Boy's 10 x 9 steps).
      * [originX] / [originY]: where the map itself starts in its picture, in the same units (a Game Boy town or route is
-     * drawn with a strip of the maps it joins round it: [stitch]); the size is the picture's. */
+     * drawn with a strip of the maps it joins round it: [stitch]); the size is the picture's. A DS map's coordinates are
+     * its whole matrix's, so there it is minus the picture's corner. [tilePx]: a unit's side in the picture. */
     data class Floor(
         val id: MapId, val width: Int, val height: Int, val floorNum: Int?, val label: String,
         val screenW: Int = SCREEN_W, val screenH: Int = SCREEN_H,
-        val originX: Int = 0, val originY: Int = 0,
+        val originX: Int = 0, val originY: Int = 0, val tilePx: Int = 16,
     )
 
     /** The maps of the area around [here], in the order their chips go (lowest floor first). [outdoor]: a town or a
@@ -100,7 +101,7 @@ object AreaMap {
     }
 
     /** A neighbour's colour: 60% as bright. */
-    private fun dimmed(c: Int): Int {
+    internal fun dimmed(c: Int): Int {
         fun ch(v: Int) = v * 3 / 5
         return (c and 0xFF000000.toInt()) or (ch((c shr 16) and 0xFF) shl 16) or (ch((c shr 8) and 0xFF) shl 8) or ch(c and 0xFF)
     }
@@ -431,6 +432,8 @@ data class AreaMapTables(
     val hiddenFlagBase: Int = -1,
     /** A hidden item's id is a u16 at +10 of its background event (Emerald), not a u8 (FireRed). */
     val hiddenIdWide: Boolean = false,
+    /** Some item balls are painted into the map, picked up through a background event's script (Wishes of Tomorrow 1.3.2). */
+    val groundBalls: Boolean = false,
 ) {
     /** Where secondary tiles and metatiles start, and the palettes the primary loads. */
     data class Numbers(val tiles: Int, val metatiles: Int, val palettes: Int)
@@ -495,8 +498,8 @@ object AreaMaps {
     /** The item balls and hidden items of map [id] (none for a ROM without AREA map tables, or a map that won't read). */
     fun markers(id: AreaMap.MapId): List<AreaMarkers.Marker> {
         synchronized(lock) { markerCache[id]?.let { return it } }
-        val t = tables() ?: return emptyList()
-        val list = AreaMarkers.read(t, id, read)
+        val ds = DsAreaMap.tables()
+        val list = if (ds != null) dsMarkers(ds, id) else AreaMarkers.read(tables() ?: return emptyList(), id, read)
         synchronized(lock) {
             markerCache[id] = list
             while (markerCache.size > KEEP_IMAGES) markerCache.remove(markerCache.keys.first())
@@ -504,12 +507,21 @@ object AreaMaps {
         return list
     }
 
+    /** A DS map's items, by the running game's own list of them (GuideAreas: a hack's or a randomized cart's items). */
+    private fun dsMarkers(t: DsAreaMap.Tables, id: AreaMap.MapId): List<AreaMarkers.Marker> {
+        val things = allAreaThings(guideId(activeGame, null) ?: return emptyList()).values.flatten().filter { it.flag != 0 }
+        fun of(kind: AreaKind) = things.filter { it.kind == kind }.associate { it.flag to it.id }
+        return DsAreaMap.markers(t, id, of(AreaKind.ITEM), of(AreaKind.HIDDEN))
+    }
+
     /** The area [id] is in, or null (no tables, or the map can't be read). Every map of it gets the same answer from then on. */
     fun area(id: AreaMap.MapId): AreaMap.Area? {
         areas[id]?.let { return it.value }
+        val ds = DsAreaMap.tables()
         val g = Gen2AreaMap.tables()
         val g1 = if (g == null) Gen1AreaMap.tables() else null
         val a = when {
+            ds != null -> DsAreaMap.area(ds, id)
             g != null -> Gen2AreaMap.area(g, id)
             g1 != null -> Gen1AreaMap.area(g1, id)
             else -> AreaMap.area(tables() ?: return null, id, read)
@@ -520,9 +532,11 @@ object AreaMaps {
 
     fun image(id: AreaMap.MapId): RomArt.Image? {
         synchronized(lock) { images[id]?.let { return it.value } }
+        val ds = DsAreaMap.tables()
         val g = Gen2AreaMap.tables()
         val g1 = if (g == null) Gen1AreaMap.tables() else null
         val img = when {
+            ds != null -> DsAreaMap.render(ds, id)
             g != null -> Gen2AreaMap.render(g, id, read)
             g1 != null -> Gen1AreaMap.render(g1, id)
             else -> AreaMap.render(tables() ?: return null, id, read)
@@ -537,7 +551,7 @@ object AreaMaps {
     /** [image] at a quarter of each side: a metatile [MINI_SCALE] pixels, for the HUD minimap. */
     fun miniImage(id: AreaMap.MapId): RomArt.Image? {
         synchronized(lock) { minis[id]?.let { return it.value } }
-        val mini = image(id)?.let { AreaMap.shrink(it, 16 / MINI_SCALE) }
+        val mini = image(id)?.let { AreaMap.shrink(it, (if (DsAreaMap.tables() != null) DsAreaMap.TILE else 16) / MINI_SCALE) }
         synchronized(lock) {
             minis[id] = Optional(mini)
             while (minis.size > KEEP_IMAGES) minis.remove(minis.keys.first())
@@ -554,6 +568,8 @@ object AreaMaps {
 
     /** The map a place ([mapsec]) opens its AREA map on, or null. Reads every map header once: off the UI thread. */
     fun placeMap(mapsec: Int): AreaMap.MapId? {
+        val ds = DsAreaMap.tables()
+        if (ds != null) return (places ?: DsAreaMap.places(ds).also { places = it })[mapsec]
         val t = tables() ?: return null
         val known = places ?: run {
             val maps = AreaMap.allMaps(t, read)
@@ -564,7 +580,7 @@ object AreaMaps {
 
     /** Every place ([mapsec]) with a map of its own ([placeMap]); empty = no tables. Off the UI thread. */
     fun placesWithMaps(): Set<Int> {
-        if (tables() == null) return emptySet()
+        if (DsAreaMap.tables() == null && tables() == null) return emptySet()
         placeMap(-1)
         return places.orEmpty().filterValues { it != null }.keys
     }

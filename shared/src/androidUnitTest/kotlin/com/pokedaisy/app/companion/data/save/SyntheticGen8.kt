@@ -51,11 +51,15 @@ object SyntheticGen8 {
             p.p8(328, m.level)
             m.stats.forEachIndexed { i, v -> p.p16(330 + 2 * i, v) }
         }
+        return seal(p, if (m == null) 0L else m.constant)
+    }
+
+    /** A plain record as the save keeps it: its checksum, the parts to their places, then the cipher from [key] (its first word). */
+    fun seal(p: ByteArray, key: Long): ByteArray {
         var sum = 0
         for (i in 8 until 328 step 2) sum += p.g16(i)
         p.p16(6, sum)
         // The parts to their places, then the cipher over them and, from its start again, over the stats.
-        val key = if (m == null) 0L else m.constant
         val from = FROM[((key shr 13) and 31).toInt() % 24]
         val out = p.copyOf()
         for (part in 0 until 4) p.copyInto(out, 8 + 80 * (from[part] - '0'), 8 + 80 * part, 88 + 80 * part)

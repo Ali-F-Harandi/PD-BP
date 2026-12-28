@@ -224,6 +224,21 @@ const struct gb_field *gb_field_find(const uint8_t *rom, size_t len) {
       return &GB_FIELDS[i];
   return NULL;
 }
+/* Only what g1_free and SAVE GAME read (GB_FIELD_BROWN, GB_FIELD_YELLOW_LEGACY): no PC, no FLY from these. */
+static const struct gb_field GB_SAVE_FIELDS[] = {
+    {.name = "Brown", .loopAfterWait = 0x0405, .bankswitch = 0x35D6, .walkCounter = 0xCFC5, .flags5 = 0xD730,
+     .inBattle = 0xD057, .flags6 = 0xD732, .partyCount = 0xD163, .curMap = 0xD35E,
+     .sigs = {{0x402, "cdaf20cdaa04fa36d7cb77c49e03fac5cfa7c2b5"}, {0x35D6, "f0b8f578e0b8ea002001e435"}}},
+    {.name = "Yellow Legacy", .loopAfterWait = 0x0242, .bankswitch = 0x3E87, .walkCounter = 0xCFC4, .flags5 = 0xD72F,
+     .inBattle = 0xD057, .flags6 = 0xD731, .partyCount = 0xD162, .curMap = 0xD3AB,
+     .sigs = {{0x23F, "cd051ecd1534cd101ecd0810fac4cfa7c2c303cd"}, {0x3E87, "f0b8f578e0b8ea0020cd9b3e"}}},
+};
+const struct gb_field *gb_field_save_find(const uint8_t *rom, size_t len) {
+  for (size_t i = 0; i < sizeof GB_SAVE_FIELDS / sizeof *GB_SAVE_FIELDS; i++)
+    if (code_matches(&GB_SAVE_FIELDS[i], rom, len))
+      return &GB_SAVE_FIELDS[i];
+  return gb_field_find(rom, len);
+}
 const char *gb_field_name(const struct gb_field *f) { return f ? f->name : "none"; }
 
 /* ---- Gen 1 ---- */
@@ -313,6 +328,16 @@ static int cr_shown_points(const struct cr_addrs *a, struct mCore *c, const uint
   }
   return n;
 }
+
+const struct gb_field_gen1 *gb_field_gen1(const struct gb_field *f) {
+  static struct gb_field_gen1 one;
+  if (!f || f->crystal)
+    return NULL;
+  one = (struct gb_field_gen1){f->loopAfterWait, f->bankswitch, f->inBattle, f->curMap, f->partyCount,
+                               f->curMap - 5}; /* wPlayerID: right before wCurMap in every one of them */
+  return &one;
+}
+bool gb_field_free(struct mCore *c, const struct gb_field *f) { return f && (f->crystal ? cr_free(c, f->cr) : g1_free(c, f)); }
 
 /* ---- the actions ---- */
 enum item_result gb_field_pc(struct mCore *c, const struct gb_field *f, bool busy) {

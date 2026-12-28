@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -218,7 +219,7 @@ fun SidePanelHost(
     BoxWithConstraints(
         Modifier.fillMaxSize().then(
             if (!window) Modifier
-            else Modifier.background(WINDOW_SCRIM).pointerInput(Unit) {
+            else Modifier.bleedingScrim(WINDOW_SCRIM).pointerInput(Unit) {
                 // The companion's own buttons take their taps first; this sees what fell on the dim (or on a part of
                 // the companion with nothing to tap, which the window's bounds rule out).
                 detectTapGestures { p ->
@@ -246,6 +247,8 @@ fun SidePanelHost(
                     LocalFocusStarts provides starts.takeIf { window },
                     // L / R at the tab bar's ends: the buttons that step it.
                     LocalCompanionWindow provides window,
+                    // The companion's own pop-ups dim the companion alone, not past its window or panel.
+                    LocalScrimBleed provides PaddingValues(),
                     LocalTopBarClose provides topClose.takeIf { window && (fullScreen || !roomBeside) },
                 ) {
                     WindowFrame(window && !fullScreen, Modifier.onFocusChanged { hasFocus = it.hasFocus }) { SidePanelCompanion(compactText, content) }

@@ -62,9 +62,12 @@ fun pcCodeMatches(pc: PcFns, read: (addr: Long, len: Int) -> ByteArray): Boolean
 
 /** The retail games' code and RAM: a hack may use the EWRAM the menu's copy goes in. A hack edited in place that leaves
  *  that RAM alone is let in once its menu has been opened headless ([PC_MENU_HACKS]). */
-private val pcMenuRamFree: Boolean get() =
-    (activeGame == GameKind.FIRERED || activeGame == GameKind.EMERALD) &&
-        (runningFireRedHack == null && runningEmeraldHack == null && !emeraldLegacy || PC_MENU_HACKS.any { it === activeNativeConfig })
+private val pcMenuRamFree: Boolean get() = runningRetailGen3 ||
+    (activeGame == GameKind.FIRERED || activeGame == GameKind.EMERALD) && PC_MENU_HACKS.any { it === activeNativeConfig }
+
+/** A retail Gen 3 game (or one edited in place that nothing here tells apart), Ruby / Sapphire included. */
+internal val runningRetailGen3: Boolean get() = (activeGame == GameKind.FIRERED || activeGame == GameKind.EMERALD) &&
+    runningFireRedHack == null && runningEmeraldHack == null && !emeraldLegacy
 
 /**
  * In-place hacks whose PC menu runs from [PcMenuScript.RAM]: their ROM loads no address in it that retail doesn't, and their

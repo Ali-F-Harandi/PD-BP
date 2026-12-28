@@ -42,6 +42,12 @@ class ExpansionMoveFactsTest {
         assertTrue("$file: ${texts.size} move texts, AGILITY's: ${texts[97]}", "SPEED" in texts[97].orEmpty().uppercase())
     }
 
+    /** The recoil is Take Down's, Double-Edge's and Head Smash's; Fly's, Sing's, Absorb's and Thunder Wave's arguments aren't one. */
+    private fun recoilIsOnlyRecoil() {
+        val fx = ExpansionMoveEffects.effects!!
+        assertEquals(listOf(4, 3, 2, 0, 0, 0, 0), listOf(36, 38, 457, 19, 47, 71, 86).map { fx[it]?.recoilDiv ?: 0 })
+    }
+
     /** Accuracy, PP and priority. */
     private fun facts(id: Int) = moveStats(id)!!.let { Triple(it.accuracy, it.pp, it.priority) }
 
@@ -53,18 +59,24 @@ class ExpansionMoveFactsTest {
         assertEquals(Triple(100, 30, 1), facts(98))     // Quick Attack
         assertEquals(Triple(0, 10, 4), facts(182))      // Protect
         assertNull(moveStats(0))
+        recoilIsOnlyRecoil()
     }
 
     @Test fun `Light and Shadow`() {
         start("Pokemon Light and Shadow (v2.0.4).gba", GameKind.LIGHT_AND_SHADOW, NATIVE_LIGHT_AND_SHADOW, LIGHT_AND_SHADOW_ROM_TEXT)
         assertEquals(Triple(100, 25, 0), facts(33))     // its own PP
         assertEquals(1, facts(98).third)
+        // Its recoil shares the byte with every other argument, and SonicBoom's 35 isn't the original games' 20.
+        val fx = ExpansionMoveEffects.effects!!
+        assertEquals(listOf(4, 3, 2, 0, 0, 0), listOf(36, 38, 457, 19, 91, 474).map { fx[it]?.recoilDiv ?: 0 })
+        assertEquals(listOf(35, 40), listOf(49, 82).map { fx[it]?.amount })
     }
 
     @Test fun `Wild Indigo`() {
         start("Pokemon Wild Indigo (v1.0.2).gba", GameKind.WILD_INDIGO, NATIVE_WILD_INDIGO, WILD_INDIGO_ROM_TEXT)
         assertEquals(Triple(70, 10, 0), facts(87))      // Thunder
         assertEquals(-6, facts(18).third)               // Whirlwind
+        recoilIsOnlyRecoil()
     }
 
     @Test fun `the damage range holds the hits the game deals`() {

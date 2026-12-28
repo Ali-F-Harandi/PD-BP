@@ -2,6 +2,7 @@
 #ifndef PD_ENV_H
 #define PD_ENV_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "pd_achievements.h"
@@ -428,5 +429,23 @@ struct pd_second_frame {
   int active;
   float sx, sy, sw, sh;
 };
+
+/* GBA SLOT: a GBA game in the DS's second slot. The core asks for it as a game
+ * starts or restarts ([data] a pd_gba_slot; false = the slot stays empty) and copies it; the host may free the ROM once the
+ * core has drawn a frame. The save is the chip alone, 128 KB. */
+#define PD_ENV_GET_GBA_SLOT 0x20030
+struct pd_gba_slot {
+  const uint8_t *rom;
+  size_t romSize;
+  const uint8_t *save;
+  size_t saveSize;
+};
+/* The GBA save as the DS game left it ([data] a pd_gba_slot, its ROM unused), sent once the game is done with it and its own
+ * save is on the disk. The host puts the DS save on the disk by its own path first, then stores this one by the save rules
+ * and tells the player. false = the DS save couldn't be written: the core keeps it and sends it again. */
+#define PD_ENV_SET_GBA_SLOT_SAVE 0x20031
+/* The game is about to close ([data] a bool the host sets): with a GBA game in the slot, the core lets both saves finish,
+ * sends PD_ENV_SET_GBA_SLOT_SAVE and draws nothing. Before the host's last write of the save and its resume state. */
+#define PD_ENV_GET_GBA_SLOT_CLOSING 0x20032
 
 #endif

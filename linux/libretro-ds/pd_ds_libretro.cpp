@@ -29,6 +29,8 @@
 #include "battle_strip.h"
 #include "battle_moves.h"
 #include "boundless.h"
+#include "cart_names.h"
+#include "../names_font.h"
 #include "layout.h"
 #include "party_view.h"
 #include "bag_view.h"
@@ -458,7 +460,7 @@ void ds_patch_sync(){
   }
 }
 void ds_text_tick(){
-  if(!nds || companionGame==DsGame::Unsupported || ds_unova(companionGame))return;
+  if(!nds || companionGame==DsGame::Unsupported || !shell.gen4_patches())return;
   if(++dsPatchFrame%30)return;
   if(shell.settings.reusableTms && !dsTms.found && dsPatchFrame>=300 && dsTmsTries<20){++dsTmsTries;ds_find_tms();}
   if(shell.settings.instantText && !dsText.found && dsPatchFrame>=300 && dsTextTries<20){++dsTextTries;ds_find_text();}
@@ -731,9 +733,9 @@ void refresh(bool keepGuide=false) {
       if(item.count>old){notice="Got "+std::string(ds_item(item.id,companionGame));noticeFrames=120;}
     }
   }
-  // On the newer games an invalid transient read can occur as the game
-  // decrypts a record in place. Keep the last coherent snapshot.
-  if(next.valid||companionGame==DsGame::Platinum){
+  // An invalid transient read can occur as the game decrypts a record in
+  // place. Keep the last coherent snapshot.
+  if(next.valid){
     snapshot=std::move(next);
     shell.guideLoadedPage=-1;
     pd_ui_guide_reset(&shell.frame);
@@ -1140,6 +1142,26 @@ bool field_free(){return field_free(pk_nds_field_state(game,read32,nullptr,0));}
 // The BOXES tab's moves write the running game's save image in RAM, as the app's PC moves do: only on a free field (no
 // battle, menu, text or script, where the game holds the party or the box itself), never Mail (a letter in the box
 // is lost) and never the party's last Pokemon that can fight. Null = allowed, else the reason shown.
+// A move waits for a frame that leaves the party whole (ds_party_settled): the very next one, nearly always. The game is
+// paused under the companion, so it's run here, without a button held.
+void settle_party(){
+  for(int i=0;i<8 && !ds_party_settled(nds->bus.main_ram.get(),nds->bus.main_ram_size(),companionGame);++i){
+    ds::input::apply(*nds,ds::input::Frame{});
+    nds->run_frame();
+  }
+}
+// What the companion reads now, for FLY: a frame can end with the game halfway through a party record, which reads as no
+// party at all, so it looks again a frame later instead of refusing.
+DsCompanion read_party(){
+  const auto read=[]{return ds_read_companion(nds->bus.main_ram.get(),nds->bus.main_ram_size(),companionGame);};
+  DsCompanion now=read();
+  for(int i=0;i<8 && !now.valid;++i){
+    ds::input::apply(*nds,ds::input::Frame{});
+    nds->run_frame();
+    now=read();
+  }
+  return now;
+}
 const char* box_move_refused(int action,int partySlot,int box,int slot){
   if(!field_free())return "Move POKéMON on the field, out of battles and menus.";
   if(!snapshot.valid)return "That move didn't work.";
@@ -1231,8 +1253,8 @@ int field_overlay(){
 }
 
 void open_fly(){
+  const auto current=read_party(); // before the field check: it can run a frame
   if(!field_free()){quick_notice("Fly is available in the overworld.");return;}
-  const auto current=ds_read_companion(nds->bus.main_ram.get(),nds->bus.main_ram_size(),companionGame);
   if(!current.valid){quick_notice("Party data is unavailable.");return;}
   const auto flyer=std::find_if(current.party.begin(),current.party.end(),[](const DsMon& mon){
     return !mon.egg&&std::find(mon.moves.begin(),mon.moves.end(),19)!=mon.moves.end();
@@ -1287,7 +1309,7 @@ void update_fly_call(){
   const auto& spots=ds_fly_spots(companionGame);
   for(size_t i=0;i<spots.size();++i){
     const auto& spot=spots[i];
-    const bool open=shell.flightAnywhere || (companionGame==DsGame::Platinum
+    const bool open=shell.flightAnywhere || (ds_sinnoh(companionGame) // the game's own answer for each
       ? i+2<std::size(results) && results[i+2] : ds_fly_unlocked(current,spot));
     if(open)flyDestinations.push_back({spot.x,spot.z,ds_place(spot.nameMap,companionGame),spot.header});
   }
@@ -1301,8 +1323,8 @@ void update_fly_call(){
 }
 
 void confirm_fly(){
+  const auto current=read_party(); // before the field check: it can run a frame
   if(!field_free()){quick_notice("Fly is unavailable here.");return;}
-  const auto current=ds_read_companion(nds->bus.main_ram.get(),nds->bus.main_ram_size(),companionGame);
   if(flySlot<0 || size_t(flySlot)>=current.party.size()){
     quick_notice("Party data is unavailable.");return;
   }
@@ -1434,7 +1456,7 @@ int ds_shortcuts(quick_item (&items)[shortcutCapacity]){
     items[count++]={QUICK_FLY,false,false,fieldWhy?fieldWhy:!hasFlyer?"No party member knows Fly":
       (!canCall && companionGame!=DsGame::Black2)?"Fly unavailable":flyWhy};
   if(companionGame!=DsGame::Unsupported){
-    items[count++]={QUICK_REPEL,false,false,fieldWhy?fieldWhy:snapshot.repelSteps?"Repel still active":
+    if(!ds_diamond_pearl(companionGame))items[count++]={QUICK_REPEL,false,false,fieldWhy?fieldWhy:snapshot.repelSteps?"Repel still active":
       !hasRepel?"No Repel in the Bag":nullptr};
     if(game)items[count++]={QUICK_WILD,shell.settings.wildOff,false,fieldWhy};
     items[count++]={QUICK_HUD,false,false,hudHits.n?nullptr:"No HUD on screen"};
@@ -1719,7 +1741,10 @@ void present_frame(const void* data) {
       return true;
     },79,shell.hudMinimal,hudRight,&hudHits,&ds_party_palette(companionGame));
     const auto player=ds_map_position(snapshot);
-    if(!shell.hudMinimal&&!(shell.settings.hudHidden&(1<<PD_HUD_MAP))&&!map.background.empty()&&player.x>=0&&player.y>=0)
+    const bool mapShown=!shell.hudMinimal&&!(shell.settings.hudHidden&(1<<PD_HUD_MAP));
+    pd_area_minimap area{};
+    if(mapShown&&shell.area_minimap(snapshot,map,&area))state.area=&area;
+    if(mapShown&&(state.area||(!map.background.empty()&&player.x>=0&&player.y>=0)))
       hud_ds_minimap_parts(&c,&shell.settings,&state,ds_place(snapshot.map,companionGame),[](pd_canvas* c,int x,int y,int w,int h){
         ds_draw_minimap(c,snapshot,map,x,y,w,h);
       },&hudHits);
@@ -2174,6 +2199,8 @@ RETRO_API bool retro_load_game(const retro_game_info* info){
     pd_ds::battleStyle=ds_battle_style(hex);
     ds_battle_set_base_pp({});
     ds_use_moves(DsGame::Unsupported,{},{});
+    ds_use_names(ds_name_lines(rom,pd_ds::companionGame));
+    pd_font_names_set(pd_names_font,pd_names_font_count);
     if(pd_ds::battleStyle)
       pd_ds::game=pk_nds_field_game(reinterpret_cast<const char*>(rom.data()+12),rom[30]);
     else if(pd_ds::companionGame==DsGame::Boundless) // Black 2's code under a header of its own
@@ -2210,6 +2237,8 @@ RETRO_API bool retro_load_game(const retro_game_info* info){
   const auto old_layout=opt("pokedaisy_ds_layout");
   pd_ds::shell.boxMoveFn=[](int action,int party,int box,int slot,std::string& why){
     if(const char* refused=pd_ds::box_move_refused(action,party,box,slot)){why=refused;return false;}
+    pd_ds::settle_party();
+    if(!pd_ds::field_free())return false;
     return ds_box_move(nds->bus.main_ram.get(),nds->bus.main_ram_size(),pd_ds::companionGame,action,party,box,slot,why,&pd_ds::shell.dexArt);
   };
   pd_ds::shell.boxMoveToFn=[](int fromBox,int fromSlot,int toBox,int toSlot,std::string& why){
@@ -2235,6 +2264,7 @@ RETRO_API bool retro_load_game(const retro_game_info* info){
   pd_ds::shell.soundFn=pd_ds::shell_sound;
   pd_ds::shell.hasSound=pd_ds::shell_sound(-1);
   pd_ds::shell.set_game(pd_ds::companionGame,pd_ds::soulSilver);
+  pd_ds::shell.open_areas(info->path);
   // The BATTLE tab's FIGHT / BAG / POKéMON / RUN, LAST BALL and ONE-TAP MOVES, on a game whose battle is read.
   pd_ds::battleControl.reset(pd_ds::game,pd_ds::read32);
   pd_ds::shell.battleControl=pd_ds::game && !pd_ds::game->battleManagerPtr && pd_ds::companionGame!=DsGame::Unsupported?&pd_ds::battleControl:nullptr;
@@ -2264,6 +2294,7 @@ RETRO_API bool retro_unserialize(const void* data,size_t n){
   return ok;
 }
 RETRO_API void retro_unload_game(){
+  pd_ds::shell.open_areas(nullptr); // the cart's file, held for them
   if(pd_ds::dualOn && pd_ds::environment){pd_second_screen off{};pd_ds::environment(PD_ENV_SET_SECOND_SCREEN,&off);}
   pd_ds::shell.achievements=nullptr;pd_ds::achievements.available=0;
   pd_ds::hudWindowOn=false;pd_ds::hud_send();

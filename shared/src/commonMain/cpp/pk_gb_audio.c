@@ -12,13 +12,48 @@
 #include <string.h>
 
 #include <mgba/core/blip_buf.h>
+#include <mgba/internal/gb/gb.h>
 
 #define PK_GB_AUDIO_RATE 131072         // DMG_SM83_FREQUENCY / 32: the GB core's audioRateChanged
 #define PK_GB_AUDIO_BUFFER 0x4000       // blip_buf's room, in output samples
 #define PK_GB_AUDIO_FRAME 4096          // clocks before a blip frame is ended without a read (~1,500 samples out)
 
+#define PK_GB_EFFECTS_EVERY 32          // samples between looks at the effect flags (a quarter of a millisecond)
+
+// Which channels are heard, from the sound engine's own flags. Read as the samples come rather than once a frame: the
+// engine takes a channel for an effect and gives it back in the VBlank handler, early in a frame, so a mask set between
+// frames let a frame of music through after every effect and cut the first frame of each.
+static void pk_gb_effects_mask(struct pk_gb_audio* a) {
+    struct GB* gb = a->core->board;
+    const uint8_t* wram = gb->memory.wram;
+    const struct pk_gb_effects* e = &a->effects;
+    for (int i = 0; i < 4; ++i) {
+        bool heard = wram[e->flags - 0xC000 + i * e->stride] & e->mask;
+        if (i == 0 && e->alarm) heard = heard || (wram[e->alarm - 0xC000] & 0x80);
+        gb->audio.forceDisableCh[i] = !heard;
+    }
+}
+
+void pk_gb_audio_effects_only(struct pk_gb_audio* a, const struct pk_gb_effects* effects) {
+    if (!a->left || !a->core) {
+        return;
+    }
+    memset(&a->effects, 0, sizeof(a->effects));
+    if (effects && effects->flags >= 0xC000 && effects->flags + 3 * effects->stride < 0xD000 &&
+        (!effects->alarm || (effects->alarm >= 0xC000 && effects->alarm < 0xD000))) {
+        a->effects = *effects;
+    }
+    if (a->effects.flags) {
+        pk_gb_effects_mask(a);
+    } else {
+        struct GB* gb = a->core->board;
+        for (int i = 0; i < 4; ++i) gb->audio.forceDisableCh[i] = false;
+    }
+}
+
 static void pk_gb_audio_frame(struct mAVStream* stream, int16_t left, int16_t right) {
     struct pk_gb_audio* a = (struct pk_gb_audio*) stream;
+    if (a->effects.flags && a->clock % PK_GB_EFFECTS_EVERY == 0) pk_gb_effects_mask(a);
     if (a->clock >= PK_GB_AUDIO_FRAME) {
         // Nobody read for a while (the render core between songs, say): end the frame; past half the buffer let the
         // samples go, as mGBA's own buffer does when it's full, keeping the level where it was.
@@ -50,6 +85,7 @@ bool pk_gb_audio_attach(struct pk_gb_audio* a, struct mCore* core, double rate) 
         return false;
     }
     pk_gb_audio_set_rate(a, rate);
+    a->core = core;
     a->stream.postAudioFrame = pk_gb_audio_frame;
     core->setAVStream(core, &a->stream);
     return true;
@@ -57,6 +93,7 @@ bool pk_gb_audio_attach(struct pk_gb_audio* a, struct mCore* core, double rate) 
 
 void pk_gb_audio_detach(struct pk_gb_audio* a, struct mCore* core) {
     if (core && a->left) {
+        pk_gb_audio_effects_only(a, NULL);
         core->setAVStream(core, NULL);
     }
     if (a->left) blip_delete(a->left);

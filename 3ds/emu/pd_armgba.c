@@ -456,6 +456,11 @@ void pd_armgba_flush_save(void) {
     if (E.savePending && write_save()) pd_writer_drain();
 }
 
+const uint8_t* pd_armgba_save_data(size_t* len) {
+    *len = E.loaded ? savedataSize(gba) : 0;
+    return *len ? gba->savedata.storage : NULL;
+}
+
 int pd_armgba_save_dirty(void) {
     return E.loaded && (E.savePending || E.writeFailed || gba->savedata.dirty);
 }

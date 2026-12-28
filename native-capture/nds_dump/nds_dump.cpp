@@ -147,6 +147,18 @@ static void onSave(PkNdsHost*, const uint8_t* data, uint32_t len, uint32_t, uint
     fclose(f);
 }
 
+// NDS_GBA_SAVE: the save of the GBA cart in Slot 2 (a COPY: written as the DS game writes it)
+static int gbaSaveWrites = 0;
+static void onGbaSave(PkNdsHost*, const uint8_t* data, uint32_t len)
+{
+    gbaSaveWrites++;
+    const char* path = getenv("NDS_GBA_SAVE");
+    FILE* f = path ? fopen(path, "wb") : nullptr;
+    if (!f) return;
+    fwrite(data, 1, len, f);
+    fclose(f);
+}
+
 static void onStop(PkNdsHost*, int reason) { fprintf(stderr, "DS stopped (reason %d)\n", reason); }
 
 static void logLine(int level, const char* msg)
@@ -583,7 +595,7 @@ int main(int argc, char** argv)
     if (rom.empty()) { fprintf(stderr, "can't read %s\n", argv[1]); return 1; }
     std::vector<u8> save = readFile(argv[2]);
 
-    static PkNdsHost host {onSave, onStop, nullptr};
+    static PkNdsHost host {onSave, onStop, nullptr, onGbaSave};
 
     NDSArgs args;
     // The app's JIT (pk_nds.cpp): fast memory on, which melonDS turns off on macOS (IsFastMemSupported)
@@ -613,6 +625,14 @@ int main(int argc, char** argv)
     auto cart = NDSCart::ParseROM(std::move(romCopy), (u32) rom.size(), &host, std::move(cartArgs));
     if (!cart) { fprintf(stderr, "not a DS ROM\n"); return 1; }
     nds->SetNDSCart(std::move(cart));
+    // NDS_GBA_ROM: a GBA game in Slot 2, with NDS_GBA_SAVE's save
+    if (const char* gba = getenv("NDS_GBA_ROM")) {
+        std::vector<u8> gbaRom = readFile(gba);
+        std::vector<u8> gbaSave = getenv("NDS_GBA_SAVE") ? readFile(getenv("NDS_GBA_SAVE")) : std::vector<u8>();
+        auto gbaCart = GBACart::ParseROM(gbaRom.data(), (u32) gbaRom.size(), gbaSave.data(), (u32) gbaSave.size(), &host);
+        fprintf(stderr, "slot 2: %s, save %zu bytes\n", gbaCart ? "a GBA cart" : "REFUSED", gbaSave.size());
+        if (gbaCart) nds->SetGBACart(std::move(gbaCart));
+    }
     nds->Reset();
     // NDS_LANG=0..5: the console's language, as the app sets it (pk_nds_language.h)
     if (const char* lang = getenv("NDS_LANG")) pk_nds_firmware_language(*nds, atoi(lang));

@@ -1,8 +1,9 @@
 # PokeDaisy: project rules for Claude
 
-Dual-screen Android app (AYN Thor, Retroid Pocket Duo): an embedded libmgba core on the top screen and a live companion for
-Gen 3 Pokémon games and ROM hacks on the bottom one. Also DS, Game Boy, 3DS and one-screen devices, iOS, a Linux / Windows / Mac
-host, and 3DS / Switch / Vita homebrew. `README.md` has the feature list, `docs/DEVELOPMENT.md` how each game was mapped.
+A player for the Pokémon games of every generation from Red and Blue to Ultra Sun and Ultra Moon (Game Boy, GBA, DS, 3DS) and
+their ROM hacks, with a live companion beside the game, on two screens or one. Android first (AYN Thor, Retroid Pocket Duo), then
+iOS, a Linux / Windows / Mac host, and 3DS / Switch / Vita homebrew. Never describe it as a GBA or "Gen 3" app. `README.md` has
+the feature list, `docs/DEVELOPMENT.md` how each game was mapped.
 
 **This file is loaded into every request of every session, so it stays under 30 KB** (`make gen-check` fails past that). It holds
 the rules every session needs. Everything else is in `docs/notes/`, one file per topic.

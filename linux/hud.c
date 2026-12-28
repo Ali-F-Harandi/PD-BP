@@ -776,6 +776,44 @@ static struct name_fit place_fit(const struct hud *u, int mw, int lines, bool tw
   return name && *name ? name_fit(name, mw, !small, lines, two || lines > 1) : (struct name_fit){NAME_PIXEL, 1, 0, 0};
 }
 
+// The AREA map (HudAreaMap): the floor around the player, a metatile [cell] pixels, centred on them within the floor.
+static void area_map(struct hud *u, const struct pd_area_minimap *ar, int mx, int my, int mw, int mh) {
+  const int cell = ar->cell, ox = ar->originX * cell, oy = ar->originY * cell;
+  const int px = ox + ar->playerX * cell + cell / 2, py = oy + ar->playerY * cell + cell / 2;
+  int left = ar->w <= mw ? -(mw - ar->w) / 2 : px - mw / 2, top = ar->h <= mh ? -(mh - ar->h) / 2 : py - mh / 2;
+  if (ar->w > mw) left = left < 0 ? 0 : left > ar->w - mw ? ar->w - mw : left;
+  if (ar->h > mh) top = top < 0 ? 0 : top > ar->h - mh ? ar->h - mh : top;
+  pd_fill(u->c, mx, my, mw, mh, 0x000000);
+  for (int yy = 0; yy < mh; yy++) {
+    const int sy = top + yy;
+    if (sy < 0 || sy >= ar->h)
+      continue;
+    for (int xx = 0; xx < mw; xx++) {
+      const int sx = left + xx;
+      if (sx >= 0 && sx < ar->w && ar->px[sy * ar->w + sx] != PD_MAP_CLEAR)
+        pd_fill(u->c, mx + xx, my + yy, 1, 1, ar->px[sy * ar->w + sx]);
+    }
+  }
+  // MAP ITEMS' dots: the marker's colour in a dark ring, dim once taken.
+  for (int i = 0; i < ar->markerCount; i++) {
+    const struct pd_area_marker *k = &ar->markers[i];
+    int dx = mx + ox + k->x * cell + cell / 2 - left, dy = my + oy + k->y * cell + cell / 2 - top;
+    if (dx < mx + 2 || dy < my + 2 || dx > mx + mw - 3 || dy > my + mh - 3)
+      continue;
+    bool taken = pd_area_marker_taken(k, ar->s);
+    pd_fill(u->c, dx - 2, dy - 2, 5, 5, taken ? 0x5A5A5A : 0x181818);
+    pd_fill(u->c, dx - 1, dy - 1, 3, 3, taken ? 0x8C8C8C : k->hidden ? 0x38C8F0 : 0xE8442C);
+  }
+  const int size = ar->head ? ar->headSize : 0;
+  for (int yy = 0; yy < size; yy++)
+    for (int xx = 0; xx < size; xx++) {
+      const uint32_t p = ar->head[yy * size + xx];
+      const int dx = px - size / 2 - left + xx, dy = py - size / 2 - top + yy;
+      if (p != PD_MAP_CLEAR && dx >= 0 && dx < mw && dy >= 0 && dy < mh)
+        pd_fill(u->c, mx + dx, my + dy, 1, 1, p & 0xFFFFFF);
+    }
+}
+
 // The region map around the player's head (HudMiniMap), mw x mh at 1x, the place's name under it as [fit] says ([lines]:
 // RAILS' narrow panel always has the room of two).
 static void minimap(struct hud *u, int x, int y, int mw, int mh, int lines, const struct name_fit *fit) {
@@ -790,43 +828,7 @@ static void minimap(struct hud *u, int x, int y, int mw, int mh, int lines, cons
   int mx = x + PAD, my = y + PAD;
   const struct pd_area_minimap *ar = u->h ? u->h->area : NULL;
   if (ar && ar->px) {
-    // The AREA map (HudAreaMap): the floor around the player, a metatile [cell] pixels, centred on them within the
-    // floor, the floor's label after the place's name.
-    const int cell = ar->cell, ox = ar->originX * cell, oy = ar->originY * cell;
-    const int px = ox + ar->playerX * cell + cell / 2, py = oy + ar->playerY * cell + cell / 2;
-    int left = ar->w <= mw ? -(mw - ar->w) / 2 : px - mw / 2, top = ar->h <= mh ? -(mh - ar->h) / 2 : py - mh / 2;
-    if (ar->w > mw) left = left < 0 ? 0 : left > ar->w - mw ? ar->w - mw : left;
-    if (ar->h > mh) top = top < 0 ? 0 : top > ar->h - mh ? ar->h - mh : top;
-    pd_fill(u->c, mx, my, mw, mh, 0x000000);
-    for (int yy = 0; yy < mh; yy++) {
-      const int sy = top + yy;
-      if (sy < 0 || sy >= ar->h)
-        continue;
-      for (int xx = 0; xx < mw; xx++) {
-        const int sx = left + xx;
-        if (sx >= 0 && sx < ar->w && ar->px[sy * ar->w + sx] != PD_MAP_CLEAR)
-          pd_fill(u->c, mx + xx, my + yy, 1, 1, ar->px[sy * ar->w + sx]);
-      }
-    }
-    // MAP ITEMS' dots: the marker's colour in a dark ring, dim once taken.
-    for (int i = 0; i < ar->markerCount; i++) {
-      const struct pd_area_marker *k = &ar->markers[i];
-      int dx = mx + ox + k->x * cell + cell / 2 - left, dy = my + oy + k->y * cell + cell / 2 - top;
-      if (dx < mx + 2 || dy < my + 2 || dx > mx + mw - 3 || dy > my + mh - 3)
-        continue;
-      bool taken = pd_area_marker_taken(k, u->s);
-      pd_fill(u->c, dx - 2, dy - 2, 5, 5, taken ? 0x5A5A5A : 0x181818);
-      pd_fill(u->c, dx - 1, dy - 1, 3, 3, taken ? 0x8C8C8C : k->hidden ? 0x38C8F0 : 0xE8442C);
-    }
-    int gender = u->s->gender == 1 ? 1 : 0;
-    if (a && a->hasHead[gender])
-      for (int yy = 0; yy < 16; yy++)
-        for (int xx = 0; xx < 16; xx++) {
-          uint32_t p = a->head[gender][yy * 16 + xx];
-          int dx = px - 8 - left + xx, dy = py - 8 - top + yy;
-          if (p != PD_MAP_CLEAR && dx >= 0 && dx < mw && dy >= 0 && dy < mh)
-            pd_fill(u->c, mx + dx, my + dy, 1, 1, p & 0xFFFFFF);
-        }
+    area_map(u, ar, mx, my, mw, mh);
     has = false;
   }
   if (has) {
@@ -1605,11 +1607,18 @@ void hud_ds_minimap_parts(struct pd_canvas *c, const struct pd_settings *st, con
   const int w = sizes->mapW, mh = sizes->mapH;
   struct hud u = {.c=c, .x1=c->w, .out=out, .L=hud_ink(st->hudLook)};
   const int x=c->w-EDGE-minimap_w(w), y=EDGE;
+  const struct pd_area_minimap *ar = h->area && h->area->px ? h->area : NULL;
+  char named[96];
+  if (ar && ar->floor && *ar->floor && name && *name) {
+    snprintf(named, sizeof named, "%s %s", name, ar->floor);
+    name = named;
+  }
   const struct name_fit fit = name_fit(name, w, !h->compact, 1, true);
   const int height = minimap_h(mh, 1, &fit);
   panel(&u,x,y,minimap_w(w),height);
   hit(&u,x,y,minimap_w(w),height,HUD_MAP);
-  draw(c,x+PAD,y+PAD,w,mh);
+  if (ar) area_map(&u, ar, x + PAD, y + PAD, w, mh);
+  else draw(c,x+PAD,y+PAD,w,mh);
   name_draw(c, x + PAD, y + PAD + mh, w, name, &fit, u.L->text, u.L->shadow);
 }
 

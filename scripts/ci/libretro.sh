@@ -17,6 +17,15 @@ NM=aarch64-linux-gnu-nm sh libretro/test/check_exports.sh build/arm/pokedaisy_gb
 cmake -S libretro/armgba -B build/gba-x86 -DCMAKE_BUILD_TYPE=Release
 cmake --build build/gba-x86 --target pokedaisy_gba_libretro
 sh libretro/test/check_exports.sh build/gba-x86/pokedaisy_gba_libretro.so
+# A state load never puts an old save back, LINK PLAY's two to four players included.
+gcc -I third_party/armgba/libretro -o build/gba-x86/state_save_test libretro/test/state_save_test.c -ldl
+rm -rf build/gba-x86/state-saves && mkdir build/gba-x86/state-saves
+build/gba-x86/state_save_test build/gba-x86/pokedaisy_gba_libretro.so build/gba-x86/state-saves
+# LINK PLAY: every game in the picture, each player's buttons in their own; and 40 starts, as its threads start together.
+gcc -I third_party/armgba/libretro -o build/gba-x86/link_play_test libretro/test/link_play_test.c -ldl
+rm -rf build/gba-x86/link && mkdir build/gba-x86/link
+build/gba-x86/link_play_test build/gba-x86/pokedaisy_gba_libretro.so build/gba-x86/link
+for _ in $(seq 40); do build/gba-x86/link_play_test build/gba-x86/pokedaisy_gba_libretro.so build/gba-x86/link 1 >/dev/null; done
 cmake -S libretro/armgba -B build/gba-arm -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$PWD/libretro/aarch64.cmake"
 cmake --build build/gba-arm --target pokedaisy_gba_libretro
 NM=aarch64-linux-gnu-nm sh libretro/test/check_exports.sh build/gba-arm/pokedaisy_gba_libretro.so

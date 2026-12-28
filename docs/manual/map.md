@@ -45,11 +45,21 @@ Every other building has an AREA map too: Pokémon Centers, shops, houses, depar
 
 Turn on `MAP ITEMS` (beside `MAP OPENS ON`; it's off at first, since it shows where things are) to see the items lying on the ground and the hidden ones on the AREA map, and as dots on the HUD's minimap. A marker turns grey once you've picked the item up. Tap a marker to see the item's name in the bar at the top, with "(hidden)" after a hidden one and "picked up" after one you have.
 
-With `MAP ITEMS` on and `MAP OPENS ON` at `AUTO`, a small room with an item still in it starts on its AREA map, and stays on it until you leave that floor. This works in the GBA games and hacks the AREA map knows; a hack the companion hasn't learned the items of shows only the ones lying on the ground, or none. The other Game Boy games (the hacks), the DS games and a few hacks keep the region map everywhere for now.
+With `MAP ITEMS` on and `MAP OPENS ON` at `AUTO`, a small room with an item still in it starts on its AREA map, and stays on it until you leave that floor. This works in the GBA games and hacks the AREA map knows; a hack the companion hasn't learned the items of shows only the ones lying on the ground, or none. The other Game Boy games (the hacks) and a few GBA hacks keep the region map everywhere for now.
+
+### The AREA map in the DS games
+
+The DS games have AREA maps too, on phones, tablets, Android handhelds, computers and the Switch: Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2, and their hacks. Everything above works the same way, with these differences:
+
+- Those games are drawn in 3D, so their AREA map is a plan of the place, in plain colors: where you can walk, tall grass, water, sand, snow, ledges and which way you jump off them, bridges, and what's in your way. Doors, stairs and ways out are orange squares. Trees, houses and cliffs all look alike, as blocks.
+- Floors are numbered in the game's own order.
+- The hidden items are marked in Diamond, Pearl, Platinum, HeartGold and SoulSilver. Black, White, Black 2 and White 2 mark only the items you can see lying on the ground. A hack without a [guide](guide.md) of its own marks none.
+- The Japanese Diamond and Pearl have no AREA map.
+- A few places have no AREA map and stay on the region map: the Underground, and the parts of the big city and the long bridges in Black, White, Black 2 and White 2 where the camera swings around you.
 
 ### The AREA map on a computer and the Switch
 
-The Linux, Windows, Mac and Nintendo Switch versions have the AREA map in the GBA games and in Red, Blue, Yellow, Gold, Silver and Crystal, with `MAP OPENS ON` and `MAP ITEMS` in `SETTINGS` > `COMPANION`. `ZOOM` shows the map at the game's own size around you and `ZOOM OUT` the whole floor again; the floor buttons, `ME`, `REGION MAP` and `AREA MAP` work as above, a click on a marker names its item, and the HUD's minimap shows the floor around you with the items' dots. Pick a place on the region map and `AREA MAP` opens that place's own map; `REGION MAP` or `BACK` returns (in the GBA games).
+The Linux, Windows, Mac and Nintendo Switch versions have the AREA map in the GBA games, in Red, Blue, Yellow, Gold, Silver and Crystal, and in the DS games, with `MAP OPENS ON` and `MAP ITEMS` in `SETTINGS` > `COMPANION`. `ZOOM` shows the map at the game's own size around you and `ZOOM OUT` the whole floor again; the floor buttons, `ME`, `REGION MAP` and `AREA MAP` work as above, a click on a marker names its item, and the HUD's minimap shows the floor around you with the items' dots. Pick a place on the region map and `AREA MAP` opens that place's own map; `REGION MAP` or `BACK` returns (in the GBA games, Diamond, Pearl, Platinum, Black, White, Black 2 and White 2; in HeartGold and SoulSilver `AREA MAP` is for the place you're in).
 
 ## Tap a spot to name it
 
@@ -92,7 +102,7 @@ It works in FireRed, LeafGreen, Emerald, Ruby and Sapphire in every language and
 
 On the Game Boy it works in Red, Blue, Yellow (in every language), Yellow Legacy, PureRed, PureBlue, PureGreen, Brown, Green (Translated), Gold, Silver, Crystal, Crystal Legacy and Ambrosia. The list is the one the game's own map would give you: in Red, Blue, Yellow, Yellow Legacy, PureRed, PureBlue, PureGreen and Green (Translated) every town you've been to, in Brown the places you've been to in the order its own map lists them, and in Gold, Silver, Crystal, Crystal Legacy and Ambrosia the towns you've been to in the region you're in (Kanto's once you've reached the Indigo Plateau).
 
-On the DS it works in Diamond, Pearl (the USA releases), Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2. Black, White and their sequels ask for no badge: once someone knows the move, every town you've arrived at is on the list.
+On the DS it works in Diamond, Pearl (every language), Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2. Black, White and their sequels ask for no badge: once someone knows the move, every town you've arrived at is on the list.
 
 ## Flying over the map
 

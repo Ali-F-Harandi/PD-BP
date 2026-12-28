@@ -62,6 +62,13 @@ class M4aSongs private constructor(
             Signature("00b50004..4a..49400b401883885900c918890089180a680168802000064140101c", 6, headerXor = 0x80000000L),
             // Newer expansion's (the ident check), linked with link-time optimization (Fire of Sky): n as it comes, no u16 cut.
             Signature("00b5..4ac3009b1899884a005218..4992008858..4a416b914202d11968........01bc0047", 2),
+            // Wishes of Tomorrow 1.3.2: song 0 on a path of its own (it always plays), any other only while the game's own music
+            // switch is on.
+            Signature(
+                "000410b5040c002810d1..4a..4891884b005b189b00c058..4b416b994202d11168........10bc01bc0047" +
+                    "........00280dd0..4ae400131999884b005b18",
+                0x0A,
+            ),
         )
         /** [viaCall] >= 0: the table load is at [tableLdr] in the function the `bl` at that offset calls, whose code
          *  starts with [callee]. */

@@ -1016,8 +1016,8 @@ fun BackdropText(text: String, m: GbaTextMetrics, modifier: Modifier = Modifier)
 }
 
 /**
- * How far past its bounds a pop-up's black-out reaches: the iPhone library lays out inside the safe area, and the
- * dim stopped there, the status bar and home indicator strips left light round every window. Zero elsewhere.
+ * How far past its bounds a pop-up's black-out reaches: the iPhone library and game screen lay out inside the safe area,
+ * and the dim stopped there, the strips past it left light round every window. Zero elsewhere.
  */
 val LocalScrimBleed = androidx.compose.runtime.staticCompositionLocalOf { androidx.compose.foundation.layout.PaddingValues(0.dp) }
 

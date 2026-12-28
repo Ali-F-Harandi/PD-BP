@@ -186,6 +186,11 @@ static const char *const SAVE_STATE[] = {
     "....AAAA....", "....AAAA....", "..AAAAAAAA..", "...AAAAAA...", "....AAAA....", ".....AA.....",
     "KKKKKKKKKKKK", "KDDLLLLLLDDK", "KDDLLLLLLDDK", "KDDDDDDDDDDK", "KDDDDDDDDDDK", "KKKKKKKKKKKK", NULL,
 };
+// SAVE GAME (QuickMenu.kt's SAVE_GAME_ICON): a whole disk, its metal shutter over the label.
+static const char *const SAVE_GAME[] = {
+    "KKKKKKKKKKK.", "KDDLLLLLDDKK", "KDDLLLKLDDDK", "KDDLLLKLDDDK", "KDDLLLLLDDDK", "KDDDDDDDDDDK",
+    "KDAAAAAAAADK", "KDALLLLLLADK", "KDALLLLLLADK", "KDALLLLLLADK", "KDAAAAAAAADK", "KKKKKKKKKKKK", NULL,
+};
 static const char *const LOAD_STATE[] = {
     ".....AA.....", "....AAAA....", "...AAAAAA...", "..AAAAAAAA..", "....AAAA....", "....AAAA....",
     "KKKKKKKKKKKK", "KDDLLLLLLDDK", "KDDLLLLLLDDK", "KDDDDDDDDDDK", "KDDDDDDDDDDK", "KKKKKKKKKKKK", NULL,
@@ -237,6 +242,7 @@ const char *quick_label(enum quick_action a) {
   case QUICK_REPEL: return "REPEL";
   case QUICK_BIKE: return "BIKE";
   case QUICK_WILD: return "WILD";
+  case QUICK_SAVE_GAME: return "SAVE GAME";
   case QUICK_SAVE_STATE: return "SAVE STATE";
   case QUICK_LOAD_STATE: return "LOAD STATE";
   case QUICK_FF: return "FF";
@@ -287,14 +293,14 @@ static uint32_t icon_color(enum quick_action a, char ch, uint32_t text) {
          : ch == 'H' ? 0x90C8F8 : 0x40D040;
   if (a == QUICK_REPEL)
     return ch == 'K' ? 0x202838 : ch == 'L' ? 0xE8ECF4 : 0x48A848;
-  if (a == QUICK_SAVE_STATE || a == QUICK_LOAD_STATE)
+  if (a == QUICK_SAVE_STATE || a == QUICK_LOAD_STATE || a == QUICK_SAVE_GAME)
     return ch == 'K' ? 0x202838 : ch == 'D' ? 0x4870C0 : ch == 'L' ? 0xE8ECF4 : 0xF8C030;
   return text;
 }
 
 // An icon centred at (cx, cy), `scale` canvas pixels a pixel; dim: at 45% over the tile's face (QuickTile's blocked alpha).
 static void icon(struct pd_canvas *c, enum quick_action a, int cx, int cy, int scale, bool dim, const struct hud_ink *ink) {
-  const char *const *rows = a == QUICK_PC ? quick_icon_pc : a == QUICK_WILD ? quick_icon_grass : a == QUICK_SAVE_STATE ? SAVE_STATE
+  const char *const *rows = a == QUICK_PC ? quick_icon_pc : a == QUICK_WILD ? quick_icon_grass : a == QUICK_SAVE_STATE ? SAVE_STATE : a == QUICK_SAVE_GAME ? SAVE_GAME
                           : a == QUICK_LOAD_STATE ? LOAD_STATE : a == QUICK_FF ? FF : a == QUICK_REPEL ? quick_icon_repel
                           : a == QUICK_BIKE ? BIKE : a == QUICK_FLY ? WING : a == QUICK_FLASH ? FLASH
                           : a == QUICK_FLIGHT ? TAKE_OFF : a == QUICK_LAND ? LAND : a == QUICK_HEAL ? quick_icon_heal
@@ -366,6 +372,7 @@ static int ringW = TILE_W, ringH = TILE_H, ringLines = 1;
 // highlighted one's name in the middle (QuickMenu.kt's LABELS OFF).
 static bool ringIconsOnly;
 #define ICON_TILE 34 // an icon-only ring tile: room for a 32 px party icon (FLY's), a 16 px drawn icon 9 each side
+#define ICON_TILE_MIN 26 // ... and with too many of those for the canvas (13 and up at 240x160): the item icons' 24
 
 // QuickMenu.kt's ringPlaces: the tiles round a circle, the first at the top, clockwise, each the same gap from the last
 // (rectangles at equal angles meet corner to corner closer than side to side); too tall for the canvas, an oval.
@@ -446,6 +453,18 @@ static void ring_places(int n, int w, int h, int limW, int limH) {
     ry = (limH - h) / 2.0 > h ? (limH - h) / 2.0 : h;
     double wide = ry * bisect(1, 8, GROW_WIDTH, n, g, ry), most = (limW - w) / 2.0 > ry ? (limW - w) / 2.0 : ry;
     rx = wide < most ? wide : most;
+    if (ringIconsOnly && overrun(n, rx, ry, g)) {
+      // As wide as it gets and still too many: closer together, all alike, or the last ones lie over each other.
+      double lo = 0, hi = g;
+      for (int k = 0; k < 40; k++) {
+        double mid = (lo + hi) / 2;
+        if (overrun(n, rx, ry, mid))
+          hi = mid;
+        else
+          lo = mid;
+      }
+      g = lo;
+    }
   }
   double t[QUICK_COUNT / 2 + 2];
   walk(n, rx, ry, g, t);
@@ -528,8 +547,9 @@ static void measure(const struct quick_item *items, int n, int cw, int ch) {
   }
   if (!gridMode && n > 1 && !ring_fits(n, cw, ch)) {
     ringIconsOnly = true;
-    ringW = ringH = ICON_TILE;
     ringLines = 0;
+    for (ringW = ringH = ICON_TILE; ringW > ICON_TILE_MIN && !ring_fits(n, cw, ch);)
+      ringH = --ringW;
   }
 }
 

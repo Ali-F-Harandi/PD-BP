@@ -3001,6 +3001,53 @@ val NATIVE_AZOTH = NATIVE_FIRERED_REV0.copy(
     moveCursor = 0x02023FFCL,
 )
 
+// ---- gamedata/gen3/hacks/azul_agua.toml ----
+
+// Pokémon Azul Agua beta 1.4, the multilingual build (English, Spanish and Portuguese in one ROM; BPRE rev 0, 16 MB,
+// sha1 7f557088…): FireRed rebuilt, so rev 0's code and data are at addresses of their own; Kanto's map sections, FireRed's
+// species, moves and item ids. Read headless on a save of its own:
+// - RAM: the party's mon is vanilla's encrypted 100 bytes; five pockets in rev 0's order. SaveBlock2 is 4 bytes longer, so
+//   the encryption key is at +0xF24 (money, +0x290, and the bag's quantities read right with it).
+// - gItems (the GF ROM header's pointer at +0xC8): 80-byte records, a 14-byte name in each of the three languages, the id at
+//   +0x2A, then the three descriptions' pointers at +0x30 (the English one first).
+// - The Pokemon icon tables are the GF header's too. sItemIconTable is the ROM's one run of 376 {24x24 LZ77 tiles, palette}
+//   pairs (FireRed's 375 items and the return arrow). gObjectEvents by the player's object: the save's map and position + 7.
+// - Battle (a wild one): gBattlerControllerFuncs[0] read 0x0803ECE1 at the action menu and 0x0803F361 at the move menu. The
+//   cursors are its own: a written action cell + A opened FIGHT, BAG and POKEMON, a written move cell + A took 1 PP off that
+//   move, for each of the three. No target screen (HandleInputChooseTarget) or gPartyMenu found, so none is named.
+val NATIVE_AZUL_AGUA = NATIVE_FIRERED_REV0.copy(
+    monPalettes = 0x082E2948L,
+    itemDescs = ItemDescTable(0x086F9F20L, 80, 48, idOff = 42, count = 375),
+    playerParty = 0x020386DCL,
+    playerPartyCount = 0x02038481L,
+    battleMons = 0x02021410L,
+    battlerPositions = 0x02021400L,
+    battlersCount = 0x020213F4L,
+    battleTypeFlags = 0x02020374L,
+    gMain = 0x03003EBCL,
+    saveBlock1Ptr = 0x03005E40L,
+    saveBlock2Ptr = 0x03005E44L,
+    objectEvents = 0x02021B14L,
+    mapHeader = 0x0202755CL,
+    bagPockets = 0x020277ECL,
+    encryptionKeyOff = 0xF24L,
+    battlerControllerFuncs = 0x03004C14L,
+    handleInputChooseAction = 0x0803ECE0L,
+    handleInputChooseMove = 0x0803F360L,
+    completeWhenChoseItem = 0x080410D0L,
+    waitForMonSelection = 0x08040FF8L,
+    handleInputChooseTarget = 0,
+    monIconTable = 0x0877DAB4L,
+    monIconPaletteIndices = 0x0877E1A8L,
+    monIconPaletteTable = 0x0877E368L,
+    itemIconTable = 0x08701948L,
+    enemyParty = 0x02038484L,
+    battlerPartyIndexes = 0x020213F8L,
+    actionCursor = 0x0202182CL,
+    moveCursor = 0x02021830L,
+    pokedex = POKEDEX_AZUL_AGUA,
+)
+
 // ---- gamedata/gen3/hacks/celia.toml ----
 
 // Pokemon Celia's Stupid Romhack v1.1.4 - BPRE rev 0, ~28.7 MB, no source.
@@ -6544,7 +6591,14 @@ val NATIVE_RECHARGED_YELLOW_V1_9_7 = NATIVE_RECHARGED_YELLOW_V1_9_4.copy(
 // - gBagPockets 0x02006D78: Emerald's five pockets, each one slot in SaveBlock1 (POTION x5 / POKE BALL x10, as given).
 // - Battle (a scripted wild RATTATA): gBattleTypeFlags 0x020000BC, gBattlersCount 0x020000C2, gBattlerPositions 0x02000164,
 //   gBattlerPartyIndexes 0x02000168, gBattleMons 0x0200073C ([RECORDKEEPERS_BATTLE_MON]: 0x6C bytes). Its battle screen is its
-//   own (the moves at once, L / R switch the active battler): no battle input, and gBattleStruct isn't mapped (no NEXT pill).
+//   own: the moves at once, L / R switch the active battler, no FIGHT / BAG menu. gBattleStruct isn't mapped (no NEXT pill).
+// - Battle input (headless, the tutorial's battle against Celebi, 2026-12-26): gBattlerControllerFuncs 0x0300231C (100 pool
+//   words), HandleInputChooseMove 0x08053851 there while the moves are up, in four runs of the intro. gMoveSelectionCursor
+//   0x02000560: the one byte of RAM that followed RIGHT / LEFT / RIGHT; a written 0 or 1 + A used the first or second move, and
+//   so did the walk by key presses. HandleInputChooseTarget 0x08051D99 is what the move handler hands over to (its pool words at
+//   0x08053FA4 / 0x08054164). From the code only, as this battle never shows an action menu: HandleInputChooseAction
+//   0x080568E1 (its one pool word is at 0x08056678) and gActionSelectionCursor 0x0200055C (the word before the move cursor's in
+//   the pools at 0x08050F6C / 0x080535F0). No bag or party pick: those handlers aren't known.
 // - Icons: gSpeciesInfo 0x086BCFE8 (0x128-byte entries: iconSprite +0x6C, iconPalIndex in +0x96's low 3 bits - Bulbasaur 4,
 //   Charmander 0, Wartortle 2, Caterpie 1: the expansion's - into gMonIconPaletteTable 0x090C4450, six SpritePalettes, tags
 //   56000-56005; +0x100 / +0x104 are the battle palettes, which drew the icons black and white),
@@ -6577,12 +6631,15 @@ val NATIVE_RECORDKEEPERS = NATIVE_EMERALD.copy(
     battlerPositions = 0x02000164L,
     battleMons = 0x0200073CL,
     battleMonLayout = RECORDKEEPERS_BATTLE_MON,
-    battlerControllerFuncs = 0,
-    handleInputChooseAction = 0,
-    handleInputChooseMove = 0,
+    battlerControllerFuncs = 0x0300231CL,
+    handleInputChooseAction = 0x080568E1L,
+    handleInputChooseMove = 0x08053851L,
     completeWhenChoseItem = 0,
     waitForMonSelection = 0,
-    handleInputChooseTarget = 0,
+    handleInputChooseTarget = 0x08051D99L,
+    actionCursor = 0x0200055CL,
+    moveCursor = 0x02000560L,
+    partyMenu = 0,
     eggSpecies = 1530,
     monIconTable = 0x086BD054L, // gSpeciesInfo[0].iconSprite
     monIconStride = 0x128,
@@ -7972,7 +8029,7 @@ val NATIVE_WISHES = NATIVE_EMERALD.copy(
     // gMovesInfo (scripts/gen_expansion_tables.py's moves table): each move's category for the battle numbers.
     movesInfoBase = 0x086D00FCL,
     movesInfoStride = 0x44,
-    itemDescs = ItemDescTable(0x086AF788L, 0x2C, -8),
+    itemDescs = ItemDescTable(0x086AF788L, 0x2C, -8, count = 924),
     playerParty = 0x02031EBCL,
     playerPartyCount = 0x02031C5DL,
     enemyParty = 0x02031C64L,
@@ -8042,10 +8099,13 @@ val NATIVE_WISHES = NATIVE_EMERALD.copy(
 // chart / map sections: scripts/gen_expansion_tables.py wishes_v1_3_2 (1.3.0's equal but its last five items).
 val NATIVE_WISHES_V1_3_2 = NATIVE_WISHES.copy(
     movesInfoBase = 0x0870AAF4L,
-    itemDescs = ItemDescTable(0x086E9390L, 0x2C, -8),
+    itemDescs = ItemDescTable(0x086E9390L, 0x2C, -8, count = 956),
     playerParty = 0x02032148L,
     playerPartyCount = 0x02031EE9L,
     enemyParty = 0x02031EF0L,
+    // The expansion's shinyModifier (0x40 of the box's +0x1F), as Heart and Soul's: SetBoxMonData's MON_DATA_IS_SHINY
+    // (0x081B945C) stores (shiny value <= 0xFF) XOR the wanted value there. SHINY ODDS / ALERT go by the ROM's hash.
+    partyMonLayout = HNS_PARTY_MON,
     gMain = 0x03006738L,
     saveBlock1Ptr = 0x0300523CL,
     saveBlock2Ptr = 0x03005238L,
@@ -8079,6 +8139,7 @@ val NATIVE_WISHES_V1_3_2 = NATIVE_WISHES.copy(
         abilityNames = 0x08D15F2CL,
         speciesCount = 1610,
         regionalOrder = 0x08D158E0L,
+        machineItems = 0x086E9270L, // gTMHMItemMoveIds[1]: TM01 (582) to TM59, HM01 (682) to HM08
     ),
     // gTrainers' NORMAL array (885 GENERAL EDWARDS, 864 BLACK BELT Kenji, whose battles the captures met), gWildMonHeaders
     // (1.2.6's 142 headers and seven more), gMapGroups (13 / 18 pool words, as 1.2.6's).
@@ -8092,7 +8153,7 @@ val NATIVE_WISHES_V1_3_2 = NATIVE_WISHES.copy(
 
 val NATIVE_WISHES_V1_3_0 = NATIVE_WISHES_V1_3_2.copy(
     movesInfoBase = 0x0870A2CCL,
-    itemDescs = ItemDescTable(0x086E8D80L, 0x2C, -8),
+    itemDescs = ItemDescTable(0x086E8D80L, 0x2C, -8, count = 951),
     handleInputChooseAction = 0x0805DF85L,
     handleInputChooseMove = 0x0805CE79L,
     completeWhenChoseItem = 0x0805C575L,
@@ -8213,6 +8274,7 @@ internal fun kitBaseConfig(key: String): NativeConfig? = when (key) {
     "amethyst_v1_4_1" -> NATIVE_AMETHYST_V1_4_1
     "amethyst_v1_4_3" -> NATIVE_AMETHYST_V1_4_3
     "azoth" -> NATIVE_AZOTH
+    "azul_agua" -> NATIVE_AZUL_AGUA
     "celia" -> NATIVE_CELIA
     "ceruleum" -> NATIVE_CERULEUM
     "ceruleum_alt" -> NATIVE_CERULEUM_ALT
@@ -8390,6 +8452,7 @@ internal val KIT_BASE_KEYS: List<String> = listOf(
     "amethyst_v1_4_1",
     "amethyst_v1_4_3",
     "azoth",
+    "azul_agua",
     "celia",
     "ceruleum",
     "ceruleum_alt",

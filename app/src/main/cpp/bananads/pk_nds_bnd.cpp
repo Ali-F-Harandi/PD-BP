@@ -13,6 +13,7 @@
 
 #include "pk_nds_cores.h"
 #include "pk_nds_field.h"
+#include "pk_nds_slot2.h"
 #include "pk_nds_main_screen.h"
 #include "pk_nds_call_memory.h"
 #include "pk_nds_wide.h"
@@ -21,6 +22,7 @@
 
 #include <NDS.h>
 #include <NDSCart.h>
+#include <GBACart.h>
 #include <GPU.h>
 #include <SPU.h>
 #include <RTC.h>
@@ -78,6 +80,9 @@ struct Ds {
     std::vector<u8> saveCopy;      // the save memory as the game last wrote it
     bool saveDirty = false;
     int saveQuiet = 0;
+    bool saveStored = true;                  // the last write of the save reached its file
+    pk::nds::Slot2Save slot2;                // the GBA game in Slot 2: its save, waiting for the host (pk_nds_slot2.h)
+    bool loadingState = false;
     u32 keys = 0;
     u32 top[PK_NDS_W * PK_NDS_H] {};
     u32 bottom[PK_NDS_W * PK_NDS_H] {};
@@ -544,6 +549,12 @@ void bnd_on_save(void* userdata, const u8* data, u32 len)
     ds->saveQuiet = 0;
 }
 
+// The GBA cart's in Slot 2.
+void bnd_on_gba_save(void* userdata)
+{
+    if (ds && userdata == ds && !ds->loadingState) ds->slot2.wrote();
+}
+
 void bnd_on_stop(void*) {}
 
 // The console's language for the next game's firmware (pk_ndsb_set_language; -1 = the generated firmware's English).
@@ -755,6 +766,7 @@ void pk_ndsb_run_frame(void)
     }
     if (hiTop && S > 1) ds->presented = present(hiTop, S);
     if (ds->saveDirty && ++ds->saveQuiet >= SAVE_QUIET_FRAMES) pk_ndsb_flush_save();
+    ds->slot2.frame();
 }
 
 uint32_t* pk_ndsb_top(void) { return ds ? ds->top : nullptr; }
@@ -786,8 +798,34 @@ bool pk_ndsb_flush_save(void)
 {
     if (!ds || !ds->saveDirty) return false;
     ds->saveDirty = false;
-    writeSaveFile();
+    ds->saveStored = writeSaveFile();
     return true;
+}
+
+bool pk_ndsb_slot2_put(const uint8_t* rom, size_t romLen, const uint8_t* save, size_t saveLen)
+{
+    if (!ds) return false;
+    auto cart = GBACart::ParseROM(rom, (u32) romLen, save, (u32) saveLen, ds);
+    if (!cart) {
+        LOGE("Slot 2: not a GBA game BananaDS can hold");
+        return false;
+    }
+    ds->nds->SetGBACart(std::move(cart));
+    ds->slot2.taken();
+    return true;
+}
+
+bool pk_ndsb_slot2_in(void) { return ds && ds->nds->GetGBACart(); }
+
+size_t pk_ndsb_slot2_save(uint8_t* out, size_t cap)
+{
+    if (!ds || !ds->slot2.ready() || ds->saveDirty || !ds->saveStored || ds->savePath.empty() || ds->saveReadOnly) return 0;
+    const u8* mem = ds->nds->GetGBASave();
+    const u32 len = ds->nds->GetGBASaveLength();
+    if (!mem || !len || len > cap) return 0;
+    memcpy(out, mem, len);
+    ds->slot2.taken();
+    return len;
 }
 
 int pk_ndsb_finish_save(int maxFrames)
@@ -798,7 +836,7 @@ int pk_ndsb_finish_save(int maxFrames)
     u32 t = touch.exchange(0);
     ds->keys = 0;
     const auto start = std::chrono::steady_clock::now();
-    while (ds->saveDirty && n < maxFrames && pk_nds_finish_save_in_time(start)) {
+    while ((ds->saveDirty || ds->slot2.settling()) && n < maxFrames && pk_nds_finish_save_in_time(start)) {
         pk_ndsb_run_frame();
         n++;
     }
@@ -836,11 +874,15 @@ bool pk_ndsb_load_state(const char* path)
     u32 header[4];
     memcpy(header, data.data(), sizeof(header));
     if (header[0] != STATE_MAGIC) return false;
+    const std::vector<u8> gbaSave = pk::nds::slot2Kept(*ds->nds);
     Savestate st(data.data() + 16, (u32) (data.size() - 16), false);
     pk_nds_wide_sync();
     setArm9Shift(1);
+    ds->loadingState = true;
     bool loaded = !st.Error && ds->nds->DoSavestate(&st) && !st.Error;
     setArm9Shift(boostShift());
+    pk::nds::slot2Restore(*ds->nds, gbaSave);
+    ds->loadingState = false;
     if (!loaded) {
         LOGE("loadstate failed: %s", path);
         return false;

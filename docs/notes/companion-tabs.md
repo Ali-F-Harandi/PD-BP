@@ -179,8 +179,12 @@ Glazed / Odyssey say level-up only. Then MOVE TUTORS (the original FireRed / Lea
 the games' code that point at each table, tried in turn and taken only when the whole table is well formed. A CFRU hack's vanilla table is
 still in its ROM, dead: go by the pointer, never by searching for the table. pokeemerald-expansion has a list per species right after
 `teachableOff`; Gold / Silver / Crystal's is found by shape in bank 8. A new GBA game with a table of its own only needs its pointer added
-(`EggMovesTest` prints every ROM with `EGG_MOVES_OUT`). The DS games' aren't read: their pages come from `NdsArt`'s dex file, which has no
-column for them. Celia has no evolutions or learnsets located; Rogue no learnsets (its baked profiles).
+(`EggMovesTest` prints every ROM with `EGG_MOVES_OUT`). The DS games' are `DsMoves` (C: `3ds/core/pd_ds_moves.c`, change
+both; `DsMovesTest` with `DS_MOVES_OUT` writes what `make -C 3ds test-ds-moves DS_MOVES=<folder>` compares): two columns of `NdsArt`'s dex file
+("-" none, empty not read) and CHECK's lists. Found by shape in every language and hack. Traps: go by the personal records' path for which game it is
+(Platinum Reforged also has files under HeartGold's paths, Pearl only has `personal_pearl`); a tutor table's rows skip the egg and the Bad Egg, so
+forms come two sooner; the starters' three and the dragons' move are in no table (a Gen 4 script, a Gen 5 bit). Tutors aren't read in Boundless
+Black 2, Heartfelt Gold and Origin HeartGold (their tables are longer than the one we know), so no MOVE TUTORS list shows there. Celia has no evolutions or learnsets located; Rogue no learnsets (its baked profiles).
 
 **AREA > ALL MY GAMES** (`ui/DexAllGames.kt`, `CatchGames`, 1.7.3): which library games have the Pokémon. Each game's wild places are one
 small text file (`data/CatchIndex.kt`, `CatchFiles`: named by path, size, time and versionCode, so an update reads them all again; "nothing"
@@ -213,7 +217,11 @@ forgetting a weaker move of the new move's type. Data: `MoveStatsGen.kt` (`scrip
 gBattleMoves - shared by FR/LG/R/S/E, `movesAreVanilla` = FIRERED / EMERALD kinds), TM items 289..346 -> `DexDetails.tmhmMoves`.
 `MoveLearning` gathers a mon's next 4 level-up moves + bag TMs (`options`) and a TM's party fit (`learners`), on IO, cached for
 the UI to start from. UI: the summary's LEARN button (`CanLearnSection`, moves left with a FORGET tag on the pick's victim) and
-the ITEMS bar's `TmLearnersRow` (`ItemsScreen(itemExtra = ...)`); verdicts follow BATTLE HINTS, facts don't. Hacks need their
+the ITEMS bar's `TmLearnersRow` (`ItemsScreen(itemExtra = ...)`); verdicts follow BATTLE HINTS, facts don't.
+An expansion hack gets it with `machineItems` in its `[pokedex]` (gTMHMItemMoveIds; Wishes 1.3.2 is the only one so far): `ExpansionAdvice`
+names each effect number by a vote of the original games' moves, and a move it can't name gets no verdict. Read its whole list
+(`WishesLearnTest` writes `app/build/wishes_learn.txt`) before turning on another game: that's how recoil read from the shared argument
+byte was caught. The type numbers there aren't the old games' (9 is Steel, not ???). Other hacks need their
 own move stats (their generators read gBattleMoves already) and TM item -> move mapping; phase 3 (the game's "forget a move?"
 prompt) needs per-game addresses.
 
