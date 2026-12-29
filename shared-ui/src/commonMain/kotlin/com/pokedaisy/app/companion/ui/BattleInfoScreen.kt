@@ -410,6 +410,9 @@ internal fun FoeFacts(
     val ability = rememberFoeAbility(foe, dexTables).takeIf { abilityAndItem }
     // A tap says what it does ([abilityTap]).
     val abilityTap = Modifier.abilityTap(rememberAbilityTexts(listOfNotNull(ability?.let { it to foe.abilityId }), dexTables))
+    // SoulGold's innates, a line each; the ones that don't work say from which level they would.
+    val innates = if (abilityAndItem) rememberInnates(foe, dexTables) else emptyList()
+    val innateTap = Modifier.abilityTap(innates.mapNotNull { i -> i.about?.let { i.name to it } })
     // Attack, Defense, Speed, Sp. Atk, Sp. Def - the battle's, else the party struct's.
     val stats = foe.battleStats ?: foe.stats?.stats?.drop(1)
     // SETTINGS > FOE IVS ([LocalFoeIvs]): each stat's IV (DV) beside it, HP's and the nature on a line of their own when
@@ -436,6 +439,10 @@ internal fun FoeFacts(
                 nature?.let { FactPair(tr("NATURE"), it, small, Modifier.fillMaxWidth()) }
                 item?.let { FactPair(tr("HELD ITEM"), it, small, Modifier.fillMaxWidth()) }
             }
+            if (innates.isNotEmpty()) FactPair(
+                tr("INNATE|ability"), innates.joinToString(if (wide) " / " else "\n") { it.text }, small, Modifier.fillMaxWidth().then(innateTap),
+                maxLines = innates.size,
+            )
             // HP's IV (not in the stats below: HP shows on the card).
             ivs?.let { FactPair(tr("HP") + " " + ivLabel, "${it.ivs[com.pokedaisy.app.companion.data.STAT_HP]}", small, Modifier.fillMaxWidth()) }
         }
@@ -494,11 +501,11 @@ internal fun rememberFoeAbility(foe: MonView, dexTables: PokedexTables?): String
 )?.let { com.pokedaisy.app.companion.data.abilityText(it, foe.abilityId) }
 
 @Composable
-private fun FactPair(label: String, value: String, small: GbaTextMetrics, modifier: Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+private fun FactPair(label: String, value: String, small: GbaTextMetrics, modifier: Modifier, maxLines: Int = 1) {
+    Row(modifier, verticalAlignment = if (maxLines == 1) Alignment.CenterVertically else Alignment.Top) {
         GbaText(label, OptionColors.label, OptionColors.labelShadow, small, maxLines = 1)
         Spacer(Modifier.width(small.u * 4))
-        GbaText(value, OptionColors.value, OptionColors.valueShadow, small, Modifier.weight(1f, fill = false), maxLines = 1)
+        GbaText(value, OptionColors.value, OptionColors.valueShadow, small, Modifier.weight(1f, fill = false), maxLines = maxLines)
     }
 }
 

@@ -130,6 +130,72 @@ void testGen4FullExpRestoredOnFreshCoreWhenOffOrSplit() {
     CHECK(read16(s0) == 0x9901u, "Gen 4 s0 not restored");
 }
 
+// LEVEL CAP read back from the code itself: a state saved in a battle carries the cap it had then, and a player's SoulSilver
+// kept every level under an old one for good (EXP went on, "To Next Lv." below zero).
+void testLevelCapFoundAgainAfterAStateLoad() {
+    const struct { const char* code; int rev; uint32_t exp, levelUp; bool gen4; uint16_t after; } carts[] = {
+        {"CPUE", 1, 0x02249008u, 0x02076B68u, true, 0xD902u}, {"IPKE", 0, 0x02245A2Cu, 0x02070E08u, true, 0xD902u},
+        {"IPGE", 0, 0x02245A2Cu, 0x02070E08u, true, 0xD902u}, {"IRBO", 0, 0x021C5384u, 0x021D69C4u, false, 0xD300u},
+        {"IRAO", 0, 0x021C53A4u, 0x021D69E4u, false, 0xD300u}, {"IREO", 0, 0x021A8E9Cu, 0x021BC1C4u, false, 0xD300u},
+        {"IRDO", 0, 0x021A8EDCu, 0x021BC204u, false, 0xD300u},
+    };
+    for (const auto& c : carts) {
+        const PkNdsFieldGame* g = pk_nds_field_game(c.code, c.rev);
+        CHECK(g != nullptr, "no field game for %s", c.code);
+        if (!g) continue;
+        const uint16_t upHigh = c.gen4 ? 0x2900u : 0x2A00u;
+        const uint16_t skip = c.gen4 ? 0xD100u : (c.code[2] == 'B' || c.code[2] == 'A') ? 0xDA3Du : 0xDA3Cu;
+        auto battle = [&](int cap) {   // the battle's code, the game's own or with a cap in it
+            write16(c.exp, (uint16_t) (0x2800u | (cap ? cap : 100)));
+            write16(c.exp + 2, c.gen4 && cap ? 0xD300u : skip);
+            if (!c.gen4) write16(c.levelUp, (uint16_t) (upHigh | (cap ? cap : 100)));
+        };
+        auto holds = [&](int cap) {
+            return read16(c.exp) == (0x2800u | cap) && read16(c.levelUp) == (upHigh | cap) &&
+                   read16(c.exp + 2) == (c.gen4 && cap != 100 ? 0xD300u : skip);
+        };
+        auto tick = [&](int cap, int written) { return pk_nds_level_cap_tick(g, cap, written, read32, write16); };
+
+        // A state from inside a battle at 13, opened by a core that has written nothing: the cap is 17 now.
+        clearMem();
+        write16(c.levelUp + 2, c.after);
+        battle(13);
+        write16(c.levelUp, (uint16_t) (upHigh | 13));
+        CHECK(tick(17, 0) == 17 && holds(17), "%s: the old cap stayed after a state load", c.code);
+        // The same state with the cap off, and with another cap remembered from before the load.
+        battle(13);
+        write16(c.levelUp, (uint16_t) (upHigh | 13));
+        CHECK(tick(0, 0) == 0 && holds(100), "%s: the old cap stayed with LEVEL CAP off", c.code);
+        battle(13);
+        write16(c.levelUp, (uint16_t) (upHigh | 13));
+        CHECK(tick(17, 21) == 17 && holds(17), "%s: the remembered cap hid the one in the code", c.code);
+
+        // Other code in the battle's place, with bytes like a cap's: never touched.
+        clearMem();
+        write16(c.exp, 0x280Du);
+        write16(c.exp + 2, 0x6AA0u);
+        write16(c.levelUp, c.gen4 ? 0x2964u : 0x2A0Du);
+        write16(c.levelUp + 2, c.gen4 ? c.after : 0x4E26u);
+        write16Count = 0;
+        CHECK(tick(17, 0) == 0 && write16Count == 0, "%s: wrote into other code", c.code);
+
+        if (!c.gen4) continue;
+        // The save the bug left behind: walking about, ARM9's check still at 13. It goes back, and the next battle gets 17.
+        clearMem();
+        write16(c.levelUp, 0x290Du);
+        write16(c.levelUp + 2, c.after);
+        CHECK(tick(17, 0) == 0 && read16(c.levelUp) == 0x2964u, "%s: ARM9's old cap wasn't put back", c.code);
+        battle(0);
+        int in = 0;
+        for (int i = 0; i < 6; i++) in = tick(17, in);
+        CHECK(in == 17 && holds(17), "%s: the next battle didn't get the cap", c.code);
+        clearMem();   // the battle over: its code gone, ARM9 the game's again
+        write16(c.levelUp, 0x2911u);
+        write16(c.levelUp + 2, c.after);
+        CHECK(tick(17, in) == 0 && read16(c.levelUp) == 0x2964u, "%s: ARM9 not put back after the battle", c.code);
+    }
+}
+
 void testGen4FullExpOnTheOtherCarts() {
     // Diamond / Pearl's own row, and German Platinum's worked-out one: the three sites in, and back.
     struct { const char* code; int rev; uint32_t at; } carts[] = {
@@ -152,6 +218,98 @@ void testGen4FullExpOnTheOtherCarts() {
         CHECK(!pk_nds_exp_share_tick(g, 1, 0x3u, true, read32, write32, write16), "%s: SPLIT should take it out", c.code);
         CHECK(read16(s0) == 0x9901u && read16(s1) == 0x1C20u && read16(s2) == 0x9901u, "%s: not put back", c.code);
     }
+}
+
+// MODERN (mode 3) on the Gen 4 carts: FULL EXP's sites, plus GetExp's: which party slots it pays (all but eggs) and how much
+// (the ones that fought the whole, the rest half). It needs the game's own who-fought masks, so it never marks them.
+// [calc]: BtlCmd_CalcExpGain; [getExp]: from there to GetExp's first place; [dp]: Diamond / Pearl's stack slots and item effect.
+void checkGen4ModernExp(const char* code, int revision, uint32_t calc, uint32_t getExp, bool dp = false) {
+    const PkNdsFieldGame* g = pk_nds_field_game(code, revision);
+    CHECK(g != nullptr, "%s: expected a field game", code);
+    if (!g) return;
+    clearMem();
+    const uint32_t full[3] = {calc + 0x102, calc + 0x104, calc + 0x142};
+    const uint16_t fullOrig[3] = {0x9901, 0x1C20, 0x9901}, fullOurs[3] = {0x2101, 0x1C00, 0x2101};
+    const uint32_t first = calc + getExp;
+    const uint32_t select[4] = {first, first + 0xA, first + 0xC, first + 0xE};
+    const uint16_t selectOrig[4] = {0x2106, 0x0400, 0x0C00, 0x2101}, selectOurs[4] = {0x214C, 0x2800, 0xD017, 0xE00F};
+    const uint32_t pay = first + 0x16C;
+    const uint16_t payOrig4[16] = {0x4208, 0xD003, 0x9809, 0x309C, 0x6800, 0x900E, 0x9806, 0x2833,
+                                   0xD106, 0x9809, 0x30A0, 0x9009, 0x6801, 0x980E, 0x1840, 0x900E};
+    const uint16_t payOurs4[16] = {0x9A09, 0x329C, 0x6812, 0x4208, 0xD102, 0x0852, 0xD100, 0x2201,
+                                   0x9806, 0x2833, 0xD103, 0x9909, 0x31A0, 0x6809, 0x1852, 0x920E};
+    const uint16_t payOrigDp[16] = {0x4208, 0xD003, 0x9808, 0x309C, 0x6800, 0x900D, 0x9806, 0x2832,
+                                    0xD106, 0x9808, 0x30A0, 0x9008, 0x6801, 0x980D, 0x1840, 0x900D};
+    const uint16_t payOursDp[16] = {0x9A08, 0x329C, 0x6812, 0x4208, 0xD102, 0x0852, 0xD100, 0x2201,
+                                    0x9806, 0x2832, 0xD103, 0x9908, 0x31A0, 0x6809, 0x1852, 0x920D};
+    const uint16_t* payOrig = dp ? payOrigDp : payOrig4;
+    const uint16_t* payOurs = dp ? payOursDp : payOurs4;
+    auto plant = [&]() {
+        // BtlCmd_CalcExpGain's own start and the halving before its first division: what a cart without an address is found by.
+        const uint16_t start[4] = {0xB5F8, 0xB082, 0x1C0D, 0x1C07};
+        for (int i = 0; i < 4; i++) write16(calc + i * 2, start[i]);
+        write16(calc + 0x100, 0x0844);
+        for (int i = 0; i < 3; i++) write16(full[i], fullOrig[i]);
+        for (int i = 0; i < 4; i++) write16(select[i], selectOrig[i]);
+        for (int i = 0; i < 16; i++) write16(pay + i * 2, payOrig[i]);
+    };
+    auto has = [&](const uint16_t* f, const uint16_t* s, const uint16_t* p) {
+        for (int i = 0; i < 3; i++) if (read16(full[i]) != f[i]) return false;
+        for (int i = 0; i < 4; i++) if (read16(select[i]) != s[i]) return false;
+        for (int i = 0; i < 16; i++) if (read16(pay + i * 2) != p[i]) return false;
+        return true;
+    };
+    auto tick = [&](int mode, int frames) {
+        bool in = false;
+        for (int i = 0; i < frames; i++) in = pk_nds_exp_share_tick(g, mode, 0x1Fu, false, read32, write32, write16);
+        return in;
+    };
+    plant();
+    CHECK(!tick(3, 1) && has(fullOrig, selectOrig, payOrig), "%s: MODERN went in before the code had settled", code);
+    CHECK(tick(3, 5) && has(fullOurs, selectOurs, payOurs), "%s: MODERN not in", code);
+    CHECK(tick(2, 1) && has(fullOurs, selectOrig, payOrig), "%s: MODERN to FULL EXP: only GetExp's code goes back", code);
+    CHECK(tick(3, 5) && has(fullOurs, selectOurs, payOurs), "%s: FULL EXP to MODERN", code);
+    CHECK(!tick(1, 1) && has(fullOrig, selectOrig, payOrig), "%s: MODERN to SPLIT", code);
+    tick(3, 5);
+    CHECK(!tick(0, 1) && has(fullOrig, selectOrig, payOrig), "%s: MODERN to OFF (also after a state saved with it)", code);
+
+    // A GetExp that isn't the cart's: nothing of it is touched, FULL EXP's part runs.
+    plant();
+    write16(pay + 6, 0x1234);
+    CHECK(tick(3, 6), "%s: FULL EXP should stand in", code);
+    CHECK(read16(select[0]) == selectOrig[0] && read16(pay) == payOrig[0] && read16(full[0]) == fullOurs[0], "%s: an unknown GetExp was changed", code);
+    tick(0, 1);
+}
+
+void testGen4ModernExp() {
+    // Read on the carts (HeartGold) and in pret's disassemblies (Platinum rev 1, Diamond rev 5).
+    checkGen4ModernExp("IPKE", 0, 0x0223E6A0u, 0x723C);
+    checkGen4ModernExp("IPKE", 10, 0x0223E6A0u, 0x723C);
+    checkGen4ModernExp("IPKD", 0, 0x0223E680u, 0x723C);
+    checkGen4ModernExp("CPUE", 1, 0x02241D34u, 0x7184);
+    checkGen4ModernExp("ADAE", 5, 0x022338FCu, 0x6EE4, true);
+    checkGen4ModernExp("APAE", 5, 0x022338FCu, 0x6EE4, true);
+    // The same code at the other carts' own addresses.
+    checkGen4ModernExp("CPUE", 0, 0x02241D34u, 0x7184);
+    checkGen4ModernExp("CPUF", 0, 0x0224201Cu, 0x7184);
+    checkGen4ModernExp("CPUS", 0, 0x0224203Cu, 0x7184);
+    checkGen4ModernExp("IPKF", 0, 0x0223E6C0u, 0x723C);
+    checkGen4ModernExp("IPGS", 0, 0x0223E6E0u, 0x723C);
+    checkGen4ModernExp("IPKI", 0, 0x0223E640u, 0x723C);
+    checkGen4ModernExp("IPGK", 0, 0x0223F0A4u, 0x723C);
+    checkGen4ModernExp("IPKJ", 0, 0x0223DBE8u, 0x723C);
+    // GetExp a little off its usual distance (Platinum Kaizo's is 0x1C further).
+    checkGen4ModernExp("CPUE", 1, 0x02241D34u, 0x7184 + 0x1C);
+    checkGen4ModernExp("IPKJ", 0, 0x0223DBE8u, 0x723C - 0x40);
+    // German Platinum's worked-out address, and Diamond / Pearl's other languages.
+    checkGen4ModernExp("CPUD", 0, 0x02241FDCu, 0x7184);
+    checkGen4ModernExp("CPUI", 0, 0x02241EB0u, 0x7184);
+    checkGen4ModernExp("ADAE", 13, 0x022338FCu, 0x6EE4, true);
+    checkGen4ModernExp("ADAI", 5, 0x02233A70u, 0x6EE4, true);
+    checkGen4ModernExp("APAF", 5, 0x02233BFCu, 0x6EE4, true);
+    checkGen4ModernExp("ADAS", 5, 0x02233C1Cu, 0x6EE4, true);
+    checkGen4ModernExp("APAD", 5, 0x02233AD0u, 0x6EE4, true);
+    checkGen4ModernExp("ADAK", 0, 0x02233A70u, 0x6EE4, true);
 }
 
 void testGen5FullExpRestoredOnFreshCoreWhenOff() {
@@ -391,6 +549,67 @@ void testWildPinOverOtherVersionsSpecies() {
     pk_nds_field_state(hg, read32, write32, 0);
     CHECK(read16(table + 20) == 41u, "the cart's species not back after the pin: %u", read16(table + 20));
     pk_nds_field_set_other_version(nullptr, 0, 0);
+}
+
+// A door in Black / White and their sequels (White 2, headless): no process for a few frames, then the field's own with its map
+// still loading. Still the overworld, busy: as a menu screen, EXPAND fell back to the 4:3 and the touch screen floated in.
+// Black / White's Dowsing Machine (field_subscreen.c's kind 6) is on the touch screen while the player walks.
+void testGen5DowsingSitsBesideTheGame() {
+    for (const char* code : { "IRBO", "IRAO", "IREO", "IRDO" }) {
+        const PkNdsFieldGame* g = pk_nds_field_game(code, 0);
+        CHECK(g != nullptr, "expected the field game of %s", code);
+        if (!g) continue;
+        clearMem();
+        const uint32_t gs = 0x02200000u, ps = 0x02201000u, proc = 0x02202000u, map = 0x02203000u, sub = 0x02204000u;
+        write32(g->fieldSystemPtr, gs);
+        write32(gs + g->offProcSys, ps);
+        write32(ps + g->offCurrentProc, proc);
+        write32(proc + g->offProcOverlay, (uint32_t) g->fieldOverlay);
+        write32(gs + g->offFieldMap, map);
+        write32(map + 0x24, sub);
+        write32(sub + 0x14, map);
+        auto bits = [&](uint32_t kind) {
+            write32(sub, kind);
+            return pk_nds_field_state(g, read32, write32, 0) & (PK_NDS_FIELD_SCREEN | PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_TOUCH_BESIDE);
+        };
+        pk_nds_field_reset_wild();
+        CHECK(bits(0) == PK_NDS_FIELD_SCREEN, "%s: the C-Gear", code);
+        CHECK(bits(6) == (PK_NDS_FIELD_SCREEN | PK_NDS_FIELD_TOUCH_BESIDE), "%s: the Dowsing Machine", code);
+        write32(sub + 0x14, 0);
+        CHECK(bits(6) == PK_NDS_FIELD_SCREEN, "%s: not the field map's object", code);
+    }
+}
+
+void testGen5DoorStaysTheField() {
+    const int warp = PK_NDS_FIELD_SCREEN | PK_NDS_FIELD_LOCKED, menu = PK_NDS_FIELD_MENU | PK_NDS_FIELD_TOUCH;
+    for (const char* code : { "IRBO", "IRDO" }) {
+        const PkNdsFieldGame* g = pk_nds_field_game(code, 0);
+        CHECK(g != nullptr, "expected the field game of %s", code);
+        if (!g) continue;
+        clearMem();
+        const uint32_t gs = 0x02200000u, ps = 0x02201000u, proc = 0x02202000u, map = 0x02203000u;
+        write32(g->fieldSystemPtr, gs);
+        write32(gs + g->offProcSys, ps);
+        auto scene = [&](bool running, int overlay, bool mapUp) {
+            write32(ps + g->offCurrentProc, running ? proc : 0);
+            write32(proc + g->offProcOverlay, (uint32_t) overlay);
+            write32(gs + g->offFieldMap, mapUp ? map : 0);
+            return pk_nds_field_state(g, read32, write32, 0);
+        };
+        pk_nds_field_reset_wild();
+        CHECK(!(scene(true, g->fieldOverlay, false) & warp & PK_NDS_FIELD_SCREEN), "%s: a map loading from nothing isn't a door", code);
+        CHECK(scene(true, g->fieldOverlay, true) & PK_NDS_FIELD_SCREEN, "%s: the overworld", code);
+        for (int i = 0; i < 12; i++) CHECK((scene(false, 0, false) & (warp | menu)) == warp, "%s: a door, no process", code);
+        for (int i = 0; i < 95; i++) CHECK((scene(true, g->fieldOverlay, false) & (warp | menu)) == warp, "%s: a door, loading", code);
+        CHECK(!(scene(true, g->fieldOverlay, true) & PK_NDS_FIELD_LOCKED), "%s: the new map", code);
+        // A menu's own screen, and the map loading again after it: as before.
+        const int page = g->fieldOverlay + 1000;
+        CHECK((scene(true, page, false) & (PK_NDS_FIELD_SCREEN | menu)) == menu, "%s: a menu screen", code);
+        CHECK((scene(true, g->fieldOverlay, false) & (PK_NDS_FIELD_SCREEN | menu)) == menu, "%s: back from a menu", code);
+        scene(true, g->fieldOverlay, true);
+        CHECK(scene(true, g->battleOverlay, false) & PK_NDS_FIELD_BATTLE, "%s: a battle", code);
+        CHECK(!(scene(true, g->fieldOverlay, false) & (PK_NDS_FIELD_SCREEN | menu)), "%s: back from a battle", code);
+    }
 }
 
 void testGen5WildRatesRestoredAfterStateLoadResetOnSameZone() {
@@ -810,6 +1029,12 @@ void testHgssFieldTouchScreens() {
     CHECK(!touchUp(2, 6, 0), "a Mart's list still coming in shouldn't yet");
     CHECK(touchUp(5, 1, 0), "the bank's pad should float the touch screen in");
     CHECK(!touchUp(4, 1, 0), "the Dowsing Machine shouldn't");
+    auto beside = [&]() { return (pk_nds_field_state(hg, read32, write32, 0) & PK_NDS_FIELD_TOUCH_BESIDE) != 0; };
+    CHECK(beside(), "the Dowsing Machine should sit beside the game");
+    touchUp(4, 6, 0);
+    CHECK(!beside(), "the Dowsing Machine still coming in shouldn't yet");
+    touchUp(7, 1, 0);
+    CHECK(!beside(), "the Union Room's screen shouldn't sit beside the game");
     CHECK(!touchUp(7, 1, 0), "the Union Room's screen shouldn't");
     CHECK(touchUp(3, 1, 4), "a script's YES / NO should");
     CHECK(touchUp(3, 1, 8), "a script's menu should");
@@ -1096,7 +1321,7 @@ static void testConquestPlaysTheLowerScreen() {
 }
 
 // Origin HeartGold's move-learning prompts run with the touch controller's input handler at 0: a YES / NO question
-// (panel object +0x508) and the forget-a-move list (manager +0x26C reading 9) are the touch screen's, and the plain turn
+// (the touch menu's panel 4) and the forget-a-move list (manager +0x26C reading 9) are the touch screen's, and the plain turn
 // is nothing.
 void testOriginLearnPrompts() {
     static uint8_t rom[0x4000 + 0x27740];
@@ -1109,7 +1334,7 @@ void testOriginLearnPrompts() {
     if (!g || !g->battleManagerPtr) return;
     clearMem();
     const uint32_t fs = 0x02100000u, pm = 0x02101000u, child = 0x02102000u, mgr = 0x02103000u;
-    const uint32_t ctl = 0x02104000u, ui = 0x02105000u, battleInit = 0x0203DA51u;
+    const uint32_t ctl = 0x02104000u, ui = 0x02105000u, battleInit = 0x0203DA51u, menu = 0x02106000u;
     write32(g->fieldSystemPtr, fs);
     write32(fs + g->offProcessManager, pm);
     write32(pm, 0);
@@ -1121,10 +1346,19 @@ void testOriginLearnPrompts() {
     write32(mgr + g->offBattlePanels, ui);
     int bits = pk_nds_field_state(g, read32, write32, 0);
     CHECK((bits & PK_NDS_FIELD_TOUCH) == 0, "the turn plays: no touch, got %x", bits);
-    write32(ui + g->offPanelPrompt, 0x62);
+    write32(g->touchMenuPtr, menu);
+    write32(menu + 0x3D0, 0x404);
+    write32(menu + 0x1B0, 0x10100);
     bits = pk_nds_field_state(g, read32, write32, 0);
     CHECK((bits & PK_NDS_FIELD_TOUCH) != 0 && (bits & PK_NDS_FIELD_BATTLE) != 0, "YES / NO: touch, got %x", bits);
-    write32(ui + g->offPanelPrompt, 0);
+    write32(menu + 0x1B0, 0x10000);
+    bits = pk_nds_field_state(g, read32, write32, 0);
+    CHECK((bits & PK_NDS_FIELD_TOUCH) == 0, "answered: no touch, got %x", bits);
+    // A battle fled: the commands' panel leaves its ready byte set.
+    write32(menu + 0x3D0, 0x401);
+    write32(menu + 0x1B0, 0x10100);
+    bits = pk_nds_field_state(g, read32, write32, 0);
+    CHECK((bits & PK_NDS_FIELD_TOUCH) == 0, "fled: no touch, got %x", bits);
     write32(mgr + g->offBattleStage, g->learnListStage);
     bits = pk_nds_field_state(g, read32, write32, 0);
     CHECK((bits & PK_NDS_FIELD_TOUCH) != 0 && (bits & PK_NDS_FIELD_TOUCH_FADES) != 0, "forget list: touch, got %x", bits);
@@ -1132,6 +1366,24 @@ void testOriginLearnPrompts() {
     write32(ui + g->offPanelFn, g->commandsFn);
     bits = pk_nds_field_state(g, read32, write32, 0);
     CHECK((bits & PK_NDS_FIELD_TOUCH_BATTLE_MENU) != 0, "commands: battle buttons, got %x", bits);
+    write32(ctl + g->offUiHandler, g->panelInputFn);
+    // Every move ran these with the handler still set, and the touch screen took the companion's place for the turn.
+    for (uint32_t quiet : { 0x02202125u, 0x022021F1u, 0x022025CDu }) {
+        write32(ui + g->offPanelFn, quiet);
+        bits = pk_nds_field_state(g, read32, write32, 0);
+        CHECK((bits & PK_NDS_FIELD_BATTLE) != 0 && (bits & (PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_TOUCH_BATTLE_MENU)) == 0,
+              "panel %x asks for nothing, got %x", quiet, bits);
+    }
+    write32(ui + g->offPanelFn, 0x022021F1u);
+    write32(ctl + g->offUiHandler, 0x02203B61u);
+    bits = pk_nds_field_state(g, read32, write32, 0);
+    CHECK((bits & PK_NDS_FIELD_TOUCH) != 0, "the party after a faint: touch, got %x", bits);
+    write32(ctl + g->offUiHandler, g->panelInputFn);
+    for (uint32_t screen : { 0x02202955u, 0x0220270Du }) {
+        write32(ui + g->offPanelFn, screen);
+        bits = pk_nds_field_state(g, read32, write32, 0);
+        CHECK((bits & PK_NDS_FIELD_TOUCH) != 0, "the bag / the party: touch, got %x", bits);
+    }
 }
 
 int main() {
@@ -1141,13 +1393,17 @@ int main() {
     testBoundlessKitBuildsArm9Size();
     testBoundlessBuildsByArm9Size();
     testGen4FullExpOnTheOtherCarts();
+    testLevelCapFoundAgainAfterAStateLoad();
     testGen4FullExpRestoredOnFreshCoreWhenOffOrSplit();
+    testGen4ModernExp();
     testGen5FullExpRestoredOnFreshCoreWhenOff();
     testGen4WildRatesRestoredAfterStateLoadResetOnSameMap();
     testGen4WildPinHealedAfterStateLoadWithNoPin();
     testOtherVersionRollsBothSpecies();
     testWildPinOverOtherVersionsSpecies();
     testOtherVersionEndsWithItsGame();
+    testGen5DowsingSitsBesideTheGame();
+    testGen5DoorStaysTheField();
     testGen5WildRatesRestoredAfterStateLoadResetOnSameZone();
     testWildRatesLoadedDuringTheHoldGoBack();
     testGen4ActionCancelUnhooksArmedJobBeforeStateCapture();

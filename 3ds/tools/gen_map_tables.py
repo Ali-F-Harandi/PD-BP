@@ -230,15 +230,17 @@ def main():
         out.append(f"const int pd_gb_landmarks_{game}_count = {len(marks)};")
         out.append("")
     # Polished Crystal's (MapSecDataPolishedCrystal.kt, a lazy map): its GUIDE world's HERE names the place by it.
-    text = read("MapSecDataPolishedCrystal.kt")
-    body = text[text.index("val mapLandmarksPolishedCrystal"):]
-    body = body[body.index("mapOf(") + 6:body.index("\n    )\n")]
-    marks = sorted((int(k, 0), int(v)) for k, v in re.findall(r"(0x[0-9A-Fa-f]+|\d+) to (\d+)", body))
-    out.append("const uint16_t pd_gb_landmarks_polished[][2] = {")
-    out += [f"    {{ 0x{k:04X}, {v} }}," for k, v in marks]
-    out.append("};")
-    out.append(f"const int pd_gb_landmarks_polished_count = {len(marks)};")
-    out.append("")
+    for file, val, name in (("MapSecDataPolishedCrystal.kt", "mapLandmarksPolishedCrystal", "polished"),
+                            ("PolishedCrystalV330.kt", "mapLandmarksPolishedCrystalV330", "polished_v330")):
+        text = read(file)
+        body = text[text.index("val " + val):]
+        body = body[body.index("mapOf(") + 6:body.index("\n    )\n")]
+        marks = sorted((int(k, 0), int(v)) for k, v in re.findall(r"(0x[0-9A-Fa-f]+|\d+) to (\d+)", body))
+        out.append(f"const uint16_t pd_gb_landmarks_{name}[][2] = {{")
+        out += [f"    {{ 0x{k:04X}, {v} }}," for k, v in marks]
+        out.append("};")
+        out.append(f"const int pd_gb_landmarks_{name}_count = {len(marks)};")
+        out.append("")
 
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("\n".join(out))

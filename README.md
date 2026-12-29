@@ -256,7 +256,7 @@ ROM hacks, **in the exact version listed** (another version shows a "not support
 | Ambrosia (GBC) | 3.2.0, 3.2.1, 3.2.2 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
 | Crystal Clear (GBC) | 2.5.11, 2.6.0 (4 builds) | ✅ | ✅ | ◐ | ✅ | ✅ | — |
 | Prism (GBC) | 0.95 build 254 | ✅ | ✅ | ◐ | ✅ | ✅ | — |
-| Polished Crystal (GBC) | 3.2.0-3.2.3 (16 builds) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
+| Polished Crystal (GBC) | 3.2.0-3.3.0 (20 builds) | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |
 | FireRed | USA/Europe, rev 0 and 1 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | FireRed | ES / DE / FR / IT / JP | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | LeafGreen | USA/Europe, rev 0 and 1 | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ |

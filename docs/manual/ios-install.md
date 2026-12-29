@@ -70,6 +70,10 @@ PokeDaisy's folder shows in the Files app, under **On My iPhone** (or **On My iP
 - **From your computer:** copy them into `PokeDaisy/roms` with the Files app, or with Finder (a Mac) or iTunes (Windows)
   under the device's **Files** tab.
 
+You can also open a `.gba`, `.gb`, `.gbc` or `.nds` file from anywhere in Files: tap it, or tap **Share** and pick
+PokeDaisy. PokeDaisy copies it into its `roms` folder and starts it, and your own file stays where it is. A game that's
+already running is saved and closed first.
+
 Your battery saves are in `PokeDaisy/saves`, named after each game, the way RetroArch and mGBA name them: copy a save
 there with the same name as its game to carry on with it, or use the game's **LOAD SAVE** in the library. Save states are
 in `PokeDaisy/states`.

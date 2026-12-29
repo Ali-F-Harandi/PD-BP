@@ -115,6 +115,18 @@ class DsTransitionHoldAndFieldFlowsTest {
         assertFalse(tracker.dsWideScene.value)
     }
 
+    @Test
+    fun theDowsingMachineSitsBesideTheGameUntilItsPutAway() {
+        val tracker = DsFieldStateTracker()
+        repeat(DsFieldStateTracker.TOUCH_ON_FRAMES) {
+            tracker.observeField(GameField.SCREEN or GameField.TOUCH_BESIDE, battleMenuFloats = false)
+        }
+        assertTrue(tracker.dsTouchBeside.value)
+        assertFalse(tracker.dsTouchWanted.value) // not over the dimmed game: the player walks with it
+        repeat(DsFieldStateTracker.TOUCH_OFF_FRAMES) { tracker.observeField(GameField.SCREEN, battleMenuFloats = false) }
+        assertFalse(tracker.dsTouchBeside.value)
+    }
+
     /** HeartGold's phrase picker (Primo, PD-ERKNB5): its top screen stays plain yellow, its touch screen waits for a tap. */
     @Test
     fun aMenuScreenWithAPlainTopIsCoveredOnlyForAMoment() {

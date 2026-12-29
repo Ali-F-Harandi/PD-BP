@@ -137,6 +137,8 @@ class PrefsCompanionSettings(
     override fun setEasyFishing(on: Boolean) { prefs.easyFishing = on; changed(Change.FIELD_OPTIONS) }
     override val mirageIsland get() = prefs.mirageIsland
     override fun setMirageIsland(on: Boolean) { prefs.mirageIsland = on; changed(Change.FIELD_OPTIONS) }
+    override val textClick get() = prefs.textClick
+    override fun setTextClick(on: Boolean) { prefs.textClick = on; changed(Change.FIELD_OPTIONS) }
     override val skipNicknames get() = prefs.skipNicknames
     override fun setSkipNicknames(on: Boolean) { prefs.skipNicknames = on; changed(Change.FIELD_OPTIONS) }
     override val runningShoes get() = prefs.runningShoes

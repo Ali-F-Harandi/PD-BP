@@ -42,12 +42,6 @@ class MonStatsTest {
     }
 
     @Test
-    fun `SoulGold's shorter struct gets none`() {
-        activeGame = GameKind.SOULGOLD
-        assertNull(decodeNative("soulgold", NATIVE_SOULGOLD).party[0].stats)
-    }
-
-    @Test
     fun `expansion Mint - hidden nature is XORed in`() {
         val raw = ByteArray(MON_STRUCT_SIZE)
         raw[0] = 3 // personality 3: Adamant

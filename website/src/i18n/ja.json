@@ -845,6 +845,8 @@
   "TYPES": "タイプ",
   "SKIP NICKNAMES": "ニックネームを きかない",
   "The game doesn't ask for a nickname.": "ゲームが ニックネームを きいてきません。",
+  "TEXT CLICK": "テキストの音",
+  "Turn off the click when you go on to the next page of a dialogue.": "会話を次のページに進めるときの音を消せます。",
   "On a New 3DS, with its C-stick.": "New 3DSのCスティックで。",
   "On a New 3DS.": "New 3DSで。",
   "BPS patches only.": "BPSパッチのみ。",
@@ -874,5 +876,7 @@
   "SAVE GAME": "レポート",
   "The game's own save, from the quick menu or HOME.": "ゲーム じしんの レポートを クイックメニューか HOMEから。",
   "GBA SLOT": "GBAスロット",
-  "A GBA game in the DS's second slot.": "DSの2つめのスロットに、GBAのゲームを入れられます。"
+  "A GBA game in the DS's second slot.": "DSの2つめのスロットに、GBAのゲームを入れられます。",
+  "OPEN GAME FILES": "ゲームファイルを ひらく",
+  "A game file opens in PokeDaisy straight from your file manager.": "ファイルマネージャーから ゲームファイルを そのまま PokeDaisyで ひらけます。"
 }

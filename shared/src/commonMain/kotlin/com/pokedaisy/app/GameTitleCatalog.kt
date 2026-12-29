@@ -346,7 +346,12 @@ object GameTitleCatalog {
         "44a9b6063f2a18197d4aea662da3eab0612f3981" to "Pokémon Ambrosia",
         "d4bec2e218b5f215e8be0cc026a730bc6dca56ba" to "Pokémon Ambrosia",   // v3.2.0
         "2b66e7fab2d180f823ffc378bc854b1c51830fee" to "Pokémon Ambrosia",   // v3.2.2
-        // Polished Crystal 3.2.0 - 3.2.3: every official release build (normal, faithful, their debug builds).
+        "e53be24cc2ec5baa65c560c753f0c85750d9962d" to "Pokémon Ambrosia",   // v3.2.2, the replaced release
+        // Polished Crystal 3.3.0, 3.2.0 - 3.2.3: every official release build (normal, faithful, their debug builds).
+        "fd653cd1cef00c167c58b61b90bf8944ce02dfa1" to "Pokémon Polished Crystal",
+        "5784cacac6374bd09fbcc66ac62d6f4d39d00f15" to "Pokémon Polished Crystal",
+        "0c79305c4c9f2ac7c1f7cd7ecdeaad0c58402d15" to "Pokémon Polished Crystal",
+        "d40c0ff58d2a3327cc0253fcd6c7f36365cfd9c7" to "Pokémon Polished Crystal",
         "6930b48af5844d373e3c9130f26d6dd1084cf4ed" to "Pokémon Polished Crystal",
         "beb8b38280af59e9ef84be12684a6ecf09021c9b" to "Pokémon Polished Crystal",
         "79ebf9984eac8081f488d15a35a6c5d11b4f84e2" to "Pokémon Polished Crystal",

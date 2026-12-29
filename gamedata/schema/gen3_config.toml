@@ -44,6 +44,19 @@ type = 'long'
 kotlin = 'Long'
 type = 'long'
 
+# SoulGold looks the save it loaded up on the chip before each save and refuses one if it's gone, which a state load that
+# keeps the newer save does (3ds/core/pd_save_note.c). gSaveCounter, gLastWrittenSector right after it.
+[field.saveCounter]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
+# 1.2.1's record of that save: {u32 count, u8 slot, u8 last sector, u8 version, u8 sector[14]}.
+[field.loadedSave]
+kotlin = 'Long'
+type = 'long'
+default = 0
+
 [field.objectEvents]
 kotlin = 'Long'
 type = 'long'

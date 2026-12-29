@@ -207,14 +207,42 @@ object BugReportQueue {
 object BugReportLogs {
     /** Android's Diagnostics.DIAG_LOG: the session's own copy of the lines the system wouldn't keep. */
     const val DIAG_LOG = "diag.log"
+    /** The lines app.log lost as its session ended ([missingTail]), read back by the next one. */
+    const val TAIL_LOG = "tail.log"
+
+    /**
+     * What [dump] (the system's own copy of a closed session's log) has past the end of that session's app.log, whose last
+     * lines are [kept]: logcat writes the file a few KB at a time, so a session closed by the system or the player loses the
+     * seconds that matter. Its last line is often cut in half: the last one [dump] has whole is where it goes on, else the
+     * first line with a later time (both start with logcat's threadtime stamp). The newest [max] characters.
+     */
+    fun missingTail(kept: List<String>, dump: List<String>, max: Int = 256 * 1024): List<String> {
+        val lines = dump.filter { STAMP.containsMatchIn(it) }
+        var from = 0
+        val ends = kept.filter { STAMP.containsMatchIn(it) }.takeLast(4)
+        val at = ends.asReversed().firstNotNullOfOrNull { k -> lines.lastIndexOf(k).takeIf { it >= 0 } }
+        if (at != null) from = at + 1
+        else if (ends.isNotEmpty()) {
+            // Not there any more (the system's copy starts later), or only its cut half is: by the time, that half said again
+            val last = ends.last().take(STAMP_CHARS)
+            from = lines.indexOfFirst { it.take(STAMP_CHARS) >= last }.takeIf { it >= 0 } ?: return emptyList()
+        }
+        var size = 0
+        val out = lines.drop(from).takeLastWhile { size += it.length + 1; size <= max }
+        return out
+    }
+
+    /** logcat's threadtime stamp, `12-27 17:40:57.495`. */
+    private val STAMP = Regex("^\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3} ")
+    private const val STAMP_CHARS = 18
 
     fun select(sessions: List<Path>, budget: Long = BugReport.MAX_LOG_BYTES.toLong()): List<Pair<String, Path>> {
         val out = mutableListOf<Pair<String, Path>>()
         var left = budget
         for (session in sessions) {
-            // diag.log first (the app's own lines where the system keeps only errors: small, and what a report needs),
-            // then app.log, the newest part, then app.log.1, app.log.2...
-            val parts = session.listFiles().filter { it.isFile && it.name == DIAG_LOG } + session.listFiles()
+            // diag.log first (the app's own lines where the system keeps only errors: small, and what a report needs), and
+            // tail.log (the session's last seconds), then app.log, the newest part, then app.log.1, app.log.2...
+            val parts = session.listFiles().filter { it.isFile && (it.name == DIAG_LOG || it.name == TAIL_LOG) }.sortedBy { it.name } + session.listFiles()
                 .filter { it.isFile && it.name.startsWith("app.log") }
                 .sortedBy { it.name.substringAfter("app.log").removePrefix(".").toIntOrNull() ?: 0 }
             for (f in parts) {

@@ -21,6 +21,7 @@ class TelemetrySampler {
 
     init {
         activePositionReader = null
+        activeRepelReader = null
         resetNativeBagCache()
         RomItemText.use(null)
         RomMissionText.clear()
@@ -39,6 +40,17 @@ class TelemetrySampler {
         gen2Cfg?.takeIf { k.isGen2 }?.let { c -> return { r -> readGen2Position(r, c) } }
         val cfg = if (k == GameKind.UNBOUND) nativeCfg ?: unboundCfg else nativeCfg
         return cfg?.let { c -> { r -> readNativePosition(r, c) } }
+    }
+
+    /** What [activeRepelReader] reads with for this game: the config its sample reads the steps from. */
+    private fun repelReader(): ((MemoryReader, Int?) -> Int?)? {
+        val k = kind ?: return null
+        if (k.isGameBoyGame) return { r, _ -> gbRepelSteps(r, k) }
+        gen5Cfg?.takeIf { k.isDsGame }?.let { c -> return { r, _ -> readGen5RepelSteps(r, c) } }
+        gen4Cfg?.takeIf { k.isDsGame }?.let { c -> return { r, _ -> readGen4RepelSteps(r, c) } }
+        val cfg = (if (k == GameKind.UNBOUND) nativeCfg ?: unboundCfg else nativeCfg) ?: return null
+        val t = cfg.guideTables ?: return null
+        return { r, id -> id?.let { readSaveVariable(r, cfg, t, it) } }
     }
     private var nativeCfg: NativeConfig? = null
         set(v) {
@@ -692,7 +704,7 @@ class TelemetrySampler {
                     if (cfg != null && split != null) ExpansionMoveFacts.read(reader, cfg.movesInfoBase, cfg.movesInfoStride, split.size) else null
                 )
                 // ... and, where its TMs are located, what they teach and each move's worth to the advice (LEARN).
-                ExpansionMachines.use(cfg?.pokedex?.let { ExpansionMachines.read(it, reader::readCoreMemory) })
+                ExpansionMachines.use(cfg?.pokedex?.let { ExpansionMachines.read(it, reader::readCoreMemory) ?: ExpansionMachines.byName() })
                 ExpansionAdvice.use(
                     if (cfg != null && split != null && ExpansionMachines.known && ExpansionMoveFacts.current != null) ExpansionAdvice.read(
                         reader, cfg.movesInfoBase, cfg.movesInfoStride, activeMoveData, split.size, ExpansionMoveEffects.effects) else null
@@ -700,6 +712,7 @@ class TelemetrySampler {
             }
 
             activePositionReader = positionReader()
+            activeRepelReader = repelReader()
             val telemetry = when (kind) {
                 // English Unbound leaves nativeCfg null (see detect()); its French translation sets its own.
                 GameKind.UNBOUND -> readNativeTelemetry(reader, nativeCfg ?: unboundCfg, moveWatch)
@@ -1361,7 +1374,7 @@ class TelemetrySampler {
             GAME_BOY_SUPPORT && hash == CRYSTAL_LEGACY_V1_3_1_SHA1 -> { kind = GameKind.CRYSTAL_LEGACY; gen2Cfg = GEN2_CRYSTAL_LEGACY }
             GAME_BOY_SUPPORT && hash == AMBROSIA_V3_2_1_SHA1 -> { kind = GameKind.AMBROSIA; gen2Cfg = GEN2_AMBROSIA }
             GAME_BOY_SUPPORT && hash == AMBROSIA_V3_2_0_SHA1 -> { kind = GameKind.AMBROSIA; gen2Cfg = GEN2_AMBROSIA_V3_2_0 }
-            GAME_BOY_SUPPORT && hash == AMBROSIA_V3_2_2_SHA1 -> { kind = GameKind.AMBROSIA; gen2Cfg = GEN2_AMBROSIA_V3_2_2 }
+            GAME_BOY_SUPPORT && (hash == AMBROSIA_V3_2_2_SHA1 || hash == AMBROSIA_V3_2_2_ALT1_SHA1) -> { kind = GameKind.AMBROSIA; gen2Cfg = GEN2_AMBROSIA_V3_2_2 }
             GAME_BOY_SUPPORT && gen1ConfigFor(hash) != null -> { kind = GameKind.YELLOW; gen1Cfg = gen1ConfigFor(hash) }
             hash in CRYSTAL_SHA1S && GAME_BOY_SUPPORT -> { kind = GameKind.CRYSTAL; gen2Cfg = GEN2_CRYSTAL }
             GAME_BOY_SUPPORT && hash == CRYSTAL_DE_SHA1 -> { kind = GameKind.CRYSTAL; gen2Cfg = GEN2_CRYSTAL_DE }
@@ -1378,8 +1391,7 @@ class TelemetrySampler {
             GAME_BOY_SUPPORT && hash == PRISM_V0_95_254_SHA1 -> { kind = GameKind.PRISM; gen2Cfg = GEN2_PRISM }
             GAME_BOY_SUPPORT && hash in POLISHED_CRYSTAL_SHA1S ->
                 { kind = GameKind.POLISHED_CRYSTAL
-                  gen2Cfg = (if (hash in POLISHED_CRYSTAL_FAITHFUL_SHA1S) GEN2_POLISHED_CRYSTAL_FAITHFUL else GEN2_POLISHED_CRYSTAL)
-                      .copy(pokedex = polishedCrystalPokedex(hash!!)) }
+                  gen2Cfg = polishedCrystalConfigFor(hash!!) }
             else -> {
                 kind = GameKind.FIRERED
                 unsupportedHackLabel = "this Game Boy game isn't supported yet (sha1 ${hash?.take(12) ?: "unknown"}…)"
@@ -1523,6 +1535,13 @@ class TelemetrySampler {
                 readGen4TargetScreen(reader, b, NdsArt.names?.moveRanges ?: IntArray(0))
             }
         }.getOrNull()
+    }
+
+    /** Whether a DS battle's panel takes a tap yet ([com.pokedaisy.app.NdsBattleTaps.takesTaps]): only Origin HeartGold's
+     * engine reports its panels before they do. */
+    fun dsPanelTakesTaps(reader: MemoryReader): Boolean {
+        val b = gen4Cfg?.managedBattle?.takeIf { originHeartGold && kind == GameKind.HEARTGOLD } ?: return true
+        return runCatching { managedPanelTakesTaps(reader, b) }.getOrDefault(true)
     }
 
     fun sampleBattleInputFast(reader: MemoryReader): Pair<Int, Int>? {
@@ -2067,6 +2086,8 @@ class TelemetrySampler {
         const val AMBROSIA_V3_2_0_SHA1 = "d4bec2e218b5f215e8be0cc026a730bc6dca56ba"
         // Ambrosia v3.2.2 (its IPS over either Crystal, as the others).
         const val AMBROSIA_V3_2_2_SHA1 = "2b66e7fab2d180f823ffc378bc854b1c51830fee"
+        // Ambrosia v3.2.2 again: its release was replaced under the same number (same RAM, same tables).
+        const val AMBROSIA_V3_2_2_ALT1_SHA1 = "e53be24cc2ec5baa65c560c753f0c85750d9962d"
         const val PURE_BLUE_V2_7_6_SHA1 = "d419fe244fa17196f7df46ddab47c840e7573652"
         const val PURE_GREEN_V2_7_6_SHA1 = "fe4c63a67c8b28770916cc7b1788f9eeb04ccf02"
 
@@ -2141,8 +2162,12 @@ class TelemetrySampler {
         // program that fills the screen with "LOL" and halts - nothing to read.
         const val PRISM_V0_95_254_SHA1 = "752076692ae3387cf426ce5f51a98c6b60e8df6a"
 
-        // Polished Crystal 3.2.0 - 3.2.3 (Rangi42's open-source Crystal hack): every official release build - normal,
+        // Polished Crystal 3.2.0 - 3.2.3 and 3.3.0 (Rangi42's open-source Crystal hack): every official release build - normal,
         // faithful (the original games' types / moves / item names) and their debug builds - plain `shasum`s.
+        const val POLISHED_CRYSTAL_V3_3_0_SHA1 = "fd653cd1cef00c167c58b61b90bf8944ce02dfa1"
+        const val POLISHED_CRYSTAL_V3_3_0_Debug_SHA1 = "5784cacac6374bd09fbcc66ac62d6f4d39d00f15"
+        const val POLISHED_CRYSTAL_V3_3_0_Faithful_SHA1 = "0c79305c4c9f2ac7c1f7cd7ecdeaad0c58402d15"
+        const val POLISHED_CRYSTAL_V3_3_0_Faithful_Debug_SHA1 = "d40c0ff58d2a3327cc0253fcd6c7f36365cfd9c7"
         const val POLISHED_CRYSTAL_V3_2_3_SHA1 = "6930b48af5844d373e3c9130f26d6dd1084cf4ed"
         const val POLISHED_CRYSTAL_V3_2_2_SHA1 = "beb8b38280af59e9ef84be12684a6ecf09021c9b"
         const val POLISHED_CRYSTAL_V3_2_1_SHA1 = "79ebf9984eac8081f488d15a35a6c5d11b4f84e2"
@@ -2159,12 +2184,18 @@ class TelemetrySampler {
         const val POLISHED_CRYSTAL_V3_2_2_Faithful_Debug_SHA1 = "772858dd5a3e66dea4454d5f83b48c83d732ca69"
         const val POLISHED_CRYSTAL_V3_2_1_Faithful_Debug_SHA1 = "c4bd263e58325c6c04c34462c1b4a37fba085e9c"
         const val POLISHED_CRYSTAL_V3_2_0_Faithful_Debug_SHA1 = "c0a2c70d73ce68830a891ddd292300c90766acdd"
+        /** The 3.3.0 builds: battle and menu RAM of their own, some maps renumbered, their own text coding. */
+        val POLISHED_CRYSTAL_V3_3_0_SHA1S = setOf(
+            POLISHED_CRYSTAL_V3_3_0_SHA1, POLISHED_CRYSTAL_V3_3_0_Debug_SHA1, POLISHED_CRYSTAL_V3_3_0_Faithful_SHA1,
+            POLISHED_CRYSTAL_V3_3_0_Faithful_Debug_SHA1,
+        )
         val POLISHED_CRYSTAL_FAITHFUL_SHA1S = setOf(
+            POLISHED_CRYSTAL_V3_3_0_Faithful_SHA1, POLISHED_CRYSTAL_V3_3_0_Faithful_Debug_SHA1,
             POLISHED_CRYSTAL_V3_2_3_Faithful_SHA1, POLISHED_CRYSTAL_V3_2_2_Faithful_SHA1, POLISHED_CRYSTAL_V3_2_1_Faithful_SHA1,
             POLISHED_CRYSTAL_V3_2_0_Faithful_SHA1, POLISHED_CRYSTAL_V3_2_3_Faithful_Debug_SHA1, POLISHED_CRYSTAL_V3_2_2_Faithful_Debug_SHA1,
             POLISHED_CRYSTAL_V3_2_1_Faithful_Debug_SHA1, POLISHED_CRYSTAL_V3_2_0_Faithful_Debug_SHA1,
         )
-        val POLISHED_CRYSTAL_SHA1S = POLISHED_CRYSTAL_FAITHFUL_SHA1S + setOf(
+        val POLISHED_CRYSTAL_SHA1S = POLISHED_CRYSTAL_FAITHFUL_SHA1S + POLISHED_CRYSTAL_V3_3_0_SHA1S + setOf(
             POLISHED_CRYSTAL_V3_2_3_SHA1, POLISHED_CRYSTAL_V3_2_2_SHA1, POLISHED_CRYSTAL_V3_2_1_SHA1, POLISHED_CRYSTAL_V3_2_0_SHA1,
             POLISHED_CRYSTAL_V3_2_3_Debug_SHA1, POLISHED_CRYSTAL_V3_2_2_Debug_SHA1, POLISHED_CRYSTAL_V3_2_1_Debug_SHA1,
             POLISHED_CRYSTAL_V3_2_0_Debug_SHA1,
@@ -2174,7 +2205,7 @@ class TelemetrySampler {
         val SUPPORTED_GB_SHA1S = setOf(YELLOW_SHA1, YELLOW_GEN2_GRAPHICS_V1_1_SHA1, YELLOW_DE_SHA1, YELLOW_FR_SHA1, YELLOW_IT_SHA1, YELLOW_ES_SHA1, RED_SHA1, RED_GEN2_GRAPHICS_V2_0_SHA1, SHIN_RED_V1_25_0_SHA1, SHIN_BLUE_V1_25_0_SHA1, BLUE_SHA1,
             RED_DE_SHA1, BLUE_DE_SHA1, RED_FR_SHA1, BLUE_FR_SHA1, RED_IT_SHA1, BLUE_IT_SHA1, RED_ES_SHA1, BLUE_ES_SHA1) +
             CRYSTAL_SHA1S + CRYSTAL_DE_SHA1 + CRYSTAL_CLEAR_SHA1S + PRISM_V0_95_254_SHA1 + GOLD_SHA1 + SILVER_SHA1 + GOLD_DE_SHA1 + SILVER_DE_SHA1 + GEN2_EUROPE_SHA1S + POLISHED_CRYSTAL_SHA1S +
-            PURE_RED_V2_7_6_SHA1 + PURE_BLUE_V2_7_6_SHA1 + PURE_GREEN_V2_7_6_SHA1 + PURE_RGB_V2_7_8_SHA1S + YELLOW_LEGACY_V1_0_10_SHA1 + CRYSTAL_LEGACY_V1_3_1_SHA1 + AMBROSIA_V3_2_1_SHA1 + AMBROSIA_V3_2_0_SHA1 + AMBROSIA_V3_2_2_SHA1 +
+            PURE_RED_V2_7_6_SHA1 + PURE_BLUE_V2_7_6_SHA1 + PURE_GREEN_V2_7_6_SHA1 + PURE_RGB_V2_7_8_SHA1S + YELLOW_LEGACY_V1_0_10_SHA1 + CRYSTAL_LEGACY_V1_3_1_SHA1 + AMBROSIA_V3_2_1_SHA1 + AMBROSIA_V3_2_0_SHA1 + AMBROSIA_V3_2_2_SHA1 + AMBROSIA_V3_2_2_ALT1_SHA1 +
             BROWN_V6_1_2_SHA1 + BROWN_V6_0_1_SHA1 + GREEN_LANDAR_V1_0_SHA1
 
         /**

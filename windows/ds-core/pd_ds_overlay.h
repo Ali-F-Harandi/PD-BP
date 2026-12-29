@@ -22,6 +22,7 @@ void overlay_tick(int fieldBits);
 // The companion has the picture (the quick menu keeps the game's). The core skips the touch screen and R2 then.
 bool overlay_open();
 bool overlay_two_screen_app();
+bool overlay_touch_beside();
 // The companion or the quick menu has the picture: the host's native touch panel must not be drawn over either.
 bool overlay_menu_open();
 // A tap a menu or the HUD took is still down: the game's touch screen may be under it now, and never gets it.

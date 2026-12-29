@@ -7067,7 +7067,7 @@ val NATIVE_SOULGOLD = NATIVE_EMERALD.copy(
     movesInfoBase = 0x08776778L,
     movesInfoStride = 0x48,
     // gItemsInfo: 0x2C-byte entries, the description pointer 8 bytes before the name's.
-    itemDescs = ItemDescTable(0x087520A0L, 0x2C, -8),
+    itemDescs = ItemDescTable(0x087520A0L, 0x2C, -8, count = 930),
     playerParty = 0x0203901CL,
     playerPartyCount = 0x02038DD5L,
     monStride = 96,
@@ -7075,6 +7075,7 @@ val NATIVE_SOULGOLD = NATIVE_EMERALD.copy(
     gMain = 0x030055C0L,
     saveBlock1Ptr = 0x030040C4L,
     saveBlock2Ptr = 0x030040C0L,
+    saveCounter = 0x03005AF4L,
     // BOXES: gPokemonStoragePtr is the third save pointer here (gSaveBlock2Ptr + 8), 15 boxes of 76-byte plaintext records
     // (headless on the user's save, soulgold_party: box names, wallpapers, 31 Pokémon whose stats work out as the party's).
     pokemonStoragePtr = 0x030040C8L,
@@ -7144,7 +7145,7 @@ val NATIVE_SOULGOLD_V1_2 = NATIVE_SOULGOLD.copy(
     // Not v1.1.4's gMovesInfo (the rebuild moved its ROM data; MoveSplit's check turns that address down on all three v1.2
     // builds): none until it's found (v1.2.1 has its own).
     movesInfoBase = 0,
-    itemDescs = ItemDescTable(0x08753834L, 0x2C, -8), // its own TM75 text included
+    itemDescs = ItemDescTable(0x08753834L, 0x2C, -8, count = 930), // its own TM75 text included
     guideTables = GUIDE_TABLES_SOULGOLD_V1_2,
     playerParty = 0x02039024L,
     playerPartyCount = 0x02038DDDL,
@@ -7173,7 +7174,7 @@ val NATIVE_SOULGOLD_V1_2 = NATIVE_SOULGOLD.copy(
 // 0x98 bytes (gSpeciesInfo, gItemsInfo) or 0xA4 (the icon palettes). Its tables are byte for byte
 // the first v1.2's, TM75 included.
 val NATIVE_SOULGOLD_V1_2B = NATIVE_SOULGOLD_V1_2.copy(
-    itemDescs = ItemDescTable(0x0875379CL, 0x2C, -8),
+    itemDescs = ItemDescTable(0x0875379CL, 0x2C, -8, count = 930),
     guideTables = GUIDE_TABLES_SOULGOLD_V1_2B,
     monIconTable = 0x087D5CA4L,
     monIconPaletteIndices = 0x087D5CCAL,
@@ -7192,6 +7193,7 @@ val NATIVE_SOULGOLD_V1_2_DE_ALPHA1 = NATIVE_SOULGOLD_V1_2B.copy(
     moveCursor = 0,
     partyMenu = 0,
     battlerControllerFuncs = 0,
+    saveCounter = 0,
     shinyBelow = 0,
 )
 
@@ -7203,7 +7205,7 @@ val NATIVE_SOULGOLD_V1_2_DE_ALPHA1 = NATIVE_SOULGOLD_V1_2B.copy(
 // of new data sits before the wild / map tables (0x2DF30 later). Its tables are byte for byte the
 // other v1.2 builds', TM75 included.
 val NATIVE_SOULGOLD_V1_2C = NATIVE_SOULGOLD_V1_2.copy(
-    itemDescs = ItemDescTable(0x08753928L, 0x2C, -8),
+    itemDescs = ItemDescTable(0x08753928L, 0x2C, -8, count = 930),
     guideTables = GUIDE_TABLES_SOULGOLD_V1_2C,
     monIconTable = 0x087D5E30L,
     monIconPaletteIndices = 0x087D5E56L,
@@ -7223,6 +7225,8 @@ val NATIVE_SOULGOLD_V1_2C = NATIVE_SOULGOLD_V1_2.copy(
 // globals -0x1BC / -0x1C0. ROM data moved 0x7A38 (gItemsInfo), 0x7BA0 (gSpeciesInfo) or 0xB61C - 0xBEE8
 // (dex, wild and map tables). Its tables are byte for byte v1.2's, TM75 included.
 val NATIVE_SOULGOLD_V1_2_1 = NATIVE_SOULGOLD_V1_2.copy(
+    saveCounter = 0x03005B0CL,
+    loadedSave = 0x03005AF4L,
     // Its Pokemon's attacks are bit-packed (SOULGOLD_V1_2_1_PARTY_MON: the 4th move across two u16s, the PP 7-bit fields of
     // a u32), found with the game's own SetMonData headless.
     partyMonLayout = SOULGOLD_V1_2_1_PARTY_MON,
@@ -7230,7 +7234,7 @@ val NATIVE_SOULGOLD_V1_2_1 = NATIVE_SOULGOLD_V1_2.copy(
     pcStorage = SOULGOLD_V1_2_1_PC_STORAGE,
     // gMovesInfo moved too (each move's category for the battle numbers; checked on the second build's ROM).
     movesInfoBase = 0x0877FA48L,
-    itemDescs = ItemDescTable(0x0875B360L, 0x2C, -8),
+    itemDescs = ItemDescTable(0x0875B360L, 0x2C, -8, count = 930),
     guideTables = GUIDE_TABLES_SOULGOLD_V1_2_1,
     playerParty = 0x02038E68L,
     playerPartyCount = 0x02038C1DL,

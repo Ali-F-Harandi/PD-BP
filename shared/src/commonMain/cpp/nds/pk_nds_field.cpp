@@ -176,9 +176,16 @@ static const PkNdsFieldGame ORIGIN_HEARTGOLD = {
     // (0x02202955 the bag, 0x0220270D the party; a wild and a trainer battle headless).
     0x02255BAC, 0x238, 0x10, 0x234, 0x57C, 0x02202445, 0x02202F4D,
     // The move-learning prompts (headless, a level-up with four moves known): the handler is 0 through them. The manager's
-    // u32 at +0x26C reads 9 while the forget list is up (it is also 9 in the bag and the party, whose handler is set), and the
-    // panel object's u32 at +0x508 is 0x62 while a YES / NO question waits (0 elsewhere).
-    0x26C, 9, 0x508,
+    // u32 at +0x26C reads 9 while the forget list is up (it is also 9 in the bag and the party, whose handler is set). A
+    // YES / NO is the touch menu's panel 4 (1 the commands, 2 the moves). Not the panel object's +0x508: that is the last
+    // message's first argument, which a double battle leaves set through whole turns.
+    0x26C, 9, 0x02255B94,
+    0, 0,
+    0, 0, 0,
+    // The panel sliding away once a pick is made, the empty one it leaves until the turn starts (18 frames together after a
+    // move, headless), and RUN's, which stays for the refusal in a trainer's battle.
+    { 0x02202125, 0x022021F1, 0x022025CD }, 0x0220368D,
+    0x3D0, 0x1B1, 4,
 };
 
 // Black (USA / Europe, IRBO rev 0): no decomp, so from headless captures (nds_dump dumps of the field, a text box, the X
@@ -668,12 +675,24 @@ static int pageIn(const PkNdsTouchApp* apps, int n, uint32_t (*read32)(uint32_t)
 // frames: headless, SEE YA! in the PC job's menu), 10 the pick handed back. A Mart and the bank were headless on the
 // player's HeartGold save (their scripts run through nds_dump): mode 2 / 5 at phase 1 while the list / the pad waits.
 // Struct offsets, not addresses: the same in every language. A SysTask's data is at +0x10 (sys_task.h).
+static uint32_t fieldTouchData(const PkNdsTouchRules* t, uint32_t (*read32)(uint32_t), uint32_t fs)
+{
+    uint32_t task = t->offFieldTouch ? read32(fs + t->offFieldTouch) : 0;
+    uint32_t data = inMainRam(task) ? read32(task + 0x10) : 0;
+    return inMainRam(data) ? data : 0;
+}
+
+// Mode 4, up and running: the Dowsing Machine, which the player walks with.
+static int fieldDowsing(const PkNdsTouchRules* t, uint32_t (*read32)(uint32_t), uint32_t fs)
+{
+    uint32_t data = fieldTouchData(t, read32, fs);
+    return data && (read32(data) & 0xFFFF) == 0x0104;
+}
+
 static int fieldScriptMenu(const PkNdsTouchRules* t, uint32_t (*read32)(uint32_t), uint32_t fs)
 {
-    if (!t->offFieldTouch) return 0;
-    uint32_t task = read32(fs + t->offFieldTouch);
-    uint32_t data = inMainRam(task) ? read32(task + 0x10) : 0;
-    if (!inMainRam(data)) return 0;
+    uint32_t data = fieldTouchData(t, read32, fs);
+    if (!data) return 0;
     const uint32_t head = read32(data), mode = head & 0xFF, phase = (head >> 8) & 0xFF;
     if (mode == 2 || mode == 5) return phase == 1;
     if (mode != 3) return 0;
@@ -998,6 +1017,9 @@ static int gen5SwitchAsked;   // the prompt was up during this GEN5_ACMD_SWITCH_
 // Field reads since the battle's overlay went (-1: the field has been back since). GEN5_BATTLE_CLOSING of them are its
 // closing overlays'.
 static int gen5SinceBattle = -1;
+// Frames since the map itself was up with nothing in between: a door or a warp (gen5FieldState). -1: something else was.
+static int gen5SinceMap = -1;
+static constexpr int GEN5_WARP = 600;   // give up after this many
 static const int GEN5_BATTLE_CLOSING = 16;
 // btlv_input's resource pointer: cleared while the move to forget is picked. A fifth move at a level-up asks FORGET / KEEP
 // OLD MOVES! (panel 4), then on FORGET the moves are a screen of their own: the input module torn down, the panel 0, the
@@ -1064,6 +1086,22 @@ static uint32_t managedBattleInput(const PkNdsFieldGame* g, uint32_t (*read32)(u
     return inMainRam(ui) ? read32(ui + g->offUiHandler) : 0;
 }
 
+// battleManagerPtr's touch menu has a YES / NO up that takes a tap.
+static bool menuAsks(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t))
+{
+    uint32_t menu = g->touchMenuPtr ? read32(g->touchMenuPtr) : 0;
+    if (!inMainRam(menu)) return false;
+    auto byteAt = [&](int off) { return (int)(read32(menu + (off & ~3)) >> (8 * (off & 3)) & 0xFF); };
+    return byteAt(g->offMenuReady) == 1 && byteAt(g->offMenuKind) == g->menuAsks;
+}
+
+static bool quietPanel(const PkNdsFieldGame* g, uint32_t fn)
+{
+    for (uint32_t quiet : g->quietPanelFns)
+        if (quiet && fn == quiet) return true;
+    return false;
+}
+
 // The commands' / the moves' panel is still drawn after the choice was made (the controller past SELECTION_SCREEN_INPUT):
 // ~6 frames of it going (headless, HeartGold on Route 29, a move picked by touch). Not a prompt: read as one, the touch
 // screen flashed in before every move (Discord, 1.6.1 and 1.6.2-beta.1). Cleared once no panel is drawn, before any
@@ -1080,15 +1118,17 @@ static int battleTouch(const PkNdsFieldGame* g, const PkNdsTouchRules* t, uint32
     // A battle of its own (Origin HeartGold): its commands and moves sit where HeartGold's do, so BATTLE BUTTONS press
     // them; anything else waiting for a tap (the party, a prompt) is the touch screen's.
     if (g->battleManagerPtr) {
-        if (!managedBattleInput(g, read32)) {
-            uint32_t mgr = read32(g->battleManagerPtr);
-            if (!inMainRam(mgr) || !g->offBattleStage) return 0;
-            if (read32(mgr + g->offBattleStage) == g->learnListStage) return PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_TOUCH_FADES;
-            uint32_t ui = read32(mgr + g->offBattlePanels);
-            return inMainRam(ui) && read32(ui + g->offPanelPrompt) ? PK_NDS_FIELD_TOUCH : 0;
-        }
-        uint32_t panels = read32(read32(g->battleManagerPtr) + g->offBattlePanels);
+        uint32_t mgr = read32(g->battleManagerPtr);
+        if (!inMainRam(mgr)) return 0;
+        uint32_t panels = read32(mgr + g->offBattlePanels);
         uint32_t fn = inMainRam(panels) ? read32(panels + g->offPanelFn) : 0;
+        uint32_t input = managedBattleInput(g, read32);
+        if (!input) {
+            if (!g->offBattleStage) return 0;
+            if (read32(mgr + g->offBattleStage) == g->learnListStage) return PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_TOUCH_FADES;
+            return menuAsks(g, read32) ? PK_NDS_FIELD_TOUCH : 0;
+        }
+        if (input == g->panelInputFn && quietPanel(g, fn)) return 0;
         return fn == g->commandsFn || fn == g->movesFn ? PK_NDS_FIELD_TOUCH_BATTLE_MENU : PK_NDS_FIELD_TOUCH;
     }
     uint32_t bs = read32(child + 0x1C);
@@ -1200,6 +1240,14 @@ static uint32_t battle5Proc(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t
     uint32_t proc = inMainRam(ps) ? read32(ps + g->offCurrentProc) : 0;
     uint32_t main = inMainRam(proc) ? read32(proc + g->offProcWork) : 0;
     return inMainRam(main) && read32(main) == read32(proc + 0x10) ? proc : 0;
+}
+
+// The field's touch screen (field_subscreen.c) is an object at the field map's +0x24: its kind at 0 (0 the C-Gear, 1 the X
+// menu, 6 the Dowsing Machine), the field map again at +0x14. The same in Black, White, Black 2 and White 2 (headless).
+static int gen5Dowsing(uint32_t (*read32)(uint32_t), uint32_t fieldMap)
+{
+    uint32_t sub = read32(fieldMap + 0x24);
+    return inMainRam(sub) && read32(sub + 0x14) == fieldMap && read32(sub) == 6;
 }
 
 static uint32_t gen5BattleProc(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t))
@@ -1580,7 +1628,7 @@ void pk_nds_field_reset_wild(void)
     checkedData = checkedMap = 0;
     heldData = heldMap = heldTable = heldZone5 = 0;
     gen5SwitchAsked = gen5ForgetAsked = 0;
-    gen5SinceBattle = -1;
+    gen5SinceBattle = gen5SinceMap = -1;
 }
 
 static void gen5Wild(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), void (*write32)(uint32_t, uint32_t),
@@ -1600,12 +1648,18 @@ static int gen5FieldState(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t),
         return bits;
     }
     uint32_t proc = gen5Proc(g, read32, gs);
-    if (!proc) return bits;
+    // A door or a warp: no process for ~10 frames, then the field's own with its map still loading (~95), while the top
+    // screen zooms into the door, lit. Still the field, only busy: read as a menu screen, EXPAND dropped to the 4:3 and the
+    // touch screen floated in, black, at every door (White 2, headless; Gen 4 fades both screens out instead).
+    if (gen5SinceMap >= 0 && ++gen5SinceMap > GEN5_WARP) gen5SinceMap = -1;
+    const int warping = gen5SinceMap >= 0 ? PK_NDS_FIELD_SCREEN | PK_NDS_FIELD_LOCKED | PK_NDS_FIELD_TEXT : 0;   // as its event has it before and after
+    if (!proc) return bits | warping;
     int overlay = (int) read32(proc + g->offProcOverlay);
     uint32_t fieldMap = read32(gs + g->offFieldMap);
     uint32_t event = read32(gs + g->offEvent);
     if (overlay == g->battleOverlay) {
         gen5SinceBattle = 0;
+        gen5SinceMap = -1;
         // WILD PIN: BATTLE_SETUP_PARAM (the proc's param) competitor, 0 a wild Pokémon (ShinyOdds.DsRoller's read).
         if (pinApplied && write32) {
             const uint32_t param = read32(proc + 0x10);
@@ -1622,6 +1676,8 @@ static int gen5FieldState(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t),
     if (fieldReady) gen5SinceBattle = -1;
     else if (gen5SinceBattle >= 0 && (overlay == g->fieldOverlay || gen5SinceBattle <= GEN5_BATTLE_CLOSING))
         return bits | PK_NDS_FIELD_LOCKED;
+    if (overlay == g->fieldOverlay && !fieldReady && warping) return bits | warping;
+    gen5SinceMap = fieldReady ? 0 : -1;
     if (overlay != g->fieldOverlay || !inMainRam(fieldMap)) {
         bits |= PK_NDS_FIELD_MENU | PK_NDS_FIELD_LOCKED;
         if (touch) {
@@ -1640,6 +1696,7 @@ static int gen5FieldState(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t),
             if (read32(e + 4) == touch->startMenuEvent) { bits |= PK_NDS_FIELD_TOUCH; break; }
         }
     }
+    if (touch && gen5Dowsing(read32, fieldMap)) bits |= PK_NDS_FIELD_TOUCH_BESIDE;
     uint32_t gd = read32(gs + g->offGameData);
     if (!inMainRam(gd)) return bits;
     uint32_t form = read32(gd + g->offMoveForm);
@@ -1761,20 +1818,55 @@ static int usSet(const PkNdsFieldGame* g)
 // masks, Gen 5 every foe's list (the player's ids are their party places, the mask's bits). The patch: all of a game's
 // sites or none, only over the bytes expected (the battle's overlay is loaded only in a battle), put back when FULL goes,
 // so with the item held everyone gets the whole EXP and a holder its half on top.
+// MODERN (Gen 4; Gen 6's way: the ones that fought the whole, the rest half): FULL's patch, the game's own masks left alone,
+// and two places of Task_GetExp (pret's pokeheartgold, pokeplatinum and pokediamond: one routine, Diamond / Pearl's with its
+// stack a word lower and the Exp. Share's effect 0x32), each rewritten in its own room. The search for the next slot to pay stops at a holder or a masked one: its item read becomes
+// MON_DATA_IS_EGG, and anything but an egg is paid (the fainted and Lv 100 ones are skipped further on, as ever). The
+// amount, `if (mask & slot) exp = gainedExp; if (holds an Exp. Share) exp += sharedExp`, becomes `exp = gainedExp; if
+// (!(mask & slot)) exp = max(exp / 2, 1)`, the holder's half on top as before. Each one keeps its own message box. The
+// German cart's code run in an emulator (600 EXP: 600 / 300, an egg passed over).
+// Task_GetExp is looked for around its usual distance from BtlCmd_CalcExpGain (EXP_GETEXP_REACH: a hack's calls move it, and
+// not every language's was read); every word of it has to match, or MODERN runs as FULL EXP.
 namespace {
 struct ExpSite { uint32_t addr; uint16_t orig, patched; };
-struct ExpGame { int callSet; ExpSite sites[3]; int n; };
+struct ExpWord { uint16_t off, orig, patched; };
+struct ExpGame { int callSet; ExpSite sites[3]; int n; uint32_t getExp; const ExpWord* modern; };   // getExp: MODERN's places count from here, 0 = none
+// From BtlCmd_CalcExpGain to MODERN's first place, and how far around it that is looked for.
+constexpr uint32_t EXP_GETEXP_HGSS = 0x723C, EXP_GETEXP_PLATINUM = 0x7184, EXP_GETEXP_DP = 0x6EE4;
+constexpr uint32_t EXP_GETEXP_REACH = 0x100;
+constexpr int EXP_MODERN_WORDS = 20;
+const ExpWord EXP_MODERN[EXP_MODERN_WORDS] = {   // Platinum, HeartGold / SoulSilver
+    // The next slot to pay: `movs r1, #6` (the item) -> IS_EGG; then `cmp r0, #0; beq <pay it>; b <the next slot>`.
+    {0x000, 0x2106, 0x214C}, {0x00A, 0x0400, 0x2800}, {0x00C, 0x0C00, 0xD017}, {0x00E, 0x2101, 0xE00F},
+    // How much: r2 = gainedExp (ctx +0x9C), halved (at least 1) unless the slot's bit is in the mask ...
+    {0x16C, 0x4208, 0x9A09}, {0x16E, 0xD003, 0x329C}, {0x170, 0x9809, 0x6812}, {0x172, 0x309C, 0x4208},
+    {0x174, 0x6800, 0xD102}, {0x176, 0x900E, 0x0852}, {0x178, 0x9806, 0xD100}, {0x17A, 0x2833, 0x2201},
+    // ... and sharedExp (+0xA0) on top for a holder (HOLD_EFFECT_EXP_SHARE, 0x33).
+    {0x17C, 0xD106, 0x9806}, {0x17E, 0x9809, 0x2833}, {0x180, 0x30A0, 0xD103}, {0x182, 0x9009, 0x9909},
+    {0x184, 0x6801, 0x31A0}, {0x186, 0x980E, 0x6809}, {0x188, 0x1840, 0x1852}, {0x18A, 0x900E, 0x920E},
+};
+const ExpWord EXP_MODERN_DP[EXP_MODERN_WORDS] = {   // Diamond / Pearl
+    {0x000, 0x2106, 0x214C}, {0x00A, 0x0400, 0x2800}, {0x00C, 0x0C00, 0xD017}, {0x00E, 0x2101, 0xE00F},
+    {0x16C, 0x4208, 0x9A08}, {0x16E, 0xD003, 0x329C}, {0x170, 0x9808, 0x6812}, {0x172, 0x309C, 0x4208},
+    {0x174, 0x6800, 0xD102}, {0x176, 0x900D, 0x0852}, {0x178, 0x9806, 0xD100}, {0x17A, 0x2832, 0x2201},
+    {0x17C, 0xD106, 0x9806}, {0x17E, 0x9808, 0x2832}, {0x180, 0x30A0, 0xD103}, {0x182, 0x9008, 0x9908},
+    {0x184, 0x6801, 0x31A0}, {0x186, 0x980D, 0x6809}, {0x188, 0x1840, 0x1852}, {0x18A, 0x900D, 0x920D},
+};
+constexpr uint32_t EXP_MODERN_LEN = 0x18C;
 constexpr uint16_t THUMB_NOP = 0x46C0;   // mov r8, r8
 const ExpGame EXP_GAMES[] = {
-    {1, {{0x02241D34 + 0x102, 0x9901, 0x2101}, {0x02241D34 + 0x104, 0x1C20, 0x1C00}, {0x02241D34 + 0x142, 0x9901, 0x2101}}, 3},
-    {2, {{0x0223E6A0 + 0x102, 0x9901, 0x2101}, {0x0223E6A0 + 0x104, 0x1C20, 0x1C00}, {0x0223E6A0 + 0x142, 0x9901, 0x2101}}, 3},
-    {3, {{0x021CB368, 0x1A09, THUMB_NOP}, {0x021CB3EE, 0x1C31, 0x2101}}, 2},   // Black (overlay 93)
-    {4, {{0x021CB388, 0x1A09, THUMB_NOP}, {0x021CB40E, 0x1C31, 0x2101}}, 2},   // White
-    {5, {{0x021AEEB0, 0x1A09, THUMB_NOP}, {0x021AEF36, 0x1C31, 0x2101}}, 2},   // Black 2 (overlay 167)
-    {6, {{0x021AEEF0, 0x1A09, THUMB_NOP}, {0x021AEF76, 0x1C31, 0x2101}}, 2},   // White 2
+    {1, {{0x02241D34 + 0x102, 0x9901, 0x2101}, {0x02241D34 + 0x104, 0x1C20, 0x1C00}, {0x02241D34 + 0x142, 0x9901, 0x2101}}, 3,
+        0x02241D34 + EXP_GETEXP_PLATINUM, EXP_MODERN},
+    {2, {{0x0223E6A0 + 0x102, 0x9901, 0x2101}, {0x0223E6A0 + 0x104, 0x1C20, 0x1C00}, {0x0223E6A0 + 0x142, 0x9901, 0x2101}}, 3,
+        0x0223E6A0 + EXP_GETEXP_HGSS, EXP_MODERN},
+    {3, {{0x021CB368, 0x1A09, THUMB_NOP}, {0x021CB3EE, 0x1C31, 0x2101}}, 2, 0, nullptr},   // Black (overlay 93)
+    {4, {{0x021CB388, 0x1A09, THUMB_NOP}, {0x021CB40E, 0x1C31, 0x2101}}, 2, 0, nullptr},   // White
+    {5, {{0x021AEEB0, 0x1A09, THUMB_NOP}, {0x021AEF36, 0x1C31, 0x2101}}, 2, 0, nullptr},   // Black 2 (overlay 167)
+    {6, {{0x021AEEF0, 0x1A09, THUMB_NOP}, {0x021AEF76, 0x1C31, 0x2101}}, 2, 0, nullptr},   // White 2
     // Diamond / Pearl (overlay 11; pokediamond's CalcExperienceGain): Platinum's routine but for two constants, the
     // BattleContext words and the three sites at the same offsets.
-    {11, {{0x022338FC + 0x102, 0x9901, 0x2101}, {0x022338FC + 0x104, 0x1C20, 0x1C00}, {0x022338FC + 0x142, 0x9901, 0x2101}}, 3},
+    {11, {{0x022338FC + 0x102, 0x9901, 0x2101}, {0x022338FC + 0x104, 0x1C20, 0x1C00}, {0x022338FC + 0x142, 0x9901, 0x2101}}, 3,
+        0x022338FC + EXP_GETEXP_DP, EXP_MODERN_DP},
 };
 
 // The other Gen 4 carts (2026-11-24): BtlCmd_CalcExpGain is the US carts' code byte for byte in each one's battle overlay
@@ -1827,8 +1919,33 @@ ExpGame gen4CartExp(const PkNdsFieldGame* g)
         e.sites[1] = {c.calcExpGain + 0x104, 0x1C20, 0x1C00};
         e.sites[2] = {c.calcExpGain + 0x142, 0x9901, 0x2101};
         e.n = 3;
+        // MODERN's places, by the family (Japanese Diamond / Pearl's, another compiler's code, has none).
+        const bool platinum = !strncmp(c.name, "Platinum", 8), dp = !strncmp(c.name, "Diamond", 7) || !strncmp(c.name, "Pearl", 5);
+        e.getExp = c.calcExpGain + (platinum ? EXP_GETEXP_PLATINUM : dp ? EXP_GETEXP_DP : EXP_GETEXP_HGSS);
+        e.modern = dp ? EXP_MODERN_DP : EXP_MODERN;
     }
     return e;
+}
+
+// Where MODERN's places start: [e]'s usual place, else the nearest one around it whose words are all the game's or all ours; 0
+// = the code isn't there.
+template <typename Read16>
+uint32_t modernAt(const ExpGame& e, Read16 r16, bool& orig, bool& ours)
+{
+    auto stands = [&](uint32_t at) {
+        orig = ours = true;
+        for (int i = 0; i < EXP_MODERN_WORDS && (orig || ours); i++) {
+            const uint16_t now = r16(at + e.modern[i].off);
+            orig &= now == e.modern[i].orig;
+            ours &= now == e.modern[i].patched;
+        }
+        return orig || ours;
+    };
+    for (uint32_t d = 0; d <= EXP_GETEXP_REACH; d += 2) {
+        if (stands(e.getExp + d)) return e.getExp + d;
+        if (d && stands(e.getExp - d)) return e.getExp - d;
+    }
+    return 0;
 }
 
 // Gen 5: every foe-side BTL_POKEPARAM's who-fought-it list set to the mask's ids. The main module holds two BTL_POKECONs,
@@ -1867,12 +1984,12 @@ bool pk_nds_exp_share_tick(const PkNdsFieldGame* g, int mode, uint32_t mask, boo
                            void (*write32)(uint32_t, uint32_t), void (*write16)(uint32_t, uint16_t))
 {
     if (!g) return false;
+    auto r16 = [&](uint32_t a) { return (uint16_t) (read32(a & ~3u) >> ((a & 2) * 8)); };
     const ExpGame* e = nullptr;
     const ExpGame cart = gen4CartExp(g);
     if (cart.n) e = &cart;
     else for (const ExpGame& x : EXP_GAMES) if (x.callSet == usSet(g)) e = &x;
     if (!e) return false;
-    auto r16 = [&](uint32_t a) { return (uint16_t) (read32(a & ~3u) >> ((a & 2) * 8)); };
     // FULL EXP's patch: all of the game's sites the game's (or ours) before anything changes.
     bool orig = true, ours = true;
     for (int k = 0; k < e->n; k++) {
@@ -1881,17 +1998,32 @@ bool pk_nds_exp_share_tick(const PkNdsFieldGame* g, int mode, uint32_t mask, boo
         ours &= now == e->sites[k].patched;
     }
     (void) patched;
+    const bool loaded = orig || ours;   // the battle's code is there
     const uint32_t first = e->sites[0].addr, length = e->sites[e->n - 1].addr + 2 - first;
-    if (mode != 2 || !orig) pk_nds_settle::forget(first);
-    if (mode == 2 && orig && pk_nds_settle::settled(first, length, read32)) {
+    const bool whole = mode == 2 || mode == 3;
+    if (!whole || !orig) pk_nds_settle::forget(first);
+    if (whole && orig && pk_nds_settle::settled(first, length, read32)) {
         for (int k = 0; k < e->n; k++) write16(e->sites[k].addr, e->sites[k].patched);
         ours = true;
-    } else if (mode != 2 && ours) {
+    } else if (!whole && ours) {
         for (int k = 0; k < e->n; k++) write16(e->sites[k].addr, e->sites[k].orig);
         ours = false;
     }
-    // SPLIT / FULL: who fought, in a battle.
-    if (mode != 0 && mask) {
+    // MODERN's part of GetExp, the same way.
+    bool modernOrig = false, modernOurs = false;
+    if (e->getExp) {
+        const uint32_t at = loaded ? modernAt(*e, r16, modernOrig, modernOurs) : 0;
+        if (mode != 3 || !modernOrig) pk_nds_settle::forget(at ? at : e->getExp);
+        if (mode == 3 && modernOrig && pk_nds_settle::settled(at, EXP_MODERN_LEN, read32)) {
+            for (int i = 0; i < EXP_MODERN_WORDS; i++) write16(at + e->modern[i].off, e->modern[i].patched);
+        } else if (mode != 3 && modernOurs) {
+            for (int i = 0; i < EXP_MODERN_WORDS; i++) write16(at + e->modern[i].off, e->modern[i].orig);
+        }
+    }
+    // SPLIT / FULL: who fought, in a battle. MODERN reads the game's own marks; only where GetExp isn't the cart's (a hack,
+    // known once FULL's part is in) does it run as FULL EXP.
+    const bool marks = mode == 1 || mode == 2 || (mode == 3 && ours && !modernOrig && !modernOurs);
+    if (marks && mask) {
         if (g->gen == 5) {
             gen5MarkFought(g, mask, read32, write32);
         } else if (const uint32_t ctx = pk_nds_battle_context(g, read32)) {
@@ -1899,7 +2031,7 @@ bool pk_nds_exp_share_tick(const PkNdsFieldGame* g, int mode, uint32_t mask, boo
                 if (read32(ctx + 0xA4 + side * 4) != mask) write32(ctx + 0xA4 + side * 4, mask);
         }
     }
-    return mode == 2 && ours;
+    return whole && ours;
 }
 
 // LEVEL CAP on the DS: the battle's own "level 100" checks made the cap's.
@@ -1915,15 +2047,16 @@ bool pk_nds_exp_share_tick(const PkNdsFieldGame* g, int mode, uint32_t mask, boo
 // the EXP - so the cap there is GBA's rule exactly: nothing at the cap, a crossing win's rest lost. White is Black's code
 // 0x20 higher, Black 2's overlay 167 by the same bytes, White 2 Black 2's 0x40 higher.
 namespace {
-struct CapSite { uint32_t addr; uint16_t orig; uint16_t patched; bool imm; bool arm9; };   // imm: the cap into the low byte
+// imm: the cap into the low byte. next: the halfword after an imm site while ours is in, which tells a cap from other code there.
+struct CapSite { uint32_t addr; uint16_t orig; uint16_t patched; bool imm; bool arm9; uint16_t next; };
 struct CapGame { int callSet; CapSite sites[3]; int n; };
 const CapGame CAP_GAMES[] = {
-    {1, {{0x02249008, 0x2864, 0x2800, true, false}, {0x0224900A, 0xD100, 0xD300, false, false}, {0x02076B68, 0x2964, 0x2900, true, true}}, 3},
-    {2, {{0x02245A2C, 0x2864, 0x2800, true, false}, {0x02245A2E, 0xD100, 0xD300, false, false}, {0x02070E08, 0x2964, 0x2900, true, true}}, 3},
-    {3, {{0x021C5384, 0x2864, 0x2800, true, false}, {0x021D69C4, 0x2A64, 0x2A00, true, false}}, 2},   // Black (overlay 93)
-    {4, {{0x021C53A4, 0x2864, 0x2800, true, false}, {0x021D69E4, 0x2A64, 0x2A00, true, false}}, 2},   // White
-    {5, {{0x021A8E9C, 0x2864, 0x2800, true, false}, {0x021BC1C4, 0x2A64, 0x2A00, true, false}}, 2},   // Black 2 (overlay 167)
-    {6, {{0x021A8EDC, 0x2864, 0x2800, true, false}, {0x021BC204, 0x2A64, 0x2A00, true, false}}, 2},   // White 2
+    {1, {{0x02249008, 0x2864, 0x2800, true, false, 0xD300}, {0x0224900A, 0xD100, 0xD300, false, false, 0}, {0x02076B68, 0x2964, 0x2900, true, true, 0xD902}}, 3},
+    {2, {{0x02245A2C, 0x2864, 0x2800, true, false, 0xD300}, {0x02245A2E, 0xD100, 0xD300, false, false, 0}, {0x02070E08, 0x2964, 0x2900, true, true, 0xD902}}, 3},
+    {3, {{0x021C5384, 0x2864, 0x2800, true, false, 0xDA3D}, {0x021D69C4, 0x2A64, 0x2A00, true, false, 0xD300}}, 2},   // Black (overlay 93)
+    {4, {{0x021C53A4, 0x2864, 0x2800, true, false, 0xDA3D}, {0x021D69E4, 0x2A64, 0x2A00, true, false, 0xD300}}, 2},   // White
+    {5, {{0x021A8E9C, 0x2864, 0x2800, true, false, 0xDA3C}, {0x021BC1C4, 0x2A64, 0x2A00, true, false, 0xD300}}, 2},   // Black 2 (overlay 167)
+    {6, {{0x021A8EDC, 0x2864, 0x2800, true, false, 0xDA3C}, {0x021BC204, 0x2A64, 0x2A00, true, false, 0xD300}}, 2},   // White 2
 };
 uint16_t capValue(const CapSite& s, int cap) { return s.imm ? (uint16_t) (s.patched | (cap & 0xFF)) : s.patched; }
 }
@@ -1937,6 +2070,21 @@ int pk_nds_level_cap_tick(const PkNdsFieldGame* g, int cap, int written, uint32_
     if (!e) return 0;
     if (cap < 1 || cap > 99) cap = 0;
     auto r16 = [&](uint32_t a) { return (uint16_t) (read32(a & ~3u) >> ((a & 2) * 8)); };
+    // The cap the code holds, read from it: a state saved in a battle brings its own back, whatever [written] says. Taken for
+    // the game's own it was never moved nor put back, and ARM9's check kept every level under the old cap from then on.
+    int held = 0;
+    bool arm9Site = false;
+    for (int k = 0; k < e->n; k++) arm9Site |= e->sites[k].arm9;
+    for (int k = 0, first = 1; k < e->n; k++) {
+        const CapSite& s = e->sites[k];
+        if (!s.imm || s.arm9 != arm9Site) continue;   // Gen 4: ARM9's place, always there; Gen 5: both of the battle's
+        const uint16_t now = r16(s.addr);
+        const int in = now & 0xFF;
+        const int c = (now & 0xFF00) == s.patched && in >= 1 && in <= 99 && r16(s.addr + 2) == s.next ? in : 0;
+        held = first || c == held ? c : 0;
+        first = 0;
+    }
+    if (held) written = held;
     // The battle's sites (an overlay: there only in a battle) as the game has them, or ours at the written cap.
     bool orig = true, ours = written != 0;
     for (int k = 0; k < e->n; k++) {
@@ -2349,6 +2497,7 @@ int pk_nds_field_state(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), vo
     // the bank's number pad): it floats in like the X menu (players' reports: PC anywhere's DEPOSIT / WITHDRAW, and Cut's
     // "cut it?", never came up on one screen).
     else if (touch && task && running && fieldScriptMenu(touch, read32, fs)) bits |= PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_OVERWORLD_TOUCH;
+    if (touch && running && fieldDowsing(touch, read32, fs)) bits |= PK_NDS_FIELD_TOUCH_BESIDE;
     // WILD ENCOUNTERS: the current map's rates, held at 0 while it's off.
     uint32_t data = read32(fs + g->offMapHeaderData);
     uint32_t loc = read32(fs + g->offLocation);

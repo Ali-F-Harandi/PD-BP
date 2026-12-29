@@ -166,6 +166,8 @@ int pd_uwp_clipboard_poll(char *out, int cap);
 #endif
 /* A game to play (then cleared), NULL = none. */
 const char *library_picked(void);
+/* One of TOOLS' pages is open (the save editor, a trade): what's typed there isn't in the save yet. */
+bool library_tool_open(void);
 /* The player closed the app. */
 bool library_quit(void);
 /* A game is playing: the background work (hashing, cover downloads) waits until it's false again. */

@@ -157,6 +157,8 @@ data class PartyItemFns(
     /** Explicit MON_DATA_IS_EGG when extra fields were added between MON_DATA_SPECIES and MON_DATA_IS_EGG (Heart and
      * Soul: shift is +7 for SPECIES/HELD_ITEM/MOVE1/PP/MAIL, but POKERUS_STRAIN / POKERUS_DAYS_LEFT push IS_EGG to 54). */
     val isEggFieldOverride: Int? = null,
+    /** Explicit MON_DATA_FRIENDSHIP where it isn't [monFieldShift] past pokeemerald's (SoulGold's 40). */
+    val friendshipFieldOverride: Int? = null,
 ) {
     val functions get() = listOfNotNull(getMonData, setMonData, itemNoEffect, itemEffect, addBagItem).filter { it != 0L }
     val usable get() = medicine + ppOneMove + ppAllMoves
@@ -165,6 +167,7 @@ data class PartyItemFns(
     val move1Field get() = MON_DATA_MOVE1 + monFieldShift
     val isEggField get() = isEggFieldOverride ?: (MON_DATA_IS_EGG + monFieldShift)
     val mailField get() = MON_DATA_MAIL + monFieldShift
+    val friendshipField get() = friendshipFieldOverride ?: (MON_DATA_FRIENDSHIP + monFieldShift)
 }
 
 /** Whether the running ROM has [fns]' functions (its party ones too) where they're expected. */
@@ -215,6 +218,7 @@ private const val MAIL_SIZE = 0x24
 private const val MAIL_ITEM_OFF = 0x20
 private const val MAIL_NONE = 0xFF
 private const val MON_DATA_MAIL = 64
+private const val MON_DATA_FRIENDSHIP = 32
 
 /** Where SaveBlock1 keeps its struct Mail mail[MAIL_COUNT] (Emerald +0x2BE0, FireRed / LeafGreen +0x2CD0). */
 data class MailboxLayout(val saveBlock1Ptr: Long, val staticSaveBlock: Boolean, val mailOff: Int)
@@ -1319,8 +1323,10 @@ val FIELD_ITEMS_SOULGOLD_V1_2_1 = FieldItemFns(
         getMonData = 0x081F1748L, setMonData = 0x081F1D28L, itemNoEffect = null, itemEffect = 0, addBagItem = 0,
         party = 0x02038E68L, partyCount = 0x02038C1DL, scratch = 0x0203FFF0L, itemCount = 0, unholdablePockets = emptySet(), monStride = 96,
         codeCrcs = listOf(0x99E9AFF8L, 0x2E734A9CL),
+        isEggFieldOverride = 55, friendshipFieldOverride = 40, // QUICK HATCH
     ),
     bagActions = false,
+    daycareCounterU32 = true,
     pc = PcFns(0x0823BC04L, 71, 0x082D77C4L, 0x0820F339L, listOf(0xB41D4149L, 0x9225F1BFL)),
     fly = FlyFns(
         flagGet = 0x08158790L, badgeFlag = 0x0, setUpFieldMoveFly = 0x081D5ECCL, getMapsecType = 0x0822807CL,

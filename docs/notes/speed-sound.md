@@ -1,4 +1,4 @@
-# GAME SPEED, RTC, FF MODE, FF MUSIC, clips, FF SOUNDS, clicks, AUDIO EFFECTS
+# GAME SPEED, RTC, FF MODE, FF MUSIC, clips, FF SOUNDS, TEXT CLICK, clicks, AUDIO EFFECTS
 
 **GAME SPEED / RTC (GitHub #50)**: the companion's FF / SPEED group has GAME SPEED (0.25x ... 4x, a pick-list): it sets
 `EmulatorEngine`'s speed step, saved per ROM like SPEED CYCLE's (`Prefs.speedIndexFor`). `SPEED_STEPS` appends 0.5x / 0.25x
@@ -113,6 +113,13 @@ address is only set for the retail carts (the hacks' wasn't checked). GBA mixes 
 channels and DS on the ARM7, so there the row is left out (`notInThisGame`). iOS would need the same mask in `IosSteadyMusic`'s path
 (`pk_api_gb_effects_only` is shared), the desktop in `pd_libretro.c`. Yellow's PCM cries play outside the channels' flags: not heard.
 Headless: `mgba_dump`'s `gbeffects`.
+
+**TEXT CLICK** (the companion's SOUND, `Prefs.textClick` ON = the game's, NEW tag; the user's request, 2026-12-27; `TextClick.kt`, a Game Boy
+cart's `GbGamePatches.clickPatch`): OFF = a game-option patch like LOW HP BEEP. The sound is the menus' too (SE_SELECT, SFX_READ_TEXT_2,
+SFX_PRESS_AB), so it's never muted by its number: only the text printer's own call goes (Gen 1 ManualTextScroll, Yellow's with one more call before the sound, Gen 2 PromptButton, Gen 3 the two
+waits in the text engine), and a YES / NO in a dialogue still clicks. Played headless with and without on Crystal, German Red, FireRed, Ruby and
+Emerald: no click, the same picture at the end. gcc's builds (pokeemerald-expansion) show N/A: their waits are shaped differently and none was at hand.
+DS and 3DS have no patch, so their row is left out on Android. Not on the C hosts.
 
 **AUDIO EFFECTS** (SOUND on both screens, `Prefs.audioEffects` OFF, NEW tag; GitHub #336): low-latency tracks skip the device's audio effects, so JamesDSP never touched the game (and since 1.4.0 not STEADY's clips either). On, `AudioEffectsTrack` builds the game's and the clips' tracks as media with no low latency, on one shared session announced by Android's open / close broadcasts; from the next game start (a track keeps what it was built with). The Thor's own system-wide equalizer applies then too. Not yet tried on a device.
 

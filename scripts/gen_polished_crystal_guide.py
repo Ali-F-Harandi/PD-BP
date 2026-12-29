@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Generates the GUIDE's data for Polished Crystal 3.2.x (Rangi42's open-source Crystal hack) from its release ROMs:
+"""Generates the GUIDE's data for Polished Crystal 3.2.x and 3.3.0 (Rangi42's open-source Crystal hack) from its release ROMs:
 
     scripts/gen_polished_crystal_guide.py <releases dir>
+    scripts/gen_polished_crystal_guide.py <releases dir> 3.3.0    # 3.3.0's own data (GuidePolishedCrystalV330Gen.kt)
 
 <releases dir> is the one gen_polished_crystal_tables.py reads (polishedcrystal[-faithful][-debug]-3.2.N.gbc and the .sym
 file each release ships). The source at $DECOMPS/polishedcrystal/src (tag v3.2.3) gives what the bytes mean: the
 constants (event flags, items, species, trainer classes, script commands), the map list and the map scripts' gifts.
 
-Everything the guide shows is read out of every one of the 16 builds through its own .sym and compared with 3.2.3's (the
+Everything the guide shows is read out of every one of the 16 3.2.x builds (or 3.3.0's four) through its own .sym and compared with 3.2.3's (the
 faithful builds with faithful 3.2.3's, which keep a few boss moves of the original games); a build that differs fails
 the run. Read from the ROM:
   - the wild Pokémon: JohtoGrassWildMons .. OrangeWaterWildMons (map id, the morning / day / night rates, 7 slots per
@@ -40,7 +41,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen_polished_crystal_tables as pc  # noqa: E402  (Build, RELEASES, CHARS, NUM_SPECIES, SRC)
 
 SRC = pc.SRC
-OUT = os.path.join(pc.OUT_DIR, "GuidePolishedCrystalGen.kt")
+V = "_V330" if pc.V330 else ""   # 3.3.0's own data, beside 3.2.x's (whose constants it shares)
+OUT = os.path.join(pc.OUT_DIR, "GuidePolishedCrystalV330Gen.kt" if pc.V330 else "GuidePolishedCrystalGen.kt")
 TRADE_FLAG_BASE = 0x20000   # the companion's flag id for wTradeFlags bit 0 (GuidePolishedCrystal.kt)
 
 
@@ -296,6 +298,8 @@ class Rom:
 GRASS_LEN = C.v["GRASS_WILDDATA_LENGTH"]
 WATER_LEN = C.v["WATER_WILDDATA_LENGTH"]
 NUM_GRASSMON, NUM_WATERMON = C.v["NUM_GRASSMON"], C.v["NUM_WATERMON"]
+GRASS_RATES = GRASS_LEN - 2 - 3 * 3 * NUM_GRASSMON   # 3.2.x: morning / day / night; 3.3.0: one for all three
+assert GRASS_RATES in (1, 3), GRASS_RATES
 
 
 def wild(r):
@@ -304,8 +308,9 @@ def wild(r):
         o = r.at(region + "GrassWildMons")
         while r.d[o] != 0xFF:
             key = (r.d[o], r.d[o + 1])
-            rates = list(r.d[o + 2:o + 5])
-            slots = [(r.d[o + 5 + 3 * i], r.species(r.d[o + 6 + 3 * i], r.d[o + 7 + 3 * i])) for i in range(3 * NUM_GRASSMON)]
+            rates = list(r.d[o + 2:o + 2 + GRASS_RATES]) * (3 // GRASS_RATES)
+            p = o + 2 + GRASS_RATES
+            slots = [(r.d[p + 3 * i], r.species(r.d[p + 1 + 3 * i], r.d[p + 2 + 3 * i])) for i in range(3 * NUM_GRASSMON)]
             assert key not in grass, f"grass {key} twice"
             grass[key] = (rates, slots)
             o += GRASS_LEN
@@ -489,6 +494,7 @@ def boss_scripts(r):
 OT = {k: C.v["OBJECTTYPE_" + k] for k in ("ITEMBALL", "COMMAND")}
 PE = {k: C.v["PLAYEREVENT_" + k] for k in ("ITEMBALL", "KEYITEMBALL", "TMHMBALL")}
 BGEVENT_ITEM = C.v["BGEVENT_ITEM"]
+OBJECT_EVENT_SIZE = C.v.get("OBJECT_EVENT_SIZE", 13)
 
 
 def header_landmark(r, label):
@@ -519,9 +525,10 @@ def map_events(r):
             o += 5
         n = r.d[o]
         o += 1
-        for i in range(n):           # object events: 9 bytes, then a pointer / contents and an event flag
-            typ, sight = r.d[o + 7], r.d[o + 8]
-            a, b_, flag = r.d[o + 9], r.d[o + 10], struct.unpack_from("<H", r.d, o + 11)[0]
+        for i in range(n):           # object events: the type, the sight / command, a pointer / contents, an event flag
+            e = o + OBJECT_EVENT_SIZE - 6
+            typ, sight = r.d[e] & 0xF, r.d[e + 1]   # (3.3.0 packs the time of day in the type's high nybble)
+            a, b_, flag = r.d[e + 2], r.d[e + 3], struct.unpack_from("<H", r.d, e + 4)[0]
             flag = 0 if flag == 0xFFFF else flag
             if typ == OT["ITEMBALL"] and sight == PE["ITEMBALL"]:
                 rows.append(("ITEM", a, flag, b_, 0))
@@ -534,7 +541,7 @@ def map_events(r):
                 wants = r.species(r.d[t + 1], r.d[t + 2])
                 gets = r.species(r.d[t + 3], r.d[t + 4])
                 rows.append(("TRADE", gets, TRADE_FLAG_BASE + a, 1, wants))
-            o += 13
+            o += OBJECT_EVENT_SIZE
         out[label] = rows
     return out
 
@@ -635,6 +642,10 @@ def form_value(expr):
     return C.eval(expr) if expr else C.v["PLAIN_FORM"]
 
 
+# Scripts outside the maps' files that hand something over (3.3.0's fossils, in two laboratories): by the label a map jumps to.
+SHARED_SCRIPTS = {"AskResurrectFossilScript": "engine/events/fossils.asm"}
+
+
 def gifts(defines):
     """label -> [(kind, id, flag name, qty, wants, script label, command bytes)]"""
     out = {}
@@ -643,6 +654,9 @@ def gifts(defines):
         if not os.path.exists(path):
             continue
         bl = blocks(preprocess(open(path, encoding="utf-8").read(), defines))
+        for entry, shared in SHARED_SCRIPTS.items():
+            if any(entry in ln for _, lines in bl for ln in lines) and os.path.exists(os.path.join(SRC, shared)):
+                bl += blocks(preprocess(open(os.path.join(SRC, shared), encoding="utf-8").read(), defines))
         # The blocks as one run (a script falls through its local labels), with each line's block.
         seq, owner, starts = [], [], {}
         for name, lines in bl:
@@ -653,10 +667,12 @@ def gifts(defines):
         rows = []
         for i, line in enumerate(seq):
             got = None
-            if m := re.match(r"(verbosegiveitem|giveitem)\s+(\w+)(?:\s*,\s*(\d+))?$", line):
-                if m.group(2) in C.v and C.section.get(m.group(2)) == ITEM_SECTION and 0 < C.v[m.group(2)] < 0xFF:
-                    qty = int(m.group(3) or 1)
-                    got = ("GIFT", item_id(m.group(2)), qty, 0, bytes([OPS[m.group(1)], C.v[m.group(2)], qty]))
+            # (3.3.0: giveitem ITEM, <what to do when the BAG is full>; giveitems ITEM, n, ...; _unsafe without the handler.)
+            if m := re.match(r"(verbosegiveitem|giveitem)(s?)(?:_unsafe)?\s+(\w+)(?:\s*,\s*(\d+)\b)?(.*)$", line):
+                assert m.group(4) or not m.group(2), f"{label}: {line}: no quantity read"
+                if m.group(3) in C.v and C.section.get(m.group(3)) == ITEM_SECTION and 0 < C.v[m.group(3)] < 0xFF:
+                    qty = int(m.group(4) or 1)
+                    got = ("GIFT", item_id(m.group(3)), qty, 0, bytes([OPS[m.group(1)], C.v[m.group(3)], qty]))
             elif m := re.match(r"(verbosegivekeyitem|givekeyitem)\s+(\w+)$", line):
                 got = ("KEY", item_id(m.group(2)), 1, 0, bytes([OPS[m.group(1)], C.v[m.group(2)]]))
             elif m := re.match(r"(verbosegivetmhm|givetmhm)\s+((?:TM|HM)_\w+)$", line):
@@ -736,22 +752,22 @@ def read(r, defines):
 
 def main():
     global ROM0, GIFTS, BOSS_LABELS
-    if len(sys.argv) != 2:
-        sys.exit(f"usage: {sys.argv[0]} <releases dir>")
+    if len(sys.argv) != 2 and not (pc.V330 and len(sys.argv) == 3):
+        sys.exit(f"usage: {sys.argv[0]} <releases dir> [3.3.0]")
     builds = [pc.Build(os.path.join(sys.argv[1], n + ".gbc"), n) for n in pc.RELEASES]
     roms = {b.name: Rom(b) for b in builds}
-    ROM0 = roms["polishedcrystal-3.2.3"]
+    ROM0 = roms[f"polishedcrystal-{pc.NEWEST}"]
     GIFTS = {(): gifts(()), ("FAITHFUL",): gifts(("FAITHFUL",))}
     BOSS_LABELS = boss_labels()
     data = {n: read(r, ("FAITHFUL",) if "faithful" in n else ()) for n, r in roms.items()}
-    base, faithful = data["polishedcrystal-3.2.3"], data["polishedcrystal-faithful-3.2.3"]
+    base, faithful = data[f"polishedcrystal-{pc.NEWEST}"], data[f"polishedcrystal-faithful-{pc.NEWEST}"]
     for n, x in data.items():
         if x["gift_misses"]:
             print(n, len(x["gift_misses"]), x["gift_misses"][:40])
     for n, x in data.items():
         ref = faithful if "faithful" in n else base
         for k in x:
-            assert x[k] == ref[k], f"{n}: {k} differs from {'faithful ' if 'faithful' in n else ''}3.2.3"
+            assert x[k] == ref[k], f"{n}: {k} differs from {'faithful ' if 'faithful' in n else ''}{pc.NEWEST}"
     for k in base:
         if k != "bosses":
             assert base[k] == faithful[k], f"faithful's {k} differ"
@@ -855,15 +871,22 @@ def main():
         kt.append(f"internal const val PC_{f} = {C.v[f]}")
     kt.append("\n// BadgeBaseLevels: the level a LEVEL_FROM_BADGES slot starts from, by badges held (0..16).")
     kt.append("internal val PC_BADGE_BASE_LEVELS = intArrayOf(" + ", ".join(map(str, base["badges"])) + ")\n")
-    kt.append(chunk("PC_WILD_RAW", wild_lines,
+    if pc.V330:
+        old = open(os.path.join(pc.OUT_DIR, "GuidePolishedCrystalGen.kt"), encoding="utf-8").read().split("\n")
+        for line in "\n".join(kt).split("\n"):
+            assert not line.startswith("internal") or line in old, f"3.2.x hasn't: {line}"
+        assert not any(sp == 0 for rods in base["fish"] for rod in rods for _, sp, _ in rod), "a slot by the clock"
+        kt = [kt[0], "// GENERATED by scripts/gen_polished_crystal_guide.py from the Polished Crystal 3.3.0 release ROMs (the debug builds",
+              "// checked against the others) - do not hand-edit. Lines as in GuidePolishedCrystalGen.kt, whose constants hold here too.\n"]
+    kt.append(chunk(f"PC_WILD_RAW{V}", wild_lines,
                     "// Wild Pokémon. G|group|num|morn,day,nite rate|21 x level:species (7 morning, 7 day, 7 night);\n"
                     "// W|group|num|rate|3 x level:species; F / T / R|group|num|fish group / headbutt set / rock set;\n"
                     "// FG|group|old|good|super (count of 256:species:level, species 0 = CORSOLA morning / day, STARYU evening / night);\n"
                     "// TS|set|common|rare (percent:species:level). A level >= 101 is LEVEL_FROM_BADGES-relative.\n"))
-    kt.append(chunk("PC_BOSSES_RAW", nb,
+    kt.append(chunk(f"PC_BOSSES_RAW{V}", nb,
                     "// Bosses: key|class|party|name|level species item moves;... (the normal builds).\n"))
-    kt.append(chunk("PC_BOSSES_FAITHFUL_RAW", faithful_only, "// The faithful builds' bosses where they differ.\n"))
-    kt.append(chunk("GUIDE_AREAS_POLISHED_CRYSTAL_RAW", area,
+    kt.append(chunk(f"PC_BOSSES_FAITHFUL_RAW{V}", faithful_only, "// The faithful builds' bosses where they differ.\n"))
+    kt.append(chunk(f"GUIDE_AREAS_POLISHED_CRYSTAL{V}_RAW", area,
                     f"// HERE's areas: {len(area)} things in {len({a.split('|')[0] for a in area})} landmarks. Line format: "
                     "landmark|kind|id|flag|qty|wants|where (GuideAreas.kt);\n// a trade's flag is 0x20000 + its wTradeFlags bit.\n"))
     with open(OUT, "w", encoding="utf-8") as f:
@@ -871,7 +894,7 @@ def main():
     print("wrote", os.path.relpath(OUT))
     print(f"{len(base['grass'])} grass, {len(base['water'])} water, {len(base['fishmaps'])} fishing, {len(base['treemaps'])} "
           f"headbutt, {len(base['rockmaps'])} rock smash maps; {len(nb)} bosses ({len(faithful_only)} faithful teams of their "
-          f"own); {len(area)} area things; all 16 builds checked")
+          f"own); {len(area)} area things; all {len(builds)} builds checked")
 
 
 if __name__ == "__main__":

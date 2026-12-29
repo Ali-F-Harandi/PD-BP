@@ -14,7 +14,7 @@ object GameOptionPatches {
                       val wild: Boolean = false, val evo: Boolean = false,
                       val catchAll: Boolean = false, val fish: Boolean = false,
                       val pin: Boolean = false, val mirage: Boolean = false,
-                      val nick: Boolean = false)
+                      val nick: Boolean = false, val click: Boolean = false)
     fun apply(host: RomOptionPatcher, sites: List<ReusableTms.Site>, text: InstantText.Patch?,
               hm: HmFree.Patch? = null, full: ExpShare.Found? = null,
               cap: LevelCap.Found? = null, level: Int = 0,
@@ -31,11 +31,13 @@ object GameOptionPatches {
               /** MIRAGE ISLAND ([MirageIsland]). */
               mirage: InstantText.Patch? = null,
               /** SKIP NICKNAMES ([SkipNicknames]). */
-              nick: InstantText.Patch? = null): Result {
+              nick: InstantText.Patch? = null,
+              /** TEXT CLICK off ([TextClick]). */
+              clickOff: InstantText.Patch? = null): Result {
         fun writes(items: List<InstantText.Write>) = items.all { host.patch(it.addr, it.expect, it.addr, it.value) }
         val enabled = listOf(sites.isNotEmpty(), text != null, hm != null, full != null, cap != null && level in 1..99,
             beepOff != null, poisonOff != null, run != null, wildOff != null, evo != null, catchAll != null,
-            fish != null, pin != null, mirage != null, nick != null)
+            fish != null, pin != null, mirage != null, nick != null, clickOff != null)
         val groups: List<() -> Boolean> = listOf(
             { sites.all { host.patch(it.at, it.expect, it.branch, it.value) } },
             { writes(text!!.writes) }, { writes(hm!!.writes) }, { writes(full!!.full) },
@@ -52,6 +54,7 @@ object GameOptionPatches {
             { writes(pin!!.writes) },
             { writes(mirage!!.writes) },
             { writes(nick!!.writes) },
+            { writes(clickOff!!.writes) },
         )
         val applied = BooleanArray(groups.size)
         host.unpatch()
@@ -67,6 +70,6 @@ object GameOptionPatches {
             }
         }
         return Result(applied[0], applied[1], applied[2], applied[3], applied[4], applied[5], applied[6], applied[7], applied[8], applied[9], applied[10],
-            applied[11], applied[12], applied[13], applied[14])
+            applied[11], applied[12], applied[13], applied[14], applied[15])
     }
 }

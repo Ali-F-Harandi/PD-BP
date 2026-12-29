@@ -101,6 +101,8 @@ class EditorRomSweepTest {
                     assertEquals(264, g4?.tmMove(328), "$n: TM01")
                     assertTrue(com.pokedaisy.app.companion.data.RomIdentityReader.forPath(p).ndsPlatinumSave(), n)
                 }
+                // v0.8 isn't known yet: turned away.
+                n.startsWith("Pokemon Platinum Reforged (v0.8") -> assertNull(g4, n)
                 n.startsWith("Pokemon Platinum Reforged") -> {
                     assertEquals("platinum-reforged", g4?.family, n)
                     assertEquals(Gen4Layout.PLATINUM, g4?.layout, n)

@@ -42,6 +42,9 @@ counted: `pk_wide_gb_last_torn`). Battles / menus get plain bars in the screen's
 in Yellow - the trainer card too - no glow; black beside the Pokégear's top part), SAVE's prompt and OPTION keep the map (OPTION in the field's last colours).
 docs/DEVELOPMENT.md's "WIDE on the Game Boy".
 
+**Gen 2's Hall of Fame and credits (2026-12-27)**: `gbEnding`, found by the BG map's shape (no addresses): docs/DEVELOPMENT.md's "WIDE on
+the Game Boy". A picture that starts or stops inside the strips fades in there and runs on until it's out of the view.
+
 **EXPAND on Crystal Clear (2026-11-05, GitHub #143)**: all four builds, one `GB_ROMS` row with `GB_CLEAR` set: Crystal's RAM, but a byte of
 attributes per tile id from the tileset's own bank, 256 blocks with no wrap, LZ-compressed blocks (a connected map goes through
 `gbLz`), 5-byte object sprites with no palette. `widecheck` proved it on a sweep of every map, warped to by poking the game's own
@@ -61,7 +64,19 @@ quest-log replay ("Previously on your quest", `PK_WIDE_QUEST_LOG`) is OFF (1x) u
 added to gen_wide_tables.py's REFERENCES (Emerald's / Ruby's are 0). **Replacing the battle background with the
 overworld was tried ten ways and dropped** - the user found none good (see docs/DEVELOPMENT.md's WIDE section); don't
 bring it back without a genuinely different idea.
-Removed NPCs are drawn where last seen, not at home (`rememberObjects`). Unbound's stutter at map borders is the game's
+Removed NPCs are drawn where last seen, not at home (`rememberObjects`).
+**An object just spawned past the edge has someone else's tiles for a frame** (every game: the camera spawns it after AnimateSprites,
+and its own are copied a frame later). `markFresh` in `pk_wide.c` keeps it a ghost until then; don't draw a live object's sprite
+straight from its first snapshot. Seen in SoulGold's Game Corner, 2026-12-26: a crowded room, so a slot is reused at once.
+
+**SoulGold's far-off objects** (`FAR_OBJECTS` in `pk_wide.c`, by build; other games' are unchanged) do more, 2026-12-25: overworld Pokémon
+are drawn (graphicsId 0x4000 + species: the record in `gSpeciesInfo`, its palette at +0x50, NOT the icon palettes 0x2C before it, which look
+nearly right), a removed wanderer walks back home along the way it came (`rememberTrail`; not known until it has been seen at home, so
+right after a resume one can still snap), a one-entry sheet (`relativeFrames`) is indexed (it drew another NPC's picture), and a lamp's palette
+is left out of `measureTint` (it's never darkened). Other expansion hacks likely have the last two bugs too: not checked. Only v1.2.1 was run;
+v1.2's records are derived from the icon table, v1.1.4 has none. `gen_wide_tables.py` drops the rows of ROMs it isn't given, so with only some
+ROMs, rebuild a hack's rows from its HACKS entry.
+Unbound's stutter at map borders is the game's
 own lag (frames dropped by its map loading, headless too), not the app's - see docs/DEVELOPMENT.md's WIDE section.
 
 **Battles are wide** (BG3 is 512 px in VRAM): drawn like a wider PPU, with per-scanline registers from a hook on mGBA's

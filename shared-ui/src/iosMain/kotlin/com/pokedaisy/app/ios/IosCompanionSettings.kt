@@ -213,6 +213,7 @@ internal class IosCompanionSettings(
     override val alwaysCatchSupported get() = playback()?.options?.alwaysCatchSupported == true
     override val easyFishingSupported get() = playback()?.options?.easyFishingSupported == true
     override val mirageIslandSupported get() = playback()?.options?.mirageIslandSupported == true
+    override val textClickSupported get() = playback()?.options?.textClickSupported == true
     override val skipNicknamesSupported get() = playback()?.options?.skipNicknamesSupported == true
     override val fieldPoisonBadge get() = com.pokedaisy.app.companion.NewFeatures.badge(com.pokedaisy.app.companion.NewFeatures.IOS_FIELD_POISON)
     override val battleRetry get() = prefs.battleRetry

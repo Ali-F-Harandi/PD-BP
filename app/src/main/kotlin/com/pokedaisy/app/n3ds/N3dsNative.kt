@@ -174,7 +174,7 @@ object N3dsNative {
     @JvmStatic external fun readMemory(ranges: IntArray): ByteArray?
         /** Percent of real time; 0 = flat out. */
     @JvmStatic external fun setSpeed(percent: Int)
-    /** The sound's gain in thousandths: GAME VOLUME's taper, 0 while muted. */
+    /** The core's own volume slider in thousandths ([n3dsVolume]), 0 while muted. */
     @JvmStatic external fun setVolume(thousandths: Int)
     /** CHEATS: every cheat that's on, its lines joined by newlines (Azahar's engine reads them); empty = none. */
     @JvmStatic external fun setCheats(codes: Array<String>)
@@ -190,3 +190,9 @@ object N3dsNative {
      * Pokemon X field is `DllField`, its party `DllPokeList`). Null without a game; blocks a frame at most. */
     @JvmStatic external fun modules(root: Int): String?
 }
+
+/**
+ * What [N3dsNative.setVolume] takes for the amplitude [gain] (GameVolume's, already an audio taper): Azahar cubes its
+ * slider (DspInterface::OutputCallback), so it gets the cube root. Sent as it was, a GAME VOLUME of 45 played at 0.8%.
+ */
+internal fun n3dsVolume(gain: Float): Int = Math.round(Math.cbrt(gain.coerceIn(0f, 1f).toDouble()) * 1000).toInt()

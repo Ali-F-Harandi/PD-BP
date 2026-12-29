@@ -33,10 +33,10 @@ Any GBA, Game Boy or DS game plays in PokeDaisy. "Supported" is about the compan
 - Pokémon Gold and Silver: the USA / Europe releases and the German, French, Italian and Spanish ones (Goldene Edition and Silberne Edition, Version Or and Version Argent, Versione Oro and Versione Argento, Edición Oro and Edición Plata), drawn in the game's own look. A German, French, Italian or Spanish copy shows its own names and Pokédex text.
 - Pokémon Crystal: the USA release, the USA / Europe revision 1, the Australian one and the German, French, Italian and Spanish ones (Kristall, Version Cristal, Versione Cristallo, Edición Cristal), drawn in the game's own look. A German, French, Italian or Spanish copy shows its own names and Pokédex text.
 - Pokémon Crystal Legacy: version 1.3.1, drawn in the game's own look, with its own moves, items, trainers, wild Pokémon, coloured party icons and maps. Make it from your Crystal (the USA release or revision 1) with `PATCH A ROM` and the release's matching patch. A save from the original Crystal starts, but its bag comes out wrong, so start a new game.
-- Pokémon Ambrosia: versions 3.2.0, 3.2.1 and 3.2.2, built on Crystal with 253 Pokémon of its own choosing, drawn in the game's own look, with its own Pokédex, moves, items, types and maps, and its walking Pokémon as the party's icons. Its release is an IPS patch for your Crystal (the USA release or revision 1), which `PATCH A ROM` doesn't read: patch it with another tool first. Start a new game: a save from the original Crystal doesn't load correctly in it. A 3.2.0 save keeps working when you move to 3.2.1.
+- Pokémon Ambrosia: versions 3.2.0, 3.2.1 and 3.2.2 (both files released under that number), built on Crystal with 253 Pokémon of its own choosing, drawn in the game's own look, with its own Pokédex, moves, items, types and maps, and its walking Pokémon as the party's icons. Its release is an IPS patch for your Crystal (the USA release or revision 1), which `PATCH A ROM` doesn't read: patch it with another tool first. Start a new game: a save from the original Crystal doesn't load correctly in it. A 3.2.0 save keeps working when you move to 3.2.1.
 - Pokémon Crystal Clear, the open world hack of Crystal: versions 2.5.11 and 2.6.0, each in its Standard Colors and its Color Filter build, drawn in the game's own look.
 - Pokémon Prism, built on Crystal with regions of its own: version 0.95 build 254 (Hotfix 5), drawn in the game's own look, with its own Pokédex.
-- Polished Crystal: versions 3.2.0 to 3.2.3, each in its normal and its faithful build (and their debug builds), drawn in the game's own look, with its own Pokédex. The faithful builds keep the original types and moves, and the companion shows them that way.
+- Polished Crystal: versions 3.2.0 to 3.2.3 and 3.3.0, each in its normal and its faithful build (and their debug builds), drawn in the game's own look, with its own Pokédex. The faithful builds keep the original types and moves, and the companion shows them that way. Version 3.3.0 does not open a save from 3.2 as it is: update the save with the hack's own save patcher first.
 
 <!-- end of games gameboy -->
 
@@ -200,6 +200,8 @@ That's why the version matters:
 
 - If you patched a hack yourself, make sure you used the right patch on the right base ROM (most hacks want a clean, unmodified US FireRed or Emerald). [Patch a ROM hack](library.md#patch-a-rom-hack) finds the right base ROM by itself.
 - If the hack has a newer version than the one listed, it may not be recognised until it's added. [Best effort](#best-effort-for-games-pokedaisy-doesnt-know) may still read it.
+
+A DS game can be dumped from the same cartridge in more than one way, so two good files of one game can have different checksums. PokeDaisy knows those by the game inside them, and both get the companion.
 
 ## Check your ROM before you play
 

@@ -27,12 +27,14 @@ class AreaMarkersTest {
         hiddenFlagBase: Int = -1,
         hiddenIdWide: Boolean = false,
         groundBalls: Boolean = false,
+        hiddenPacked: Boolean = false,
         script: IntArray? = null,
     ) {
         val bytes = ByteArray(0x10000)
         val tables = AreaMapTables(
             mapGroups = BASE + 0x100, mapGroupSizes = listOf(1), primaryTiles = 512, primaryMetatiles = 512, primaryPalettes = 6,
             itemBallScript = itemBallScript, hiddenFlagBase = hiddenFlagBase, hiddenIdWide = hiddenIdWide, groundBalls = groundBalls,
+            hiddenPacked = hiddenPacked,
         )
         val read: (Long, Int) -> ByteArray = { a, n -> bytes.copyOfRange((a - BASE).toInt(), (a - BASE).toInt() + n) }
 
@@ -116,6 +118,15 @@ class AreaMarkersTest {
     @Test fun `hidden item, Emerald packing`() {
         val r = FakeRom(bgs = listOf(Bg(2, 3, 7, 0x0014_0044)), hiddenFlagBase = 500, hiddenIdWide = true)
         assertEquals(listOf(Marker(Kind.HIDDEN, 2, 3, 0x44, 520)), r.markers())
+    }
+
+    /** SoulGold's word: item 0x8F, id 2, one of them (its first map's own). */
+    @Test fun `hidden item, SoulGold's bit fields`() {
+        fun at(word: Long) = FakeRom(bgs = listOf(Bg(2, 3, 7, word)), hiddenFlagBase = 500, hiddenPacked = true).markers()
+        assertEquals(listOf(Marker(Kind.HIDDEN, 2, 3, 0x8F, 502)), at(0x0100_108F))
+        assertEquals(listOf(Marker(Kind.HIDDEN, 2, 3, 0x7FF, 500 + 0x1FFF)), at(0x01FF_FFFF))
+        // No quantity: a word that isn't packed that way (Emerald's item 0x44, id 0x14) says nothing rather than a wrong item.
+        assertTrue(at(0x0014_0044).isEmpty())
     }
 
     @Test fun `wide id reads past the first byte`() {

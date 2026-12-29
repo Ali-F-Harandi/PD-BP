@@ -523,6 +523,7 @@ struct pd_ffm_gb {
 #define CRYSTAL(sha, play, spin) { sha, GBM_CRYSTAL, play, spin, 0xC101 }
 #define GOLD(sha, play, spin) { sha, GBM_CRYSTAL, play, spin, 0xC001 }
 #define POLISHED(sha, play, spin) { sha, GBM_POLISHED, play, spin, 0xCB7F }
+#define POLISHED_V330(sha, play, spin) { sha, GBM_POLISHED, play, spin, 0xC2F5 }
 /* Gen1Music.kt's carts, keep in step. */
 static const struct pd_ffm_gb GB_SONGS[] = {
     GEN1("cc7d03262ebfaf2f06772c1a480c7d9d5f4a38e1", 0x2211, 0x1757), // Yellow
@@ -585,6 +586,10 @@ static const struct pd_ffm_gb GB_SONGS[] = {
     POLISHED("c4bd263e58325c6c04c34462c1b4a37fba085e9c", 0x3941, 0x21FC), // 3.2.1 faithful debug
     POLISHED("772858dd5a3e66dea4454d5f83b48c83d732ca69", 0x3959, 0x21FC), // 3.2.2 faithful debug
     POLISHED("b5393eb27fec51970cc9186f36c34e94494bfd39", 0x3959, 0x21FC), // 3.2.3 faithful debug
+    POLISHED_V330("fd653cd1cef00c167c58b61b90bf8944ce02dfa1", 0x399F, 0x21D9), // 3.3.0
+    POLISHED_V330("5784cacac6374bd09fbcc66ac62d6f4d39d00f15", 0x399F, 0x21D9), // 3.3.0 debug
+    POLISHED_V330("0c79305c4c9f2ac7c1f7cd7ecdeaad0c58402d15", 0x3991, 0x21CB), // 3.3.0 faithful
+    POLISHED_V330("d40c0ff58d2a3327cc0253fcd6c7f36365cfd9c7", 0x3991, 0x21CB), // 3.3.0 faithful debug
 };
 
 const struct pd_ffm_gb* pd_ffm_gb_tables(const char* sha1) {

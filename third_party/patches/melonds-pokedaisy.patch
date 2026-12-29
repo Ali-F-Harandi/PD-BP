@@ -85,10 +85,10 @@ index fd5ad820..029c06be 100644
  
      std::unique_ptr<GPU2D::Renderer2D> GPU2D_Renderer = nullptr;
 diff --git a/src/GPU3D.cpp b/src/GPU3D.cpp
-index 1204741d..f7d4f21d 100644
+index 1204741..b2b82c1 100644
 --- a/src/GPU3D.cpp
 +++ b/src/GPU3D.cpp
-@@ -187,6 +187,10 @@ void GPU3D::ResetRenderingState() noexcept
+@@ -187,10 +187,16 @@ void GPU3D::ResetRenderingState() noexcept
  
  void GPU3D::Reset() noexcept
  {
@@ -99,7 +99,13 @@ index 1204741d..f7d4f21d 100644
      CmdFIFO.Clear();
      CmdPIPE.Clear();
  
-@@ -510,11 +514,19 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
+     CmdStallQueue.Clear();
++    CmdStallMore.clear();   // PokeDaisy
++    CmdStallMoreRead = 0;
+ 
+     ZeroDotWLimit = 0xFFFFFF;
+ 
+@@ -510,11 +516,19 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
          CurPolygonRAM = &PolygonRAM[CurRAMBank ? 2048 : 0];
      }
  
@@ -121,7 +127,29 @@ index 1204741d..f7d4f21d 100644
              u32 index = p ? (p - &PolygonRAM[0]) : UINT32_MAX;
  
              file->Var32(&index);
-@@ -942,6 +954,11 @@ int ClipPolygon(GPU3D& gpu, Vertex* vertices, int nverts, int clipstart)
+@@ -555,6 +569,21 @@ void GPU3D::DoSavestate(Savestate* file) noexcept
+     file->Var32(&CurPolygonAttr);
+     file->Var32(&TexParam);
+     file->Var32(&TexPalette);
++
++    // PokeDaisy: a section of its own, only when there are some, so every other state is melonDS's as it was
++    if (!file->Saving)
++    {
++        CmdStallMore.clear();
++        CmdStallMoreRead = 0;
++    }
++    if (file->Saving ? !CmdStallMore.empty() : file->HasSection("PKGX"))
++    {
++        u32 more = (u32)(CmdStallMore.size() - CmdStallMoreRead);
++        file->Section("PKGX");
++        file->Var32(&more);
++        if (!file->Saving) CmdStallMore.resize(std::min<u32>(more, 0x10000));
++        file->VarArray(CmdStallMore.data() + CmdStallMoreRead, (u32)(CmdStallMore.size() - CmdStallMoreRead) * sizeof(CmdFIFOEntry));
++    }
+     RenderFrameIdentical = false;
+     if (softRenderer && softRenderer->IsThreaded())
+     {
+@@ -942,6 +971,11 @@ int ClipPolygon(GPU3D& gpu, Vertex* vertices, int nverts, int clipstart)
      return nverts;
  }
  
@@ -133,7 +161,7 @@ index 1204741d..f7d4f21d 100644
  bool ClipCoordsEqual(Vertex* a, Vertex* b)
  {
      return a->Position[0] == b->Position[0] &&
-@@ -1081,6 +1098,10 @@ void GPU3D::SubmitPolygon() noexcept
+@@ -1081,6 +1115,10 @@ void GPU3D::SubmitPolygon() noexcept
          // TODO
      }
  
@@ -144,7 +172,7 @@ index 1204741d..f7d4f21d 100644
      // clipping
  
      nverts = ClipPolygon<true>(*this, clippedvertices, nverts, clipstart);
-@@ -1365,6 +1386,12 @@ void GPU3D::SubmitVertex() noexcept
+@@ -1365,6 +1403,12 @@ void GPU3D::SubmitVertex() noexcept
      vertextrans->Position[1] = (vertex[0]*ClipMatrix[1] + vertex[1]*ClipMatrix[5] + vertex[2]*ClipMatrix[9] + vertex[3]*ClipMatrix[13]) >> 12;
      vertextrans->Position[2] = (vertex[0]*ClipMatrix[2] + vertex[1]*ClipMatrix[6] + vertex[2]*ClipMatrix[10] + vertex[3]*ClipMatrix[14]) >> 12;
      vertextrans->Position[3] = (vertex[0]*ClipMatrix[3] + vertex[1]*ClipMatrix[7] + vertex[2]*ClipMatrix[11] + vertex[3]*ClipMatrix[15]) >> 12;
@@ -157,7 +185,7 @@ index 1204741d..f7d4f21d 100644
  
      // this probably shouldn't be.
      // the way color is handled during clipping needs investigation. TODO
-@@ -1552,6 +1579,7 @@ void GPU3D::BoxTest(const u32* params) noexcept
+@@ -1552,6 +1596,7 @@ void GPU3D::BoxTest(const u32* params) noexcept
      Vertex cube[8];
      Vertex face[10];
      int res;
@@ -165,7 +193,7 @@ index 1204741d..f7d4f21d 100644
  
      AddCycles(254);
      GXStat &= ~(1<<1);
-@@ -1587,8 +1615,15 @@ void GPU3D::BoxTest(const u32* params) noexcept
+@@ -1587,8 +1632,15 @@ void GPU3D::BoxTest(const u32* params) noexcept
          cube[i].Position[1] = ((s64)x*ClipMatrix[1] + (s64)y*ClipMatrix[5] + (s64)z*ClipMatrix[9] + (s64)0x1000*ClipMatrix[13]) >> 12;
          cube[i].Position[2] = ((s64)x*ClipMatrix[2] + (s64)y*ClipMatrix[6] + (s64)z*ClipMatrix[10] + (s64)0x1000*ClipMatrix[14]) >> 12;
          cube[i].Position[3] = ((s64)x*ClipMatrix[3] + (s64)y*ClipMatrix[7] + (s64)z*ClipMatrix[11] + (s64)0x1000*ClipMatrix[15]) >> 12;
@@ -181,7 +209,7 @@ index 1204741d..f7d4f21d 100644
      // front face (-Z)
      face[0] = cube[0]; face[1] = cube[1]; face[2] = cube[2]; face[3] = cube[3];
      res = ClipPolygon<false>(*this, face, 4, 0);
-@@ -1642,6 +1677,14 @@ void GPU3D::BoxTest(const u32* params) noexcept
+@@ -1642,6 +1694,14 @@ void GPU3D::BoxTest(const u32* params) noexcept
          GXStat |= (1<<1);
          return;
      }
@@ -196,7 +224,53 @@ index 1204741d..f7d4f21d 100644
  }
  
  void GPU3D::PosTest() noexcept
-@@ -1752,6 +1795,17 @@ GPU3D::CmdFIFOEntry GPU3D::CmdFIFORead() noexcept
+@@ -1680,6 +1740,27 @@ void GPU3D::VecTest(u32 param) noexcept
+ 
+ 
+ 
++void GPU3D::CmdStallWrite(const CmdFIFOEntry& entry) noexcept
++{
++    if (CmdStallQueue.IsFull()) CmdStallMore.push_back(entry);
++    else                        CmdStallQueue.Write(entry);
++}
++
++GPU3D::CmdFIFOEntry GPU3D::CmdStallRead() noexcept
++{
++    CmdFIFOEntry ret = CmdStallQueue.Read();
++    if (!CmdStallMore.empty())
++    {
++        CmdStallQueue.Write(CmdStallMore[CmdStallMoreRead++]);
++        if (CmdStallMoreRead == CmdStallMore.size())
++        {
++            CmdStallMore.clear();
++            CmdStallMoreRead = 0;
++        }
++    }
++    return ret;
++}
++
+ void GPU3D::CmdFIFOWrite(const CmdFIFOEntry& entry) noexcept
+ {
+     if (CmdFIFO.IsEmpty() && !CmdPIPE.IsFull())
+@@ -1694,7 +1775,7 @@ void GPU3D::CmdFIFOWrite(const CmdFIFOEntry& entry) noexcept
+             // worst case is if a STMxx opcode causes this, which is why our stall queue
+             // has 64 entries. this is less complicated than trying to make STMxx stall-able.
+ 
+-            CmdStallQueue.Write(entry);
++            CmdStallWrite(entry);   // PokeDaisy
+             NDS.GXFIFOStall();
+             return;
+         }
+@@ -1734,7 +1815,7 @@ GPU3D::CmdFIFOEntry GPU3D::CmdFIFORead() noexcept
+             while (!CmdStallQueue.IsEmpty())
+             {
+                 if (CmdFIFO.IsFull()) break;
+-                CmdFIFOEntry entry = CmdStallQueue.Read();
++                CmdFIFOEntry entry = CmdStallRead();   // PokeDaisy
+                 CmdFIFOWrite(entry);
+             }
+ 
+@@ -1752,6 +1833,17 @@ GPU3D::CmdFIFOEntry GPU3D::CmdFIFORead() noexcept
  void GPU3D::ExecuteCommand() noexcept
  {
      CmdFIFOEntry entry = CmdFIFORead();
@@ -214,7 +288,17 @@ index 1204741d..f7d4f21d 100644
  
      //printf("FIFO: processing %02X %08X. Levels: FIFO=%d, PIPE=%d\n", entry.Command, entry.Param, CmdFIFO->Level(), CmdPIPE->Level());
  
-@@ -2458,6 +2512,9 @@ bool YSort(Polygon* a, Polygon* b)
+@@ -2081,6 +2173,9 @@ void GPU3D::ExecuteCommand() noexcept
+             VertexPipelineCmdDelayed4();
+             FlushRequest = 1;
+             FlushAttributes = entry.Param & 0x3;
++            // PokeDaisy: no game ends its frame inside a command: a leftover is from a state made after entries were lost
++            // (CmdStallMore), and would keep every matrix a word off for good
++            ExecParamCount = 0;
+             CycleCount = 325;
+             // probably safe to just reset all pipelines
+             // but needs checked
+@@ -2458,6 +2553,9 @@ bool YSort(Polygon* a, Polygon* b)
  
  void GPU3D::VBlank() noexcept
  {
@@ -224,7 +308,7 @@ index 1204741d..f7d4f21d 100644
      if (GeometryEnabled)
      {
          if (RenderingEnabled)
-@@ -2516,10 +2573,21 @@ void GPU3D::VBlank() noexcept
+@@ -2516,10 +2614,21 @@ void GPU3D::VBlank() noexcept
  
              RenderClearAttr1 = ClearAttr1;
              RenderClearAttr2 = ClearAttr2;
@@ -246,7 +330,7 @@ index 1204741d..f7d4f21d 100644
              CurRAMBank = CurRAMBank?0:1;
              CurVertexRAM = &VertexRAM[CurRAMBank ? 6144 : 0];
              CurPolygonRAM = &PolygonRAM[CurRAMBank ? 2048 : 0];
-@@ -2529,12 +2597,19 @@ void GPU3D::VBlank() noexcept
+@@ -2529,12 +2638,19 @@ void GPU3D::VBlank() noexcept
              NumOpaquePolygons = 0;
  
              FlushRequest = 0;
@@ -267,10 +351,32 @@ index 1204741d..f7d4f21d 100644
  }
  
 diff --git a/src/GPU3D.h b/src/GPU3D.h
-index 08c2208c..9e404e93 100644
+index 08c2208..48a2701 100644
 --- a/src/GPU3D.h
 +++ b/src/GPU3D.h
-@@ -327,6 +327,56 @@ public:
+@@ -20,6 +20,7 @@
+ #define GPU3D_H
+ 
+ #include <array>
++#include <vector>
+ #include <memory>
+ 
+ #include "Savestate.h"
+@@ -196,6 +197,13 @@ public:
+     FIFO<CmdFIFOEntry, 4> CmdPIPE {};
+ 
+     FIFO<CmdFIFOEntry, 64> CmdStallQueue {};
++    // PokeDaisy: the entries past CmdStallQueue's 64, only there while it's full. The JIT stops for a full FIFO at the end of
++    // its block, and a game's drawing loop can write more than 64 by then (Black 2's evolution): the ones dropped left half a
++    // command in ExecParams, every matrix after it was a word off, and nothing 3D was drawn again.
++    std::vector<CmdFIFOEntry> CmdStallMore {};
++    size_t CmdStallMoreRead = 0;
++    void CmdStallWrite(const CmdFIFOEntry& entry) noexcept;
++    CmdFIFOEntry CmdStallRead() noexcept;
+ 
+     u32 ZeroDotWLimit = 0xFFFFFF;
+ 
+@@ -327,6 +335,56 @@ public:
      u32 FlushRequest = 0;
      u32 FlushAttributes = 0;
      u32 ScrolledLine[256]; // not part of the hardware state, don't serialize
@@ -2330,3 +2436,27 @@ index 2f8afcba1..ec2556bd5 100644
      if (bgcnt & 0x0080)
      {
          // 256-color
+diff --git a/src/Savestate.h b/src/Savestate.h
+index f046e43..87a89b8 100644
+--- a/src/Savestate.h
++++ b/src/Savestate.h
+@@ -52,6 +52,19 @@ public:
+     u32 CurSection;
+ 
+     void Section(const char* magic);
++    // PokeDaisy: whether the state being loaded has this section (Section on one it lacks fails the load). Not FindSection,
++    // which logs an error for a missing one
++    bool HasSection(const char* magic) const
++    {
++        if (Saving) return false;
++        for (u32 offset = 0x10, length = 0; buffer_length >= 16 && offset <= buffer_length - 16; offset += length)
++        {
++            if (memcmp(buffer + offset, magic, 4) == 0) return true;
++            memcpy(&length, buffer + offset + 4, sizeof(length));
++            if (length < 16 || length > buffer_length - offset) break;
++        }
++        return false;
++    }
+ 
+     void Var8(u8* var)
+     {

@@ -54,8 +54,10 @@ class Gen2MusicTest {
         assertEquals(0xC1A6, Gen1Music.forSha1(TelemetrySampler.GOLD_SHA1)!!.effectChannels.alarm)
         // A hack's alarm isn't looked up; its channels are the engine's.
         assertEquals(0, Gen1Music.forSha1(TelemetrySampler.CRYSTAL_LEGACY_V1_3_1_SHA1)!!.effectChannels.alarm)
-        val polished = Gen1Music.forSha1(TelemetrySampler.POLISHED_CRYSTAL_SHA1S.first())!!.effectChannels
+        val polished = Gen1Music.forSha1(TelemetrySampler.POLISHED_CRYSTAL_V3_2_3_SHA1)!!.effectChannels
         assertEquals(0xCB86 + 4 * 0x24 to 0x24, polished.flags to polished.stride)
+        val v330 = Gen1Music.forSha1(TelemetrySampler.POLISHED_CRYSTAL_V3_3_0_SHA1)!!.effectChannels
+        assertEquals(0xC2FC + 4 * 0x24 to 0x24, v330.flags to v330.stride)
         // Gen 1: wChannelSoundIDs' CHAN5-8.
         val red = Gen1Music.forSha1(TelemetrySampler.RED_SHA1)!!.effectChannels
         assertEquals(listOf(0xC02A, 1, 0xFF, 0), listOf(red.flags, red.stride, red.mask, red.alarm))

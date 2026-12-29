@@ -581,7 +581,7 @@ The gaps against the GBA games and the order of work are in `docs/plans/3ds-ds-p
   queue every pipeline it knew at once. On the Thor and the RP Duo the driver then ran out of memory maps (a process has
   65,530) within about a second, and the next allocation anywhere ended the app: `abort` in libc++ or Adreno's compiler,
   `__dynamic_cast` under the driver's own `bad_alloc`, null addresses in `vulkan.adreno.so`. Now the rest are left for the
-  draws that need them once 49,000 maps are in use or the driver answers out of memory, pipelines are made by the call
+  draws that need them once 49,000 maps (32,000 since 1.7.3 beta 4) are in use or the driver answers out of memory, pipelines are made by the call
   that returns its result (building the exception was itself what aborted), and a start that died building leaves a mark:
   the next eight build nothing ahead. Azahar RF's own flag for that ended the game at every later start, for a question
   its frontend asks and ours doesn't.

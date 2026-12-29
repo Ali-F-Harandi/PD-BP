@@ -2109,7 +2109,11 @@ void DsCompanionUi::activate_setting(){
     error="Change these in the host menu: START + SELECT";return;
   }
   if(setting==DsCore){
+#ifdef __linux__ // the Linux packages carry DSperate and melonDS: the host's DS CORE row picks
+    error="Change these in the host menu: START + SELECT";return;
+#else
     error="This desktop build plays DS games on melonDS";return;
+#endif
   }
   if(setting==Hud){
     frame.overlay=PD_OVERLAY_HUD;

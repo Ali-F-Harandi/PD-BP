@@ -98,8 +98,9 @@ keyboard (`SEARCH`) and its messages stay sideways.
 ## Controls
 
 The Joy-Con and the Pro Controller work as the game's buttons, with the companion and the menus on the same keys as the
-Linux version (see [Linux: controls](linux-install.md)). Press `+` and `-` together for PokeDaisy's own menu. The
-HOME button leaves to the console's menu as in every program. The game list's SEARCH opens the console's own keyboard.
+Linux version (see [Linux: controls](linux-install.md)). Press `+` and `-` together for PokeDaisy's own menu. A
+DS game opens its own menu with `X`; `+` is its START, which doesn't open it. The HOME button leaves to the console's
+menu as in every program. The game list's SEARCH opens the console's own keyboard.
 
 ## Helping us test
 

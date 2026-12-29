@@ -170,11 +170,81 @@ class PolishedCrystalDecodeTest {
     }
 
     @Test
-    fun `detected by SHA-1, all sixteen builds`() {
-        assertEquals(16, TelemetrySampler.POLISHED_CRYSTAL_SHA1S.size)
+    fun `detected by SHA-1, all twenty builds`() {
+        assertEquals(20, TelemetrySampler.POLISHED_CRYSTAL_SHA1S.size)
         for (sha in TelemetrySampler.POLISHED_CRYSTAL_SHA1S) {
             assertTrue(sha in TelemetrySampler.SUPPORTED_GB_SHA1S)
             assertEquals("Pokémon Polished Crystal", com.pokedaisy.app.GameTitles.BY_SHA1[sha])
+            // Its own config: 3.3.0's RAM or 3.2.x's, the faithful builds' tables or the normal ones.
+            val cfg = polishedCrystalConfigFor(sha)
+            assertEquals(sha, sha in TelemetrySampler.POLISHED_CRYSTAL_V3_3_0_SHA1S, cfg.battleMon == 0xC745L)
+            assertEquals(sha, sha in TelemetrySampler.POLISHED_CRYSTAL_FAITHFUL_SHA1S, cfg.polishedFaithful)
+            assertTrue(sha, cfg.pokedex != null)
+        }
+    }
+
+    // 3.3.0: the same save, converted for it (its README), in the normal and the faithful build.
+    private val v330 = GEN2_POLISHED_CRYSTAL_V330
+    private val v330Faithful = GEN2_POLISHED_CRYSTAL_V330.copy(polishedFaithful = true)
+
+    @Test
+    fun `3_3_0 - party, money, bag and its renumbered map`() {
+        for ((fixture, cfg) in listOf("polished_crystal_3_3_0" to v330, "polished_crystal_3_3_0_faithful" to v330Faithful)) {
+            val t = read(fixture, cfg)
+            assertFalse(fixture, t.inBattle)
+            assertEquals(fixture, listOf("Cyndaquil", "Pidgey"), t.party.map { it.nickname })
+            assertEquals(listOf(13 to 19, 3 to 15), t.party.map { it.hp to it.maxHp })
+            assertEquals(3000L, t.money)
+            assertEquals(listOf("Potion" to 1, "Poké Ball" to 3), t.items.map { itemName(it.itemId) to it.quantity })
+            assertEquals(24 to 1, t.mapGroup to t.mapNum)
+            assertEquals("Route 29", lookupLocation(t.regionMapSectionId).mapSecName)
+        }
+    }
+
+    @Test
+    fun `3_3_0 - wild and trainer battles`() {
+        val wild = read("polished_crystal_3_3_0_battle", v330)
+        assertTrue(wild.inBattle)
+        val me = wild.battleMons[BATTLE_POS_PLAYER_LEFT]
+        assertEquals(Triple("Cyndaquil", 5, 13 to 19), Triple(speciesName(me.species), me.level, me.hp to me.maxHp))
+        assertEquals(listOf("Tackle", "Leer"), me.moves.filter { it != 0 }.map { lookupMove(it).name })
+        val foe = wild.battleMons[BATTLE_POS_OPPONENT_LEFT]
+        assertEquals("Rattata" to 2, speciesName(foe.species) to foe.level)
+        val t = read("polished_crystal_3_3_0_trainer", v330)
+        assertEquals(listOf("Natu" to 10, "Hoothoot" to 11, "Pidgeotto" to 13), t.enemyParty.map { speciesName(it.species) to it.level })
+        assertEquals(0, t.enemyActive)
+        // The first leader's team, as its GUIDE data has it.
+        val team = PolishedCrystalV330World.party(PolishedCrystalV330World.trainer("FALKNER"), t.progress)
+        assertEquals(t.enemyParty.map { it.species to it.level }, team.map { it.species to it.level })
+        assertEquals(t.enemyParty.map { m -> m.moves.filter { it != 0 } }, team.map { it.moves })
+    }
+
+    @Test
+    fun `3_3_0 - battle menus and the party's`() {
+        fun r(f: String) = FixtureMemoryReader.load("polished_crystal_3_3_0$f")
+        assertEquals(BATTLE_INPUT_MOVE_SELECT to 1, readGen2BattleInput(r("_battle"), v330))
+        assertEquals(BATTLE_INPUT_ACTION_SELECT to 3, readGen2BattleInput(r("_battle_menu"), v330))
+        assertEquals(BATTLE_INPUT_ACTION_SELECT to 0, readGen2BattleInput(r("_trainer"), v330))
+        assertEquals(BATTLE_INPUT_PARTY_OPEN to GB_PARTY_CANCEL, readGen2BattleInput(r("_battle_party"), v330))
+        assertEquals(BATTLE_INPUT_NONE to -1, readGen2BattleInput(r(""), v330))
+        assertEquals(GbPartyMenu(submenu = false, cursor = GB_PARTY_CANCEL), readGen2PartyMenu(r("_battle_party"), v330))
+        assertEquals(GbPartyMenu(submenu = true, cursor = 1), readGen2PartyMenu(r("_battle_switch_menu"), v330))
+    }
+
+    @Test
+    fun `3_3_0 - its types, moves, items and places over 3_2_x's`() {
+        activeGame = GameKind.POLISHED_CRYSTAL
+        try {
+            activeGen2 = v330
+            assertEquals(SpeciesTypes(9, 9), activeSpeciesTypeData.getValue(78))
+            assertEquals("Fairy Feather", itemName(138).replace("yF", "y F"))
+            assertEquals("Underground Path", activeMapSecData.getValue(83).name)
+            assertEquals(11, lookupMove(74).type)
+            activeGen2 = v330Faithful
+            assertEquals(SpeciesTypes(9, 9), activeSpeciesTypeData.getValue(58))
+            assertEquals(35, lookupMove(83).power)
+        } finally {
+            activeGen2 = GEN2_POLISHED_CRYSTAL
         }
     }
 }

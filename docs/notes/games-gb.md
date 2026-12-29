@@ -164,7 +164,8 @@ new address in the release's bytes. Its own 253 species (dex number = id, EGG 0x
 CANCEL or cursor tile (`Gen2Config.partyGrid`, `GbPartySwitch.grid`) and a four-item SWITCH menu. No GUIDE, BOXES or bag USE (renumbered items).
 v3.2.0 (`GEN2_AMBROSIA_V3_2_0`): its tag builds it byte for byte and shares 3.2.1's WRAM and bank 0, so a new build is mostly ROMX
 moves: diff the two tags' .sym, then check each table the companion reads (`gen_gen2_tables.py ambrosia_v3_2_0 --base`). v3.2.2 (2026-12-20) was
-mapped without source: the old and new cart aligned bank by bank, the same RAM, a few tables moved. docs/DEVELOPMENT.md.
+mapped without source: the old and new cart aligned bank by bank, the same RAM, a few tables moved. Its release was replaced under the
+same number (`AMBROSIA_V3_2_2_ALT1_SHA1`, 3.2.2's config): a "not supported" report can be a file we don't have, ask for the SHA-1. docs/DEVELOPMENT.md.
 
 **Gold / Silver (2026-10-15)**: `GameKind.GOLD` / `.SILVER` (`isGoldSilver`, both in `isGen2` with the Crystal family),
 `GEN2_GOLD` / `GEN2_SILVER` - pret/pokegold's RAM (wBattleMon / wCurOTMon / wCurBattleMon in bank 0), Crystal's structs, menus and
@@ -192,6 +193,12 @@ data, `gen_polished_crystal_guide.py`, every build checked; `readGen2Telemetry` 
 trade flags as banks 0x10000+ / 0x20000+ and the clock as var 0x10000). Its controls were run through the real controller headless:
 the Game Boy battle menus drop presses as they open and after a cursor move, so every Game Boy pick (FIGHT / BAG / RUN / a move) now
 steers on the menu read each frame (`driveGbPickLocked`, `GbPartySwitch.battleMenu`) - docs/DEVELOPMENT.md's Polished section.
+Its evening has no list of its own: each encounter rolls Random < 0x99 for the day's, else the night's (GetTimeOfDayNotEve, 0C:469B in
+3.2.x), so HERE shows both weighted. MiniIconPointers starts at species 1, PokemonPalettes at 0 (`icon_gen2`).
+**3.3.0 (2026-12-28, 4 builds, `GEN2_POLISHED_CRYSTAL_V330`)** isn't 3.2.x with new tables: WRAM bank 0 moved (bank 1 didn't), some
+maps were renumbered (own landmarks and GUIDE world), 0x39 cosmetic forms, and its compressed text and its LZ (pictures, maps) are coded anew. A check for
+"is it Polished" goes by `GameKind` / `cfg->gb->polished`, never by one config or `pd_gb_polished`. The generators' 3.3.0 mode needs only
+the 3.3.0 releases, and leaves the 3.2.x files alone. A 3.2.x save doesn't load in it until the author's web patcher converts it.
 
 **GUIDE on Yellow, Red, Blue and Crystal (2026-10-27, a player's request)**: HERE + NEXT BOSS + the generated WHERE IS over
 `GuideWorld`, like Polished Crystal. Gen 1: `scripts/gen_gen1_guide.py` reads pokeyellow / pokered's builds through their .sym

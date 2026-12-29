@@ -332,6 +332,10 @@ class Prefs(
     var mirageIsland: Boolean
         get() = p.getBoolean("mirage_island", false)
         set(v) = p.edit().putBoolean("mirage_island", v).apply()
+    /** TEXT CLICK (SOUND): the game's click as a dialogue turns its page (ON), or not (TextClick.kt). */
+    var textClick: Boolean
+        get() = p.getBoolean("text_click", true)
+        set(v) = p.edit().putBoolean("text_click", v).apply()
     /** SKIP NICKNAMES: "Give a nickname?" is answered with NO, unseen (SkipNicknames.kt). Off. */
     var skipNicknames: Boolean
         get() = p.getBoolean("skip_nicknames", false)

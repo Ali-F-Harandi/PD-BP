@@ -48,6 +48,13 @@ class N3dsSpeedTest {
         assertEquals(300, N3dsSpeed.wanted(true, false, false, true, BATTLE_INPUT_BUSY, Scene.BATTLE, 100, 300, battle = 200))
     }
 
+    @Test fun speedOnScreen() {
+        assertEquals(1f, N3dsSpeed.shown(at(ffOn = false), 1000))
+        assertEquals(0.5f, N3dsSpeed.shown(at(slow = true), 1000))
+        assertEquals(1.5f, N3dsSpeed.shown(150, 1000))
+        assertEquals(Float.POSITIVE_INFINITY, N3dsSpeed.shown(1000, 1000))
+    }
+
     @Test fun slowMotionWins() {
         assertEquals(N3dsSpeed.SLOW_PERCENT, at(slow = true))
         assertEquals(N3dsSpeed.SLOW_PERCENT, at(ffOn = false, slow = true))

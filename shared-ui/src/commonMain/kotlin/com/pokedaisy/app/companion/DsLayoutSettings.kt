@@ -27,6 +27,14 @@ enum class DsLayout(val id: Int, val label: String, val subtitle: String) {
      * float the touch screen in by itself there, so it keeps it small in the corner (PICTURE IN PICTURE). */
     fun forGame(followed: Boolean) = if (this == ONE_SCREEN && !followed) PICTURE_IN_PICTURE else this
 
+    /** What this layout is right now: a menu screen ([menu]) has something to say on both screens, so they go side by side,
+     * and what the player walks with on the touch screen ([beside]: the Dowsing Machine) stays in the corner meanwhile. */
+    fun shown(menu: Boolean, beside: Boolean) = when {
+        menu && floats -> SIDE_BY_SIDE
+        beside && this == ONE_SCREEN -> PICTURE_IN_PICTURE
+        else -> this
+    }
+
     companion object {
         fun of(id: Int) = entries.firstOrNull { it.id == id } ?: ONE_SCREEN
 

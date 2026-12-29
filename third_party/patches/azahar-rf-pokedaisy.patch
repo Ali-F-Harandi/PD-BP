@@ -1140,10 +1140,10 @@ index 1e82f87..5fb02fc 100644
          }
 diff --git a/src/video_core/renderer_vulkan/pk_ahead.h b/src/video_core/renderer_vulkan/pk_ahead.h
 new file mode 100644
-index 0000000..04d82c5
+index 0000000..6823281
 --- /dev/null
 +++ b/src/video_core/renderer_vulkan/pk_ahead.h
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,134 @@
 +// PokeDaisy: the pipelines a game's shader cache has built ahead, as the game starts.
 +//
 +// All of them used to be queued at once, hundreds in a second, whatever the process had left: each one costs the driver
@@ -1194,8 +1194,9 @@ index 0000000..04d82c5
 +/// One start's builds. Every queued build holds it; with the last one built (or dropped, the game closed) the mark goes.
 +class AheadBuilds {
 +public:
-+    /// Three quarters of Linux's 65,530: the game, its textures and the driver still need room after this.
-+    static constexpr std::size_t MAX_MAPS = 49000;
++    /// Half of Linux's 65,530. It was three quarters, and with a full shader cache every start filled up to that: what
++    /// was left ran out 5 to 40 minutes into the game (1.7.2 to 1.7.3 beta 3, Ultra Sun / Moon and X on a Thor).
++    static constexpr std::size_t MAX_MAPS = 32000;
 +    /// The starts that build nothing ahead after one that died building.
 +    static constexpr char STARTS_LEFT_OUT = 8;
 +
@@ -2631,6 +2632,211 @@ index 0d1bce7..9c8ff92 100644
  
  } // namespace Vulkan
 \ No newline at end of file
+diff --git a/src/video_core/renderer_vulkan/vk_stream_buffer.cpp b/src/video_core/renderer_vulkan/vk_stream_buffer.cpp
+index 063bfdf..2e102fd 100644
+--- a/src/video_core/renderer_vulkan/vk_stream_buffer.cpp
++++ b/src/video_core/renderer_vulkan/vk_stream_buffer.cpp
+@@ -8,6 +8,7 @@
+ 
+ #include <algorithm>
+ #include <limits>
++#include <vector>
+ #include "common/alignment.h"
+ #include "common/assert.h"
+ #include "common/literals.h"
+@@ -99,6 +100,27 @@ u32 GetMemoryType(const vk::PhysicalDeviceMemoryProperties& properties, BufferTy
+                     BufferTypeName(type));
+ }
+ 
++/// PokeDaisy: every memory type to try for a buffer, the preferred one first. An NVIDIA card on Windows can refuse
++/// any size from the device local memory the processor sees (a few hundred MB for every program at once), and the game
++/// closed there; the other types the processor can write are system memory, which there is plenty of.
++std::vector<u32> MemoryTypesToTry(const vk::PhysicalDeviceMemoryProperties& properties, u32 preferred) {
++    std::vector<u32> types{preferred};
++    using Flag = vk::MemoryPropertyFlagBits;
++    // Coherent ones before the rest, as those need no flush
++    for (const bool coherent : {true, false}) {
++        for (u32 i = 0; i < properties.memoryTypeCount; i++) {
++            const vk::MemoryPropertyFlags flags = properties.memoryTypes[i].propertyFlags;
++            const bool usable = (flags & Flag::eHostVisible) &&
++                                !(flags & (Flag::eProtected | Flag::eDeviceCoherentAMD |
++                                           Flag::eDeviceUncachedAMD | Flag::eLazilyAllocated));
++            if (i != preferred && usable && static_cast<bool>(flags & Flag::eHostCoherent) == coherent) {
++                types.push_back(i);
++            }
++        }
++    }
++    return types;
++}
++
+ constexpr u64 WATCHES_INITIAL_RESERVE = 0x4000;
+ constexpr u64 WATCHES_RESERVE_CHUNK = 0x1000;
+ 
+@@ -203,10 +225,8 @@ void StreamBuffer::CreateBuffers(u64 preferred_size) {
+     const vk::Device device = instance.GetDevice();
+     const auto memory_properties = instance.GetPhysicalDevice().getMemoryProperties();
+     const u32 preferred_type = GetMemoryType(memory_properties, type);
+-    const vk::MemoryType mem_type = memory_properties.memoryTypes[preferred_type];
+-    const u32 preferred_heap = mem_type.heapIndex;
+-    is_coherent =
+-        static_cast<bool>(mem_type.propertyFlags & vk::MemoryPropertyFlagBits::eHostCoherent);
++    const std::vector<u32> types = MemoryTypesToTry(memory_properties, preferred_type);
++    const u32 preferred_heap = memory_properties.memoryTypes[preferred_type].heapIndex;
+ 
+     // Substract from the preferred heap size some bytes to avoid getting out of memory.
+     const vk::DeviceSize heap_size = memory_properties.memoryHeaps[preferred_heap].size;
+@@ -219,75 +239,90 @@ void StreamBuffer::CreateBuffers(u64 preferred_size) {
+     const vk::DeviceSize min_buffer_size = std::min<vk::DeviceSize>(8_KiB, attempt_size);
+ 
+     while (attempt_size >= min_buffer_size) {
+-        try {
+-            // Create buffer with current attempt size
+-            buffer = device.createBuffer({
+-                .size = attempt_size,
+-                .usage = usage,
+-            });
+-
+-            const auto requirements_chain = device.getBufferMemoryRequirements2<
+-                vk::MemoryRequirements2, vk::MemoryDedicatedRequirements>({.buffer = buffer});
+-
+-            const auto& requirements = requirements_chain.get<vk::MemoryRequirements2>();
+-            const auto& dedicated_requirements =
+-                requirements_chain.get<vk::MemoryDedicatedRequirements>();
+-
+-            if (dedicated_requirements.prefersDedicatedAllocation) {
+-                vk::StructureChain<vk::MemoryAllocateInfo, vk::MemoryDedicatedAllocateInfo>
+-                    alloc_chain{};
+-
+-                auto& alloc_info = alloc_chain.get<vk::MemoryAllocateInfo>();
+-                alloc_info.allocationSize = requirements.memoryRequirements.size;
+-                alloc_info.memoryTypeIndex = preferred_type;
+-
+-                auto& dedicated_alloc_info = alloc_chain.get<vk::MemoryDedicatedAllocateInfo>();
+-                dedicated_alloc_info.buffer = buffer;
+-
+-                memory = device.allocateMemory(alloc_chain.get());
+-            } else {
+-                memory = device.allocateMemory({
+-                    .allocationSize = requirements.memoryRequirements.size,
+-                    .memoryTypeIndex = preferred_type,
++        for (const u32 type_index : types) {
++            const vk::MemoryType mem_type = memory_properties.memoryTypes[type_index];
++            try {
++                // Create buffer with current attempt size
++                buffer = device.createBuffer({
++                    .size = attempt_size,
++                    .usage = usage,
+                 });
+-            }
+-
+-            // Allocation succeeded, bind and map
+-            device.bindBufferMemory(buffer, memory, 0);
+ 
+-            mapped = reinterpret_cast<u8*>(
+-                device.mapMemory(memory, 0, requirements.memoryRequirements.size));
+-
+-            stream_buffer_size = static_cast<u64>(attempt_size);
+-            memory_size = requirements.memoryRequirements.size;
+-
+-            LOG_INFO(Render_Vulkan, "Created {} buffer with size {} KiB (flags {})",
+-                     BufferTypeName(type), stream_buffer_size / 1024,
+-                     vk::to_string(mem_type.propertyFlags));
+-
+-            if (instance.HasDebuggingToolAttached()) {
+-                SetObjectName(device, buffer, "StreamBuffer({}): {} KiB {}", BufferTypeName(type),
+-                              stream_buffer_size / 1024, vk::to_string(mem_type.propertyFlags));
+-                SetObjectName(device, memory, "StreamBufferMemory({}): {} Kib {}",
+-                              BufferTypeName(type), stream_buffer_size / 1024,
+-                              vk::to_string(mem_type.propertyFlags));
++                const auto requirements_chain = device.getBufferMemoryRequirements2<
++                    vk::MemoryRequirements2, vk::MemoryDedicatedRequirements>({.buffer = buffer});
++
++                const auto& requirements = requirements_chain.get<vk::MemoryRequirements2>();
++                if (!(requirements.memoryRequirements.memoryTypeBits & (1u << type_index))) {
++                    device.destroyBuffer(buffer);
++                    buffer = VK_NULL_HANDLE;
++                    continue;
++                }
++                const auto& dedicated_requirements =
++                    requirements_chain.get<vk::MemoryDedicatedRequirements>();
++
++                if (dedicated_requirements.prefersDedicatedAllocation) {
++                    vk::StructureChain<vk::MemoryAllocateInfo, vk::MemoryDedicatedAllocateInfo>
++                        alloc_chain{};
++
++                    auto& alloc_info = alloc_chain.get<vk::MemoryAllocateInfo>();
++                    alloc_info.allocationSize = requirements.memoryRequirements.size;
++                    alloc_info.memoryTypeIndex = type_index;
++
++                    auto& dedicated_alloc_info = alloc_chain.get<vk::MemoryDedicatedAllocateInfo>();
++                    dedicated_alloc_info.buffer = buffer;
++
++                    memory = device.allocateMemory(alloc_chain.get());
++                } else {
++                    memory = device.allocateMemory({
++                        .allocationSize = requirements.memoryRequirements.size,
++                        .memoryTypeIndex = type_index,
++                    });
++                }
++
++                // Allocation succeeded, bind and map
++                device.bindBufferMemory(buffer, memory, 0);
++
++                mapped = reinterpret_cast<u8*>(
++                    device.mapMemory(memory, 0, requirements.memoryRequirements.size));
++
++                stream_buffer_size = static_cast<u64>(attempt_size);
++                is_coherent =
++                    static_cast<bool>(mem_type.propertyFlags & vk::MemoryPropertyFlagBits::eHostCoherent);
++                memory_size = requirements.memoryRequirements.size;
++
++                LOG_INFO(Render_Vulkan, "Created {} buffer with size {} KiB (flags {})",
++                         BufferTypeName(type), stream_buffer_size / 1024,
++                         vk::to_string(mem_type.propertyFlags));
++
++                if (instance.HasDebuggingToolAttached()) {
++                    SetObjectName(device, buffer, "StreamBuffer({}): {} KiB {}", BufferTypeName(type),
++                                  stream_buffer_size / 1024, vk::to_string(mem_type.propertyFlags));
++                    SetObjectName(device, memory, "StreamBufferMemory({}): {} Kib {}",
++                                  BufferTypeName(type), stream_buffer_size / 1024,
++                                  vk::to_string(mem_type.propertyFlags));
++                }
++
++                return;
++            } catch (const vk::SystemError& err) {
++                // Allocation failed, clean up and try the next type
++                LOG_WARNING(Render_Vulkan, "{} buffer: no {} KiB of {}: {}", BufferTypeName(type),
++                            attempt_size / 1024, vk::to_string(mem_type.propertyFlags), err.what());
++                if (buffer) {
++                    device.destroyBuffer(buffer);
++                    buffer = VK_NULL_HANDLE;
++                }
++                if (memory) {
++                    device.freeMemory(memory);
++                    memory = VK_NULL_HANDLE;
++                }
+             }
+-
+-            return;
+-        } catch (const vk::SystemError& err) {
+-            // Allocation failed, clean up and retry smaller
+-            if (buffer) {
+-                device.destroyBuffer(buffer);
+-                buffer = VK_NULL_HANDLE;
+-            }
+-
+-            attempt_size /= 2;
+         }
++        attempt_size /= 2;
+     }
+ 
+     UNREACHABLE_MSG("Failed to allocate {} buffer of preferred size {} KiB (flags {})",
+                     BufferTypeName(type), preferred_size / 1024,
+-                    vk::to_string(mem_type.propertyFlags));
++                    vk::to_string(memory_properties.memoryTypes[preferred_type].propertyFlags));
+ }
+ 
+ void StreamBuffer::ReserveWatches(std::vector<Watch>& watches, std::size_t grow_size) {
 diff --git a/src/video_core/renderer_vulkan/vk_swapchain.cpp b/src/video_core/renderer_vulkan/vk_swapchain.cpp
 index 024cd37..6b1b5f1 100644
 --- a/src/video_core/renderer_vulkan/vk_swapchain.cpp
@@ -3281,11 +3487,124 @@ index 6cfb995..d9f055b 100644
      }
      template <typename... Args>
      Id OpImageSampleImplicitLod(Id type, Args... args) {
+diff --git a/src/video_core/shader/shader_jit.cpp b/src/video_core/shader/shader_jit.cpp
+index 0082234..af20a1f 100644
+--- a/src/video_core/shader/shader_jit.cpp
++++ b/src/video_core/shader/shader_jit.cpp
+@@ -7,6 +7,7 @@
+ 
+ #include <array>
+ #include <chrono>
++#include <new>
+ #include "common/assert.h"
+ #include "common/hash.h"
+ #include "common/hitch_tracker.h"
+@@ -58,7 +59,14 @@ void JitEngine::SetupBatch(ShaderSetup& setup, u32 entry_point) {
+         const auto start = std::chrono::steady_clock::now();
+ #endif
+         auto shader = std::make_unique<JitShader>();
+-        shader->Compile(&setup.GetProgramCode(), &setup.GetSwizzleData());
++        try {
++            shader->Compile(&setup.GetProgramCode(), &setup.GetSwizzleData());
++        } catch (const std::bad_alloc&) {
++            // PokeDaisy: interpreted this time, and tried again for the next batch
++            LOG_WARNING(HW_GPU, "No memory to compile a shader: interpreted");
++            setup.cached_shader = nullptr;
++            return;
++        }
+         iter = cache.emplace(cache_key, std::move(shader)).first;
+ #ifdef CITRA_ENABLE_TRACE_MARKERS
+         LOG_INFO(HW_GPU, "PICA shader compiled for the CPU by its caller: {:.1f} ms",
+@@ -67,8 +75,16 @@ void JitEngine::SetupBatch(ShaderSetup& setup, u32 entry_point) {
+     } else if (!iter->second) {
+         // On its way through the background compiler for a small batch that came before. Only
+         // this thread adds entries, so the one found stays where it is meanwhile.
++        // PokeDaisy: unless there was no memory to compile it for, then it is gone
+         CITRA_HITCH_SCOPE(ShaderCompile);
+-        compiled.wait(lock, [&] { return iter->second != nullptr; });
++        compiled.wait(lock, [&] {
++            iter = cache.find(cache_key);
++            return iter == cache.end() || iter->second != nullptr;
++        });
++        if (iter == cache.end()) {
++            setup.cached_shader = nullptr;
++            return;
++        }
+     }
+     setup.cached_shader = iter->second.get();
+ }
+@@ -102,10 +118,20 @@ bool JitEngine::SetupBatchIfReady(ShaderSetup& setup, u32 entry_point) {
+         const auto start = std::chrono::steady_clock::now();
+ #endif
+         auto shader = std::make_unique<JitShader>();
+-        shader->Compile(code.get(), swizzle.get());
++        try {
++            shader->Compile(code.get(), swizzle.get());
++        } catch (const std::bad_alloc&) {
++            // PokeDaisy: out of the cache again, so that it is tried again and nothing waits for it
++            LOG_WARNING(HW_GPU, "No memory to compile a shader in the background");
++            shader.reset();
++        }
+         {
+             std::scoped_lock cache_lock{cache_mutex};
+-            cache.find(cache_key)->second = std::move(shader);
++            if (shader) {
++                cache.find(cache_key)->second = std::move(shader);
++            } else {
++                cache.erase(cache_key);
++            }
+         }
+         compiled.notify_all();
+ #ifdef CITRA_ENABLE_TRACE_MARKERS
+@@ -119,7 +145,10 @@ bool JitEngine::SetupBatchIfReady(ShaderSetup& setup, u32 entry_point) {
+ MICROPROFILE_DECLARE(GPU_Shader);
+ 
+ void JitEngine::Run(const ShaderSetup& setup, ShaderUnit& state) const {
+-    ASSERT(setup.cached_shader != nullptr);
++    if (!setup.cached_shader) [[unlikely]] {
++        interpreter.Run(setup, state);
++        return;
++    }
+ 
+     MICROPROFILE_SCOPE(GPU_Shader);
+ 
+diff --git a/src/video_core/shader/shader_jit.h b/src/video_core/shader/shader_jit.h
+index 9429f1d..9525afa 100644
+--- a/src/video_core/shader/shader_jit.h
++++ b/src/video_core/shader/shader_jit.h
+@@ -14,6 +14,7 @@
+ #include "common/common_types.h"
+ #include "common/thread_worker.h"
+ #include "video_core/shader/shader.h"
++#include "video_core/shader/shader_interpreter.h"
+ 
+ namespace Pica::Shader {
+ 
+@@ -34,6 +35,7 @@ private:
+     std::unordered_map<u64, std::unique_ptr<JitShader>> cache;
+     std::mutex cache_mutex;
+     std::condition_variable compiled;
++    InterpreterEngine interpreter; // PokeDaisy: for a program there was no memory to compile for
+     /// Compiles the shaders that small batches came across. Last, so that it is gone before
+     /// what it works on.
+     Common::ThreadWorker compiler;
 diff --git a/src/video_core/shader/shader_jit_a64_compiler.cpp b/src/video_core/shader/shader_jit_a64_compiler.cpp
-index bdc0f85..60173b6 100644
+index bdc0f85..879a5e5 100644
 --- a/src/video_core/shader/shader_jit_a64_compiler.cpp
 +++ b/src/video_core/shader/shader_jit_a64_compiler.cpp
-@@ -682,6 +682,13 @@ void JitShader::Compile_RSQ(Instruction instr) {
+@@ -10,7 +10,11 @@
+ #include <cmath>
+ #include <cstdint>
+ #include <memory>
++#include <new>
+ #include <nihstro/shader_bytecode.h>
++#ifndef _WIN32
++#include <sys/mman.h>
++#endif
+ #include "common/aarch64/cpu_detect.h"
+ #include "common/aarch64/oaknut_abi.h"
+ #include "common/aarch64/oaknut_util.h"
+@@ -682,6 +686,13 @@ void JitShader::Compile_RSQ(Instruction instr) {
  
  void JitShader::Compile_NOP(Instruction instr) {}
  
@@ -3299,7 +3618,7 @@ index bdc0f85..60173b6 100644
  void JitShader::Compile_END(Instruction instr) {
      // Save conditional code
      STRB(COND0.toW(), STATE, u32(offsetof(ShaderUnit, conditional_code[0])));
-@@ -692,7 +699,7 @@ void JitShader::Compile_END(Instruction instr) {
+@@ -692,7 +703,7 @@ void JitShader::Compile_END(Instruction instr) {
          u32(offsetof(ShaderUnit, address_registers)));
      STR(LOOPCOUNT_REG.toW(), STATE, u32(offsetof(ShaderUnit, address_registers[2])));
  
@@ -3308,7 +3627,7 @@ index bdc0f85..60173b6 100644
      RET();
  }
  
-@@ -1003,11 +1010,11 @@ void JitShader::Compile(const std::array<u32, MAX_PROGRAM_CODE_LENGTH>* program_
+@@ -1003,11 +1014,11 @@ void JitShader::Compile(const std::array<u32, MAX_PROGRAM_CODE_LENGTH>* program_
      FindReturnOffsets();
  
      // The stack pointer is 8 modulo 16 at the entry of a procedure
@@ -3324,6 +3643,20 @@ index bdc0f85..60173b6 100644
  
      MOV(UNIFORMS, ABI_PARAM1);
      MOV(STATE, ABI_PARAM2);
+@@ -1048,6 +1059,13 @@ void JitShader::Compile(const std::array<u32, MAX_PROGRAM_CODE_LENGTH>* program_
+     const size_t code_size = code_vec.size() * sizeof(u32);
+ 
+     code_mem = std::make_unique<oaknut::CodeBlock>(code_size);
++#ifndef _WIN32
++    // PokeDaisy: oaknut only looks for null, and a refused mmap is MAP_FAILED: the copy below crashed (Crashlytics)
++    if (reinterpret_cast<void*>(code_mem->ptr()) == MAP_FAILED) {
++        static_cast<void>(code_mem.release()); // its destructor would unmap that address
++        throw std::bad_alloc{};
++    }
++#endif
+     code_mem->unprotect();
+ 
+     program = reinterpret_cast<CompiledShader*>(reinterpret_cast<std::byte*>(code_mem->ptr()) +
 diff --git a/src/video_core/work_rules.cpp b/src/video_core/work_rules.cpp
 index 0c0a0cf..a9bdab3 100644
 --- a/src/video_core/work_rules.cpp

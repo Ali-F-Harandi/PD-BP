@@ -106,6 +106,7 @@ class GameViewController(
     val dsTouchWanted: StateFlow<Boolean> = dsField.dsTouchWanted.asStateFlow()
     val dsMenuScreen: StateFlow<Boolean> = dsField.dsMenuScreen.asStateFlow()
     val dsMenuApp: StateFlow<Boolean> = dsField.dsMenuApp.asStateFlow()
+    val dsTouchBeside: StateFlow<Boolean> = dsField.dsTouchBeside.asStateFlow()
     val dsWideScene: StateFlow<Boolean> = dsField.dsWideScene.asStateFlow()
     val dsDark: StateFlow<Boolean> = dsField.dsDark.asStateFlow()
     val dsTouchBlank: StateFlow<Boolean> = dsField.dsTouchBlank.asStateFlow()

@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/** SoulGold's save progress (its vars aren't right after its flags) and NEXT BOSS. */
+/** SoulGold's save progress and NEXT BOSS. */
 class SoulGoldGuideTest {
     @Test fun `the fixture's flags and starter var read`() {
         for ((fixture, cfg, tables) in listOf(
@@ -16,14 +16,20 @@ class SoulGoldGuideTest {
         )) {
             val progress = readSaveProgress(FixtureMemoryReader.load(fixture), cfg, tables)
             assertNotNull(fixture, progress)
-            // Cyndaquil was the starter (VAR_STARTER_SPECIES 0x4051).
-            assertEquals(fixture, 155, progress!!.variable(0x4051))
+            // Cyndaquil was the starter: the game keeps its species in 0x40B8.
+            assertEquals(fixture, 155, progress!!.variable(0x40B8))
             val sysFlags = 0x98C
             assertTrue(fixture, progress.flag(sysFlags))            // FLAG_SYS_POKEMON_GET
             assertTrue(fixture, progress.flag(sysFlags + 0x60))     // FLAG_SYS_B_DASH
             assertFalse(fixture, progress.flag(sysFlags + 7))       // no Falkner badge yet
             assertEquals(fixture, "LEADER FALKNER", gameGuide(GuideId.SOULGOLD)!!.bosses.first { !it.isDone(progress) }.title)
         }
+    }
+
+    @Test fun `the guide, the trainer card and the save editor read the vars at the same place`() {
+        assertEquals(TRAINER_CARD_SOULGOLD.varsOff, GUIDE_TABLES_SOULGOLD.sb1VarsOff)
+        assertEquals(com.pokedaisy.app.companion.data.save.Gen3SaveFormat.SOULGOLD.varsOff.toLong(), GUIDE_TABLES_SOULGOLD.sb1VarsOff)
+        assertEquals(TRAINER_CARD_SOULGOLD.flagsOff, GUIDE_TABLES_SOULGOLD.sb1FlagsOff)
     }
 
     /** A save with just [flags] set. */

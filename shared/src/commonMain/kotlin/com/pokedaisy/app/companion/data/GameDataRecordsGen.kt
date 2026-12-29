@@ -2208,6 +2208,18 @@ val TRADE_EVO_FIRERED_REV1: TradeEvoFns by lazy {
     )
 }
 
+// Rev 0's, the C hosts' (the app reads the same ones from TRADE_EVO_PORTS' BPRE0).
+val TRADE_EVO_FIRERED_REV0: TradeEvoFns by lazy {
+    TradeEvoFns(
+        getEvolutionTarget = 0x08042EC4L,
+        beginEvolutionScene = 0x080CDDA8L,
+        afterEvolution = 0x0300537CL,
+        returnToField = 0x080567DCL,
+        lockControls = 0x08069940L,
+        codeCrcs = listOf(0xA970F637L, 0xB9EDBA19L, 0xB892BBB7L, 0x0111A86EL),
+    )
+}
+
 val TRADE_EVO_LEAFGREEN_REV0: TradeEvoFns by lazy {
     TradeEvoFns(
         getEvolutionTarget = 0x08042EC4L,

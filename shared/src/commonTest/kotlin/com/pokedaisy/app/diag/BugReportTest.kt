@@ -304,4 +304,23 @@ class BugReportTest {
             root.deleteRecursively()
         }
     }
+
+    /** A closed session's lost lines: after the last whole one its file has, from its cut one on. */
+    @Test
+    fun missingTailGoesOnWhereTheFileStops() {
+        fun l(s: Int, t: String) = "12-27 17:40:%02d.100   829  1167 I pokedaisy: $t".replace("%02d", s.toString().padStart(2, '0'))
+        val all = listOf("--------- beginning of main") + (1..9).map { l(it, "line $it") }
+        val lost = (6..9).map { l(it, "line $it") }
+        // cut in half, cut on a line's end, and cut inside the stamp
+        assertEquals(lost, BugReportLogs.missingTail(all.subList(1, 6) + l(6, "li"), all))
+        assertEquals(lost, BugReportLogs.missingTail(all.subList(1, 6), all))
+        assertEquals(lost, BugReportLogs.missingTail(all.subList(1, 6) + "12-27 17:", all))
+        // nothing lost, no file at all, and the system's copy starting later than the file ends
+        assertEquals(emptyList(), BugReportLogs.missingTail(all.drop(1), all))
+        assertEquals(all.drop(1), BugReportLogs.missingTail(emptyList(), all))
+        assertEquals(all.drop(8), BugReportLogs.missingTail(all.subList(1, 4), all.drop(8)))
+        // another process's older lines under the same id aren't its end
+        assertEquals(emptyList(), BugReportLogs.missingTail(listOf(l(30, "x")), all))
+        assertEquals(listOf(l(9, "line 9")), BugReportLogs.missingTail(emptyList(), all, max = l(9, "line 9").length + 1))
+    }
 }

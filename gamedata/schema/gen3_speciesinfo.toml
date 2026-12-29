@@ -82,3 +82,10 @@ default = -1
 kotlin = 'Int'
 type = 'int'
 default = -1
+
+# Abilities every one of the species has beside its slot's (SoulGold); none = the game has none.
+[field.innates]
+kotlin = 'InnateRules?'
+type = 'ref'
+record = 'gen3_innates'
+default = 'none'

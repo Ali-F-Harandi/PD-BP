@@ -356,6 +356,16 @@ returnToField = 0x080567F0
 lockControls = 0x08069954
 codeCrcs = [0xA970F637, 0xB9EDBA19, 0x95CA9A3E, 0x0111A86E]
 
+# Rev 0's, the C hosts' (the app reads the same ones from TRADE_EVO_PORTS' BPRE0).
+[record.TRADE_EVO_FIRERED_REV0]
+schema = 'gen3_trade_evo'
+getEvolutionTarget = 0x08042EC4
+beginEvolutionScene = 0x080CDDA8
+afterEvolution = 0x0300537C
+returnToField = 0x080567DC
+lockControls = 0x08069940
+codeCrcs = [0xA970F637, 0xB9EDBA19, 0xB892BBB7, 0x0111A86E]
+
 [record.TRADE_EVO_LEAFGREEN_REV0]
 schema = 'gen3_trade_evo'
 getEvolutionTarget = 0x08042EC4

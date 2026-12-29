@@ -17,6 +17,7 @@
 #include <stdint.h>
 
 struct mCore;
+struct pd_config;
 
 // What armGBA's sound comes out at, stereo, a game second's worth each game second.
 #define PD_ARMGBA_SAMPLE_RATE 32768
@@ -99,7 +100,8 @@ enum pd_armgba_state {
 // States are armGBA's own under a header naming the game; a load keeps the cartridge's save memory as it is now (a
 // state must never put an old save back: CLAUDE.md's "save files are sacred").
 bool pd_armgba_save_state(const char* path);
-enum pd_armgba_state pd_armgba_load_state(const char* path);
+// [cfg]: the running game's (NULL = none), for pd_save_note_refresh.
+enum pd_armgba_state pd_armgba_load_state(const char* path, const struct pd_config* cfg);
 // Writes the save file now if the game wrote to its save memory since the last time.
 void pd_armgba_flush_save(void);
 // The cart's save memory as the game has it now, NULL before the game first touched it.

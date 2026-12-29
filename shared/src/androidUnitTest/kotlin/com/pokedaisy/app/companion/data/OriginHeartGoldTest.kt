@@ -86,6 +86,26 @@ class OriginHeartGoldTest {
         assertEquals(BATTLE_INPUT_NONE, state(ORIGIN_COMMANDS_FN, manager = 0))
     }
 
+    // The touch menu's words as a headless trainer battle had them on the frames around the first tap the game took.
+    @Test
+    fun `a panel takes taps once its slide is over`() {
+        val b = GEN4_ORIGIN_HEARTGOLD.managedBattle!!
+        fun takes(wait: Long, marks: Long, menu: Long = 0x022E8ADC): Boolean {
+            val words = mapOf(b.touchMenuPtr to menu, menu + 0x1A4 to wait, menu + 0x1B0 to marks)
+            return managedPanelTakesTaps(object : MemoryReader {
+                override fun readCoreMemory(addr: Long, size: Int) = ByteArray(size) { i ->
+                    val a = addr + i
+                    ((words[a and 3L.inv()] ?: 0L) shr (8 * (a and 3L).toInt())).toByte()
+                }
+            }, b)
+        }
+        assertFalse(takes(wait = 0x022147AD, marks = 0x10000))
+        assertTrue(takes(wait = 0x022147AD, marks = 0x10100))
+        // The panel before it left its mark set.
+        assertFalse(takes(wait = 0, marks = 0x10100))
+        assertFalse(takes(wait = 0, marks = 0, menu = 0))
+    }
+
     // Origin's party records keep their pre-battle HP, its battle objects sit in the battle's order, and its party screen
     // takes HP from the second set of them.
     @Test
@@ -134,6 +154,48 @@ class OriginHeartGoldTest {
         val now = saved.withManagedBattle(readManagedBattle(r, b, GEN4_ORIGIN_HEARTGOLD)!!.own)
         assertEquals(listOf(1, 110), now.map { it.hp })
         assertEquals(listOf(0L, 0x40L), now.map { it.status })
+    }
+
+    // The target screen showed the player's own second Pokemon in a computer partner's place, and no second foe when the
+    // first of two trainers had a single Pokemon.
+    @Test
+    fun `a second Pokemon out is its own trainer's where there is one`() {
+        val b = GEN4_ORIGIN_HEARTGOLD.managedBattle!!
+        fun battle(type: Long, player: List<Int>, foe: List<Int>, partner: List<Int> = emptyList(), foe2: List<Int> = emptyList()): Gen4BattleRead {
+            val mem = HashMap<Long, Byte>()
+            fun put(addr: Long, value: Long, size: Int = 4) = repeat(size) { mem[addr + it] = (value shr (8 * it)).toByte() }
+            val mgr = 0x02203000L
+            put(b.fieldSystemPtr, 0x02200000)
+            put(0x02200000, 0x02201000)
+            put(0x02201004, 0x02202000)
+            put(0x02202000, 0x1234)
+            put(b.battleTemplate, 0x1234)
+            put(b.managerPtr, mgr)
+            put(mgr + b.offSetup, 0x02204000)
+            put(0x02204000, type)
+            listOf(player to b.offPlayerObjs, foe to b.offFoeObjs, partner to b.offPartnerObjs, foe2 to b.offFoe2Objs)
+                .forEachIndexed { group, (team, objs) ->
+                    put(mgr + objs + 0x18, team.size.toLong())
+                    team.forEachIndexed { i, species ->
+                        val o = 0x02210000L + group * 0x4000 + i * 0x400
+                        put(mgr + objs + i * 4, o)
+                        put(o + b.objSpecies, species.toLong(), 2)
+                    }
+                }
+            val r = object : MemoryReader {
+                override fun readCoreMemory(addr: Long, size: Int) = ByteArray(size) { mem[addr + it] ?: 0 }
+            }
+            return readManagedBattle(r, b, GEN4_ORIGIN_HEARTGOLD)!!
+        }
+        fun Gen4BattleRead.species() = mons.map { it.species }
+        val mine = listOf(197, 25)
+        // Types as headless: 0x4B with a partner, 0x13 against two trainers, 3 against one.
+        assertEquals(listOf(197, 306, 121, 332), battle(0x4B, mine, listOf(306), listOf(121), listOf(332)).species())
+        assertEquals(listOf(197, 306, 121, 332), battle(0x4B, mine, listOf(306, 40), listOf(121, 94), listOf(332, 19)).species())
+        assertEquals(listOf(197, 306, 25, 332), battle(0x13, mine, listOf(306, 40), foe2 = listOf(332)).species())
+        assertEquals(listOf(197, 306, 25, 40), battle(3, mine, listOf(306, 40)).species())
+        assertEquals(listOf(197, 306, 25, 0), battle(3, mine, listOf(306)).species())
+        assertEquals(listOf(197, 306, 0, 0), battle(1, mine, listOf(306, 40)).species())
     }
 
     // Origin runs as HEARTGOLD, so a GameKind set alone would offer REUSABLE TMS there, which has nothing to patch.

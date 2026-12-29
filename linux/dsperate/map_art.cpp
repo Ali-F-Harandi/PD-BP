@@ -305,6 +305,8 @@ std::vector<std::string> dex_text(const Bytes& bank,bool unova,int speciesCount)
         else if(code>=0xa1 && code<=0xff){out+=char(0xc0|code>>6);out+=char(0x80|(code&0x3f));}
         else if(code==0x2019)out+='\'';
         else if(code==0x246d || code==0x246e)out+=code==0x246d?"♂":"♀";
+        else if(code>0xff00 && code<0xff5f)out+=char(code-0xfee0); // full-width letters and signs, as the narrow ones
+        else if(code>=0x3000 && code<0xd7a4){out+=char(0xe0|code>>12);out+=char(0x80|(code>>6&0x3f));out+=char(0x80|(code&0x3f));} // kana, Hangul
       }else{
         out+=ds_gen4_char(code);
       }
@@ -372,8 +374,12 @@ DsDexArt ds_dex_art(const std::vector<uint8_t>& rom,DsGame game){
       const bool sequel=ds_unova_sequel(game);
       // Diamond / Pearl's Korean and Japanese carts number their banks otherwise (NdsArt.diamondDex).
       const int dpDescription=rom[0x0f]=='K'?603:rom[0x0f]=='J'?601:615;
-      const int description=sequel?442:unova?(game==DsGame::White?236:235):johto?(soulSilver?804:803):dp?dpDescription+(game==DsGame::Pearl):706;
-      const int category=sequel?464:unova?260:johto?816:dp?dpDescription+6:711;
+      // So do HeartGold / SoulSilver's (DEX_HEARTGOLD_KO, DEX_HEARTGOLD_JA).
+      const int hgDescription=rom[0x0f]=='K'?796:rom[0x0f]=='J'?791:803;
+      const int hgCategory=rom[0x0f]=='K'?809:rom[0x0f]=='J'?803:816;
+      // Japanese Black / White's categories are three banks sooner (260 is German's there).
+      const int description=sequel?442:unova?(game==DsGame::White?236:235):johto?hgDescription+soulSilver:dp?dpDescription+(game==DsGame::Pearl):706;
+      const int category=sequel?464:unova?(rom[0x0f]=='J'?257:260):johto?hgCategory:dp?dpDescription+6:711;
       // Boundless Black 2's added species have theirs past retail's and the forms' (BoundlessBlack2.descriptionLine, categoryLine).
       const bool boundless=game==DsGame::Boundless;
       auto descriptions=dex_text(member(messages,description),unova,boundless?2047:count);

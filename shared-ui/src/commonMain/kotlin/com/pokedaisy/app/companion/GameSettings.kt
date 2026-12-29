@@ -49,6 +49,7 @@ object PerGameSettings {
         SharedSetting.ALWAYS_CATCH to listOf("always_catch"),
         SharedSetting.EASY_FISHING to listOf("easy_fishing"),
         SharedSetting.MIRAGE_ISLAND to listOf("mirage_island"),
+        SharedSetting.TEXT_CLICK to listOf("text_click"),
         SharedSetting.SKIP_NICKNAMES to listOf("skip_nicknames"),
         SharedSetting.RUNNING_SHOES to listOf("running_shoes"),
         SharedSetting.FOLLOWER to listOf("follower"),

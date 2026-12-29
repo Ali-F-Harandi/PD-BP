@@ -137,13 +137,14 @@ Platinum. The new battle paths need live retail ROM testing.
 
 | Games | Exact revisions | Companion and Quick Menu |
 | --- | --- | --- |
-| HeartGold, SoulSilver | USA rev 0, Germany rev 0 | Party, read-only Bag, Map, Guide, Dex, Settings, HUD cursor |
-| Black, White, Black 2, White 2 | USA/Europe rev 0, Germany rev 0 | Party, read-only Bag, Map, Guide, Dex, Settings, HUD cursor |
+| HeartGold, SoulSilver | USA rev 0, Europe rev 10, France, Germany, Spain, Italy, Japan, Korea rev 0 | Party, read-only Bag, Map, Guide, Dex, Settings, HUD cursor |
+| Black, White, Black 2, White 2 | USA/Europe, France, Germany, Spain, Italy, Korea rev 0; Japan rev 0 (the sequels: rev 1) | Party, read-only Bag, Map, Guide, Dex, Settings, HUD cursor |
 
-The German carts (`ports` in the generated `data_gen.h`, from the app's `NdsPortsGen.kt` and German HeartGold /
-SoulSilver config) read as their US game through their own addresses: `ds_open_cart` picks them by the ROM's hash.
-The companion's names stay English; text the cart supplies (Dex pages, item descriptions) is the cart's German. They
-were run on a Retroid Pocket Nova: SoulSilver and White from a save, the others to the title. A ROM file longer than a
+The other languages' carts (`ports` in the generated `data_gen.h`, from the app's `NdsPortsGen.kt` and its French and
+German configs; French, Spanish and Italian Platinum are there too) read as their US game through their own addresses:
+`ds_open_cart` picks them by the ROM's hash. The companion's names stay English; text the cart supplies (Dex pages, item
+descriptions) is the cart's own. Each was run headless on its US cart's save and read the same party, bag, boxes and place
+(`ds-ports-test`, given the captures); the German ones also on a Retroid Pocket Nova. A ROM file longer than a
 DS card (a dump with bytes added at its end) is refused by the core.
 
 Party shows HP, EXP to the next level, type matchups, moves, power and PP.
@@ -272,7 +273,7 @@ Bar** edits the visible tabs. **Settings → More Tabs** opens a hidden tab.
 | --- | --- |
 | Compact Party summary | Moves, Stats, Learn and the switcher share a renderer. The cores supply stats and learnsets from their own game data. |
 | Dex navigation and details | Both cores use the same list and split detail layout. Polished Crystal has its own cartridge Info reader. Other Gen 2 detail readers and the remaining tabs need adapters. |
-| Evolution and level-up Moves | Stock mapped GBA ROMs supply Evolve links. GBA level-up uses existing Guide or expansion learnsets. Exact Polished Crystal 3.2.0–3.2.3 releases supply their own level-up learnsets. The handheld Evolve page still needs adapters for GB/GBC and hack-specific GBA rules. |
+| Evolution and level-up Moves | Stock mapped GBA ROMs supply Evolve links. GBA level-up uses existing Guide or expansion learnsets. Exact Polished Crystal 3.2.0–3.2.3 and 3.3.0 releases supply their own level-up learnsets. The handheld Evolve page still needs adapters for GB/GBC and hack-specific GBA rules. |
 | Dex Area and TM/HM | GBA Moves shows checked cartridge TM/HM bits or the expansion game’s teachable list. Area uses the stock GBA encounter reader where the ROM maps its encounter tables. |
 | Guide | The Guide sidebar, page and row focus, completion markers, first-visit notice, and hint/answer flow are shared across both libretro cores. Here, Next Boss, Tips, Where Is, and Stuck? use each game's existing area and guide data. DS has item balls and hidden items plus authored To Do entries, with no generated NPC gift and trade data for a separate People section. |
 | Companion Dark Mode | Reuse the shared window palette. Add GB ink/paper and GBA Bag dark variants, persist the setting in the GB/GBA core, and compare each look against Android. |

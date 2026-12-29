@@ -973,9 +973,15 @@ def emit_polished(out):
     text = read("GuidePolishedCrystal.kt")
     env = {"consts": consts(read("GuidePolishedCrystalGen.kt")), "template": lambda e: (_ for _ in ()).throw(SyntaxError(e))}
     pages = pages_of(text, env)
-    emit_guide_pages(out, "pd_gb_polished", pages)
-    out.append(f"const struct pd_guide pd_guide_gb_polished = {{ pd_gb_polished_pages, {len(pages)}, NULL, 0, false, 0, 0, .regionOf = NULL }};")
-    out.append("")
+    # 3.3.0's: less the shore's tip, its rods' slots being the same at any time (GUIDE_POLISHED_CRYSTAL_V330).
+    shore = "Which rod catches what at the shore?"
+    v330 = [(t, [(h, n, [e for e in entries if e['title'] != shore], m) for h, n, entries, m in sections]) for t, sections in pages]
+    count = lambda ps: sum(len(s[2]) for _, sections in ps for s in sections)
+    assert shore in text and count(v330) == count(pages) - 1, "the shore's tip"
+    for name, ps in (("polished", pages), ("polished_v330", v330)):
+        emit_guide_pages(out, f"pd_gb_{name}", ps)
+        out.append(f"const struct pd_guide pd_guide_gb_{name} = {{ pd_gb_{name}_pages, {len(ps)}, NULL, 0, false, 0, 0, .regionOf = NULL }};")
+        out.append("")
 
 
 def emit_guide_pages(out, prefix, pages):

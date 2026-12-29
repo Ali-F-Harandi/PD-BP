@@ -71,6 +71,22 @@ class GameOptionsTest {
         } finally { options.close() }
     }
 
+    @Test fun modernOnTheGbaNeverMarksTheParty() {
+        val core = Core()
+        val options = GameOptions(core, { true })
+        val modern = listOf(InstantText.Write(0x08000100L, byteArrayOf(0), byteArrayOf(1)))
+        val exp = ExpShare.Found(0x020243FEL, full = listOf(InstantText.Write(0x08000200L, byteArrayOf(0), byteArrayOf(1))), modern = modern)
+        try {
+            options.observe(SnapshotView(connected = true, party = List(5) { MonView(1, "test", 5, 10, 10, "", emptyList(), null) }))
+            for ((mode, marked) in listOf(ExpShare.Mode.MODERN to 0, ExpShare.Mode.FULL to 1, ExpShare.Mode.SPLIT to 1, ExpShare.Mode.OFF to 0)) {
+                var writes = 0
+                options.setExpShare(exp, mode)
+                options.markExp({ _, n -> ByteArray(n) }, { _, _ -> writes++; true })
+                assertEquals(marked, writes, mode.name)
+            }
+        } finally { options.close() }
+    }
+
     @Test fun settingsUpdatePreservesTheHostsIndoorsSupportAndEncounterRates() {
         val prefs = Prefs(PrefsCompanionSettingsTest.Store()).apply {
             autoRun = true
@@ -143,6 +159,28 @@ class GameOptionsTest {
         } finally { options.close(); FileSystem.SYSTEM.delete(file) }
     }
 
+    /** TEXT CLICK is ON until the player turns it off, also when that was before the ROM was read. */
+    @Test fun textClickOffIsPatchedInAndBackOutAgain() = runBlocking {
+        val file = FileSystem.SYSTEM_TEMPORARY_DIRECTORY / "pokedaisy-options-${Random.nextLong().toULong()}.gbc"
+        val rom = ByteArray(0x8000)
+        rom[0x104] = 0xCE.toByte(); rom[0x105] = 0xED.toByte()
+        // Gen 2's PromptButton (TextClickTest).
+        intArrayOf(0xFA, 0xDC, 0xC2, 0xA7, 0x20, 0x0E, 0xCD, 0xC5, 0x0A, 0xD5, 0x11, 8, 0, 0xCD, 0xB6, 0x3C, 0xD1, 0xC9, 0x0E, 0x41, 0xC3, 0x41, 4)
+            .forEachIndexed { i, v -> rom[0xAAF + i] = v.toByte() }
+        FileSystem.SYSTEM.sink(file).use { it.write(okio.Buffer().write(rom), rom.size.toLong()) }
+        val core = Core(); val options = GameOptions(core, { true }, Dispatchers.Unconfined)
+        try {
+            assertFalse(options.textClickSupported)
+            options.setTextClick(false)
+            val ready = CompletableDeferred<Unit>()
+            options.start(file, { _, _ -> false }, { ready.complete(Unit) }, gameBoy = true)
+            withTimeout(10_000) { ready.await() }
+            assertTrue(options.textClickSupported)
+            assertTrue(options.tick()!!.click); assertEquals(setOf(0x10000ABCL), core.active)
+            options.setTextClick(true); assertFalse(options.tick()!!.click); assertTrue(core.active.isEmpty())
+        } finally { options.close(); FileSystem.SYSTEM.delete(file) }
+    }
+
     @Test fun retiringForAnEngineOwnedCoreNeverUnpatchesOnTheClosingThread() {
         val core = Core()
         val options = GameOptions(core, { true })
@@ -206,6 +244,10 @@ class GameOptionsTest {
             assertEquals(ExpShare.Mode.FULL.id, options.dsExpShareMode); assertEquals(5, options.expSharePartyMask)
             options.markExp(read) { _, _ -> fail("a DS game's party is marked natively") }
             assertEquals(0, reads)
+            // MODERN goes to the native side where the cart has it, else as FULL EXP.
+            options.setExpShare(ds, ExpShare.Mode.MODERN); assertEquals(ExpShare.Mode.FULL.id, options.dsExpShareMode)
+            options.setExpShare(ExpShare.Found(0, emptyList(), ds = true, modern = emptyList()), ExpShare.Mode.MODERN)
+            assertEquals(ExpShare.Mode.MODERN.id, options.dsExpShareMode)
             options.setExpShare(ds, ExpShare.Mode.OFF); assertEquals(0, options.dsExpShareMode)
             // A GBA game's (or none) never reaches the native DS call.
             options.setExpShare(ExpShare.Found(0x02001000, emptyList()), ExpShare.Mode.SPLIT); assertEquals(0, options.dsExpShareMode)

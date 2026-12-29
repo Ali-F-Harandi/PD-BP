@@ -37,6 +37,12 @@ class ModernCaseTest {
         assertEquals("FireRed", en("FIRERED"))
     }
 
+    @Test fun aBugReportsCodeStaysAsItIs() {
+        assertEquals("PD-7KQXMX", en("PD-7KQXMX"))
+        assertEquals("Copied PD-7KQ3MX", en("Copied PD-7KQ3MX"))
+        assertEquals("PD-7KQXMX", ModernCase.of("PD-7KQXMX", AppLanguage.DE))
+    }
+
     @Test fun aGamesNamesGetACapitalEachWord() {
         assertEquals("Pallet Town", en("PALLET TOWN"))
         assertEquals("Route 22", en("ROUTE 22"))

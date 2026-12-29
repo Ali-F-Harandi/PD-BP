@@ -753,7 +753,10 @@ object PokeDaisyHost {
             caller = { fn, a0, a1, a2, a3 ->
                 if (PkApiCore.callSafe()) PkApiCore.call(fn, a0, a1, a2, a3) else com.pokedaisy.app.BattleInputController.CALL_NOT_NOW
             }, ballWriter = PkApiCore::write).also { b ->
-            if (nds) b.stateObserved = g.ndsTaps::onState
+            if (nds) {
+                b.stateObserved = g.ndsTaps::onState
+                g.ndsTaps.takesTaps = telemetry::dsPanelTakesTaps
+            }
             // UNDO TURN from the BATTLE page (the main thread): its load parks the loop like BOSS RETRY's.
             b.onUndoTurn = { if (game === g) currentRuntime?.undoTurn() }
             g.frameKeys = if (nds) ({ it }) else b::keys
@@ -903,6 +906,12 @@ object PokeDaisyHost {
                 // The player's tile between samples, for the AREA maps to follow (LivePosition).
                 runCatching {
                     com.pokedaisy.app.companion.LivePosition.poll(
+                        cadenceClock.elapsedNow().inWholeMilliseconds, com.pokedaisy.app.companion.data.InProcessReader,
+                    )
+                }
+                // AUTO REFILL's count between samples.
+                if (g.playingForward) runCatching {
+                    p.autoRefill.poll(
                         cadenceClock.elapsedNow().inWholeMilliseconds, com.pokedaisy.app.companion.data.InProcessReader,
                     )
                 }
@@ -1322,7 +1331,7 @@ object PokeDaisyHost {
                             ?: readSupport()?.takeIf { fields -> fields.canUse(item) }?.let { fields ->
                                 { calls, busy -> com.pokedaisy.app.companion.data.refillRepel(fields.fns, item, busy, calls) }
                             }
-                    }) { item ->
+                    }, read = com.pokedaisy.app.companion.liveRepelSteps(sharedItems)) { item ->
                         onMain {
                             if (companionLive()) {
                                 screen?.showItemNotice(item, tr("Another {0} went on", com.pokedaisy.app.companion.data.itemName(item)))
@@ -1364,6 +1373,17 @@ object PokeDaisyHost {
     private fun finishClose() {
         if (prepareClose()) onCloseRequested()
     }
+
+    /** A game file opened from Files (RootView's onOpenURL), copied into the library: its path, null if it isn't one. */
+    fun keepOpenedGame(url: platform.Foundation.NSURL): String? = RomPicker.keepOpened(url)
+
+    /** It's about to play: RECENT has it, as a game picked in the list. */
+    fun recordOpenedGame(romPath: String) = iosPreferences.recordRomPlayed(romPath.substringAfterLast('/'))
+
+    /** Leaves the running game for one opened from Files, as CLOSE GAME does. False when it has to stay. */
+    fun closeForOpenedGame(): Boolean = prepareClose().also { if (it) onCloseRequested() }
+
+    val cantOpenText: String get() = tr("PokeDaisy can't open this kind of file")
 
     private fun prepareClose(): Boolean {
         if (game?.pause() != false) return true

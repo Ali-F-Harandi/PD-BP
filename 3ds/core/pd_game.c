@@ -316,7 +316,8 @@ void pd_game_detect(struct pd_game* g, const uint8_t* header, size_t romSize) {
 // Game Boy games: a config with the Gen 3 fields empty, the reader's addresses (pd_gb.c) and the game's own names.
 extern const struct pd_text pd_text_gb_yellow, pd_text_gb_yellow_de, pd_text_gb_yellow_fr, pd_text_gb_yellow_it,
     pd_text_gb_yellow_es, pd_text_gb_yellow_legacy, pd_text_gb_brown, pd_text_gb_brown_v601, pd_text_gb_shin_red, pd_text_gb_pure_rgb, pd_text_gb_crystal, pd_text_gb_gold_silver, pd_text_gb_crystal_de, pd_text_gb_gold_silver_de,
-    pd_text_gb_crystal_clear, pd_text_gb_prism, pd_text_gb_ambrosia, pd_text_gb_polished, pd_text_gb_polished_faithful;
+    pd_text_gb_crystal_clear, pd_text_gb_prism, pd_text_gb_ambrosia, pd_text_gb_polished, pd_text_gb_polished_faithful,
+    pd_text_gb_polished_v330, pd_text_gb_polished_v330_faithful;
 #define PD_GB_BAG { PD_POCKET_ITEMS, PD_POCKET_BALLS, PD_POCKET_TMHM, PD_POCKET_BERRIES, PD_POCKET_KEY }
 #define PD_GB_CONFIG(NAME, GB, TEXT) \
     static const struct pd_config PD_GB_CONFIG_##NAME = { .text = &pd_text_##TEXT, .gb = &GB, .bagOrder = PD_GB_BAG, .bagCount = 5 };
@@ -352,6 +353,8 @@ PD_GB_CONFIG(AMBROSIA, pd_gb_ambrosia, gb_ambrosia)
 PD_GB_CONFIG(AMBROSIA_1_9, pd_gb_ambrosia_1_9, gb_crystal)
 PD_GB_CONFIG(POLISHED, pd_gb_polished, gb_polished)
 PD_GB_CONFIG(POLISHED_FAITHFUL, pd_gb_polished, gb_polished_faithful)
+PD_GB_CONFIG(POLISHED_V330, pd_gb_polished_v330, gb_polished_v330)
+PD_GB_CONFIG(POLISHED_V330_FAITHFUL, pd_gb_polished_v330, gb_polished_v330_faithful)
 
 #define PD_NOT_A_GAME "Not a game the companion can read"
 #define PD_NO_LAYOUT "Recognised, but its memory layout isn't mapped yet"
@@ -386,6 +389,7 @@ static const struct gb_rom GB_ROMS[] = {
     {"44a9b6063f2a18197d4aea662da3eab0612f3981", &PD_GB_CONFIG_AMBROSIA, "Pokémon Ambrosia"}, // v3.2.1
     {"d4bec2e218b5f215e8be0cc026a730bc6dca56ba", &PD_GB_CONFIG_AMBROSIA, "Pokémon Ambrosia"}, // v3.2.0
     {"2b66e7fab2d180f823ffc378bc854b1c51830fee", &PD_GB_CONFIG_AMBROSIA, "Pokémon Ambrosia"}, // v3.2.2
+    {"e53be24cc2ec5baa65c560c753f0c85750d9962d", &PD_GB_CONFIG_AMBROSIA, "Pokémon Ambrosia"}, // v3.2.2, the replaced release
     {"ea9bcae617fdf159b045185467ae58b2e4a48b9a", &PD_GB_CONFIG_RED, "Pokémon Red"},
     {"d7037c83e1ae5b39bde3c30787637ba1d4c48ce2", &PD_GB_CONFIG_BLUE, "Pokémon Blue"},
     {"cc7d03262ebfaf2f06772c1a480c7d9d5f4a38e1", &PD_GB_CONFIG_YELLOW, "Pokémon Yellow"},
@@ -416,6 +420,10 @@ static const struct gb_rom GB_ROMS[] = {
     {"84d5c4924c3f1f3fc690669148b7e392948fb23d", &PD_GB_CONFIG_CRYSTAL_CLEAR, "Pokémon Crystal Clear"},
     {"534876e4e4d0d79a82fef3bbe5bea11c40451727", &PD_GB_CONFIG_CRYSTAL_CLEAR, "Pokémon Crystal Clear"},
     {"752076692ae3387cf426ce5f51a98c6b60e8df6a", &PD_GB_CONFIG_PRISM, "Pokémon Prism"},
+    {"fd653cd1cef00c167c58b61b90bf8944ce02dfa1", &PD_GB_CONFIG_POLISHED_V330, "Pokémon Polished Crystal"}, // 3.3.0
+    {"5784cacac6374bd09fbcc66ac62d6f4d39d00f15", &PD_GB_CONFIG_POLISHED_V330, "Pokémon Polished Crystal"},
+    {"0c79305c4c9f2ac7c1f7cd7ecdeaad0c58402d15", &PD_GB_CONFIG_POLISHED_V330_FAITHFUL, "Pokémon Polished Crystal (Faithful)"},
+    {"d40c0ff58d2a3327cc0253fcd6c7f36365cfd9c7", &PD_GB_CONFIG_POLISHED_V330_FAITHFUL, "Pokémon Polished Crystal (Faithful)"},
     {"6930b48af5844d373e3c9130f26d6dd1084cf4ed", &PD_GB_CONFIG_POLISHED, "Pokémon Polished Crystal"},
     {"beb8b38280af59e9ef84be12684a6ecf09021c9b", &PD_GB_CONFIG_POLISHED, "Pokémon Polished Crystal"},
     {"79ebf9984eac8081f488d15a35a6c5d11b4f84e2", &PD_GB_CONFIG_POLISHED, "Pokémon Polished Crystal"},
@@ -512,7 +520,7 @@ static void gb_font(const struct pd_game* g, const struct pd_config* cfg) {
     else if (cfg == &PD_GB_CONFIG_GOLD || cfg == &PD_GB_CONFIG_SILVER || cfg == &PD_GB_CONFIG_GOLD_DE ||
              cfg == &PD_GB_CONFIG_SILVER_DE) { off = 0x3E * 0x4000 + (0x42F2 - 0x4000); cs = PD_GB_CHARS_GEN2; }
     else if (cfg == &PD_GB_CONFIG_PRISM) { off = 0x3D * 0x4000 + (0x720D - 0x4000); cs = PD_GB_CHARS_GEN2; }
-    else if (cfg == &PD_GB_CONFIG_POLISHED || cfg == &PD_GB_CONFIG_POLISHED_FAITHFUL) {
+    else if (cfg->gb->polished) {
         cs = PD_GB_CHARS_POLISHED;
         for (const struct pd_gb_font_at* p = pd_gb_polished_fonts; p->sha1; p++)
             if (!strcmp(p->sha1, g->sha1)) off = p->off;
@@ -886,7 +894,7 @@ static void identify(struct pd_game* g) {
                        r->cfg == &PD_GB_CONFIG_BLUE ? PD_GUIDE_GB_BLUE :
                        r->cfg == &PD_GB_CONFIG_YELLOW_GEN2_GRAPHICS || r->cfg == &PD_GB_CONFIG_YELLOW || r->cfg == &PD_GB_CONFIG_YELLOW_DE || r->cfg == &PD_GB_CONFIG_YELLOW_FR ||
                        r->cfg == &PD_GB_CONFIG_YELLOW_IT || r->cfg == &PD_GB_CONFIG_YELLOW_ES ? PD_GUIDE_GB_YELLOW : r->cfg == &PD_GB_CONFIG_CRYSTAL || r->cfg == &PD_GB_CONFIG_CRYSTAL_DE ? PD_GUIDE_GB_CRYSTAL :
-                       r->cfg == &PD_GB_CONFIG_POLISHED || r->cfg == &PD_GB_CONFIG_POLISHED_FAITHFUL ? PD_GUIDE_GB_POLISHED :
+                       r->cfg->gb->world ? (r->cfg->gb == &pd_gb_polished ? PD_GUIDE_GB_POLISHED : PD_GUIDE_GB_POLISHED_V330) :
                        r->cfg == &PD_GB_CONFIG_YELLOW_LEGACY ? PD_GUIDE_GB_YELLOW_LEGACY :
                        r->cfg == &PD_GB_CONFIG_CRYSTAL_LEGACY ? PD_GUIDE_GB_CRYSTAL_LEGACY :
                        r->cfg == &PD_GB_CONFIG_GOLD ? PD_GUIDE_GB_GOLD : r->cfg == &PD_GB_CONFIG_SILVER ? PD_GUIDE_GB_SILVER : PD_GUIDE_NONE;

@@ -1299,9 +1299,9 @@ manual = [
 
   [[game.features]]
   versions = "1.1.4, 1.2 (3 builds), 1.2.1 (2 builds)"
-  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "FLY 34", "Trainer card", "Wild encounters", "PC anywhere", "Reusable TMs 16", "Shiny odds 19", "FLASH 33", "Area map"]
+  yes = ["EXPAND", "Battle buttons", "One-press picks", "POKéMON switch", "FLY 34", "Trainer card", "Wild encounters", "PC anywhere", "Reusable TMs 16", "Shiny odds 19", "FLASH 33", "Area map", "Wild pin"]
   part = ["Field items 17", "Field reads 6"]
-  no = ["Bike / surf", "Player look", "TMs from the bag", "Wild pin"]
+  no = ["Bike / surf", "Player look", "TMs from the bag"]
 
   [[game.features]]
   versions = "v1.2 German Alpha 1"

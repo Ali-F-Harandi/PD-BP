@@ -38,6 +38,7 @@ struct pd_gb_config {
     int itemsMax, ballsMax, keyItemsMax, bagSlots; // pocket sizes (Gen 1: bagSlots)
     bool tmBits;             // wTMsHMs is a bit per TM, not a quantity
     bool polished;           // Polished Crystal's own structs, pockets and charmap
+    int lz;                  // its LZ (Gen2Lz): 0 = pokecrystal's, 1 = Polished Crystal 3.2.x's, 2 = its 3.3.0's
     uint32_t numMedicine, numBerries;
     int medicineMax, berriesMax;
     // POKéDEX flags: wPokedexOwned / wPokedexSeen, a bit per Dex number from 1 (Gen 2: by species id); dexCount 0 = no DEX.
@@ -62,6 +63,7 @@ struct pd_gb_config {
     uint32_t mapGroup, backupMapGroup, playerGender;
     const uint16_t (*landmarks)[2];
     const int* landmarkCount;
+    const struct pd_gbw_world* world; // its GUIDE world (pd_gb_world.h): Polished Crystal's, one per version line; NULL = none
     // The battle's controls (the app's GbPartySwitch / readGen1BattleInput / readGen2BattleInput): wTileMap (a menu waits
     // while its cursor tile is drawn), the move menu's type byte, the party slot that's out; Gen 1's menu (wTopMenuItemY ...,
     // the battle menu's two cursor columns, wPartyMenuTypeOrMessageID and its value after a faint); Gen 2's _2DMenu and
@@ -85,14 +87,14 @@ extern const uint16_t pd_gb_landmarks_gold_silver[][2];
 extern const int pd_gb_landmarks_gold_silver_count;
 extern const uint16_t pd_gb_landmarks_ambrosia[][2];
 extern const int pd_gb_landmarks_ambrosia_count;
-extern const uint16_t pd_gb_landmarks_polished[][2];
-extern const int pd_gb_landmarks_polished_count;
+extern const uint16_t pd_gb_landmarks_polished[][2], pd_gb_landmarks_polished_v330[][2];
+extern const int pd_gb_landmarks_polished_count, pd_gb_landmarks_polished_v330_count;
 
 extern const uint32_t pd_gb_polished_variants[];
 extern const int pd_gb_polished_variants_count;
 
 extern const struct pd_gb_config pd_gb_yellow, pd_gb_red, pd_gb_pure_red, pd_gb_crystal, pd_gb_gold, pd_gb_prism,
-    pd_gb_polished, pd_gb_crystal_clear, pd_gb_blue, pd_gb_yume_blue, pd_gb_crystal_legacy, pd_gb_ambrosia, pd_gb_ambrosia_1_9,
+    pd_gb_polished, pd_gb_polished_v330, pd_gb_crystal_clear, pd_gb_blue, pd_gb_yume_blue, pd_gb_crystal_legacy, pd_gb_ambrosia, pd_gb_ambrosia_1_9,
     pd_gb_yellow_de, pd_gb_yellow_fr, pd_gb_yellow_it, pd_gb_yellow_es, pd_gb_yellow_legacy, pd_gb_brown, pd_gb_shin, pd_gb_crystal_de, pd_gb_gold_de;
 
 // The game's own font (the app's Gen1Art / Gen2Art font): FontGraphics' 1bpp 8x8 tiles 0x80-0xFF from the ROM, mapped to
@@ -183,6 +185,7 @@ struct pd_gb_dex {
     const int32_t* polished;  // Polished Crystal: this build's tables, bank << 16 | address
     const char* const* polishedChars;
     int polishedSpecies;      // its last species: past it, a variant form
+    bool polishedPairs;       // 3.3.0's text coding (pd_gb_dex.c: polished_pair_text)
 };
 
 struct pd_game;
@@ -200,7 +203,8 @@ int pd_gb_art_maps(const struct pd_game* g); // its pages, 0 = no town map in th
 // How many internal species ids its internalToDex lists.
 int pd_gb_internal_count(const struct pd_gb_config* gb);
 // pret's LZ (Gen2Lz); [polished]: its variant's counts. Stops once [max] bytes are out, returns how many are.
-int pd_gb_lz(const uint8_t* rom, size_t romSize, uint32_t start, uint8_t* out, int max, bool polished);
+// [variant]: struct pd_gb_config's lz.
+int pd_gb_lz(const uint8_t* rom, size_t romSize, uint32_t start, uint8_t* out, int max, int variant);
 struct pd_gb_polished_learn {
     const char* sha1;
     uint32_t base, learnPointers, learnData;

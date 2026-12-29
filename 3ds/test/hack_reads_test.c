@@ -408,6 +408,10 @@ static const struct game GB_GAMES[] = {
     {"Pokemon Ambrosia (v3.2.1).gbc", "ambrosia_v320", "Pokémon Ambrosia",
      "Charmander 14, Mudkip 12, Pikachu 11, Eevee 10, Gastly 11, Drilbur 13", "Potion x3, Antidote x2, Poké Ball x10, Bicycle x1",
      -1, 6000, "New Bark Town", -1, -1, "Charmander 14", "Venipede 5", NULL, ambrosia_extra},
+    // v3.2.2's replaced release: the same RAM and tables as v3.2.2, so the same capture again.
+    {"Pokemon Ambrosia (v3.2.2) (Alt 1).gbc", "ambrosia_v320", "Pokémon Ambrosia",
+     "Charmander 14, Mudkip 12, Pikachu 11, Eevee 10, Gastly 11, Drilbur 13", "Potion x3, Antidote x2, Poké Ball x10, Bicycle x1",
+     -1, 6000, "New Bark Town", -1, -1, "Charmander 14", "Venipede 5", NULL, ambrosia_extra},
 };
 
 int main(int argc, char** argv) {

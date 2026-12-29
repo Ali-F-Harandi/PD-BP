@@ -20,6 +20,10 @@ dump when the picture stops following a running game (the DS white screen's shap
 their game is the crashed session's, read from its `app.log`'s `[bug] game:` line (`pd_bug_game_from_log`): `crashed in` in
 report.txt and the meta's `game`; before that every desktop crash report said `(none this session)`.
 
+**A log's last seconds** (2026-12-28): `logcat -f` writes a few KB at a time, so a killed or closed app's app.log ends early, often mid-line
+(32 of 79 in one batch): never read its end as the moment of a freeze. The next start reads them back by the old process id into
+`tail.log` (`Diagnostics.recoverTail`, `BugReportLogs.missingTail`); older versions' reports have none.
+
 **DETAILED LOG** (under it on both screens, NEW tag; 2026-12-17, `companion/DetailedLog.kt`, `Prefs.detailedLog`: on by itself in a beta / rc /
 debug build, off in a full version, until the player picks) adds `pokedaisy/trail` lines (`diag/Trail.kt`): tabs, pages, lists, questions, hotkeys, quick
 menu, messages over the game, the activities' comings and goings, what the companion reads when it changes, and the errors the app catches

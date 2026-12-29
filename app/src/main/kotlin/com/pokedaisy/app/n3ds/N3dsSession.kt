@@ -219,7 +219,8 @@ class N3dsSession(
             cameraRestore()
             N3dsNative.saveState(file.absolutePath)
         }
-        if (!ok) return false
+        // The state from before stays: a report's log then says why the game opened further back.
+        if (!ok) { Log.w(TAG, "resume state not written, the one before stays"); return false }
         return runCatching { N3dsResume.note(file, saveFolder, core.name, before) }
             .getOrElse { Log.w(TAG, "resume digest failed", it); N3dsResume.drop(file); false }
     }
@@ -402,7 +403,7 @@ class N3dsSession(
     /** SOUND > GAME VOLUME / MUTE GAME reach Azahar's own output (the GBA / DS engine's audio track isn't playing). A
      * core built before the call existed is left at full volume. */
     private fun applyVolume() {
-        runCatching { N3dsNative.setVolume((com.pokedaisy.app.GameVolume.gain * 1000).toInt()) }
+        runCatching { N3dsNative.setVolume(n3dsVolume(com.pokedaisy.app.GameVolume.gain)) }
     }
     private val volumeListener: () -> Unit = { if (running) applyVolume() }
 

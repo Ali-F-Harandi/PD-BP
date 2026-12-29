@@ -70,6 +70,7 @@ enum class SharedSetting {
     EASY_FISHING,
     MIRAGE_ISLAND,
     SKIP_NICKNAMES,
+    TEXT_CLICK,
     NUZLOCKE,
     FLY_STYLE,
     FLIGHT_AREA,
@@ -136,7 +137,7 @@ enum class SharedSetting {
             UNCAUGHT_ALERT, LOW_HP_BEEP, FIELD_POISON, ALWAYS_CATCH, EASY_FISHING, NUZLOCKE, FLY_STYLE, FLIGHT_AREA, FLY_ON,
             FOLLOWER, PLAYER_LOOK, RIVAL_LOOK, TEXT_LOOK, RIDE_ON, AUTO_REFILL, SCENE_SPEEDS, RUNNING_SHOES, BATTLE_ZOOM,
             HIDE_BATTLE_MENU, QUICK_HATCH, UNDO_TURN, WILD_PIN, LEVEL_UP_ALL, ITEM_POPUPS,
-            MIRAGE_ISLAND, SKIP_NICKNAMES,
+            MIRAGE_ISLAND, SKIP_NICKNAMES, TEXT_CLICK,
         )
 
         fun available(running: Boolean, cheats: Boolean, gba: Boolean): Set<SharedSetting> =

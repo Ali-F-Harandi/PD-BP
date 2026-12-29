@@ -31,7 +31,7 @@ In many hacks, some Pokémon have more than one form: a regional form with other
 
 The right side has up to four sections, switched with the chips at the top:
 
-- `INFO`: the dex text, base stats with their `TOTAL`, `ABILITY` (and `HIDDEN` ability in games that have them), `EGG GROUP`, `GENDER` ratio and `CATCH RATE`. Tap `ABILITY` or `HIDDEN` to see what each ability does, in your game's own words. That works in FireRed, LeafGreen, Ruby, Sapphire, Emerald and most ROM hacks of them; where your game's text can't be found, the names can't be tapped.
+- `INFO`: the dex text, base stats with their `TOTAL`, `ABILITY` (and `HIDDEN` ability in games that have them), `EGG GROUP`, `GENDER` ratio and `CATCH RATE`. Tap `ABILITY` or `HIDDEN` to see what each ability does, in your game's own words. That works in FireRed, LeafGreen, Ruby, Sapphire, Emerald and most ROM hacks of them; where your game's text can't be found, the names can't be tapped. SoulGold 1.2.1 also has `INNATE`: the extra abilities every one of that species has, with the level each starts working at.
 - `EVOLVE`: the whole family, both ways, and how each step happens.
 - `AREA`: where it's found in the wild, and any gifts or trades, in this game or in [all your games](#all-your-games).
 - `MOVES`: what it learns by leveling up, and by TM. Tap a move for its page.

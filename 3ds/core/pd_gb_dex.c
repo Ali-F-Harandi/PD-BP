@@ -344,12 +344,62 @@ static void trim(struct text* t) {
     }
 }
 
+// The next bit, most significant first, of the bytes from *o.
+struct bit_reader { uint32_t o; int bits, byte; };
+static int next_bit(const struct pd_game* g, struct bit_reader* r) {
+    if (!r->bits) {
+        r->byte = u8(g, r->o++);
+        r->bits = 8;
+    }
+    return r->byte >> --r->bits & 1;
+}
+
+// 3.3.0's <CTXT> text from [start] (Gen2Dex.polishedPairText): one Huffman table per last character written, a space at
+// first. The model at entry 25: 0x7F character pairs, a byte per character (its table's place among the trees' pointers),
+// the trees (pointers in the same bank). A table is {how many codes, where their tokens end} per code length; a token below
+// 0x7F is a pair, 0xFF an escape before 8 plain bits, 0xEC-0xFB the characters 0x4D-0x5C.
+static uint32_t polished_pair_text(const struct pd_game* g, const struct pd_gb_dex* d, uint32_t start, struct text* out) {
+    const uint32_t pairs = at(d, 25), contexts = pairs + 2 * 0x7F, trees = contexts + 0x100;
+    const int bank = d->polished[25] >> 16;
+    struct bit_reader r = { start, 0, 0 };
+    int last = 0x7F, second = -1;
+    while (r.o <= start + 800) {
+        int ch = second;
+        second = -1;
+        if (ch < 0) {
+            uint32_t p = off(bank, u16(g, trees + (uint32_t) u8(g, contexts + (uint32_t) last)));
+            int code = 0;
+            for (int len = 0; len < 16; len++) {
+                code = (code << 1 | next_bit(g, &r)) - u8(g, p);
+                if (code < 0) break;
+                p += 2;
+            }
+            int token = u8(g, p + 1 + (uint32_t) ((code + u8(g, p + 1)) & 0xFF));
+            if (token == 0xFF) {
+                token = 0;
+                for (int i = 0; i < 8; i++) token = token << 1 | next_bit(g, &r);
+            }
+            ch = token >= 0xEC ? token - 0xEC + 0x4D : token;
+            if (token < 0x7F) {
+                ch = u8(g, pairs + 2u * (uint32_t) token);
+                second = u8(g, pairs + 2u * (uint32_t) token + 1);
+            }
+        }
+        if (polished_end(ch) || ch == 0x54) break;
+        last = ch;
+        put(out, ch >= 0x55 && ch <= 0x59 ? BREAK : d->polishedChars[ch]);
+    }
+    trim(out);
+    return r.o;
+}
+
 // The string at [start], to its '@' or <DONE> (a line break read as one); returns the address after it.
 static uint32_t polished_string(const struct pd_game* g, const struct pd_gb_dex* d, uint32_t start, struct text* out) {
     uint32_t o = start;
     for (;;) {
         int c = u8(g, o++);
         if (polished_end(c) || o > start + 800) break;
+        if (c == 0x5D && d->polishedPairs) return polished_pair_text(g, d, o, out);
         if (c == 0x5D) {
             // <CTXT>: the rest is Huffman-coded, most significant bit first, to a terminator: node n's branches at
             // tree[2n], [2n + 1]; a value from 0x7F is a character, 0xEC-0xFB being 0x4D-0x5C.
@@ -787,7 +837,7 @@ static bool gen2_sprite(const struct pd_game* g, int species, uint32_t* out) {
         int b = u8(g, at(d, 14) + (uint32_t) (i / 2));
         int sz = i % 2 == 0 ? b >> 4 : b & 0xF;
         uint32_t e = at(d, 13) + 7u * (uint32_t) i;
-        int have = pd_gb_lz(g->rom, g->romSize, off(u8(g, e), u16(g, e + 1)), tiles, sizeof(tiles), true);
+        int have = pd_gb_lz(g->rom, g->romSize, off(u8(g, e), u16(g, e + 1)), tiles, sizeof(tiles), g->cfg->gb->lz);
         return have > 0 && place_pic(g, tiles, have, sz, at(d, 2) + 8u * (uint32_t) species, out);
     }
     uint32_t s = d->baseData + (uint32_t) d->baseDataSize * (uint32_t) (species - 1);
@@ -812,7 +862,7 @@ static bool gen2_sprite(const struct pd_game* g, int species, uint32_t* out) {
         // FixPicBank: the stored bank byte is an index into PicsBanks, offset by its first bank - PICS_FIX.
         bank = u8(g, d->picsBanks + (uint32_t) (u8(g, ptrs) - (u8(g, d->picsBanks) - PICS_FIX)));
     }
-    int have = pd_gb_lz(g->rom, g->romSize, off(bank, u16(g, ptrs + 1)), tiles, sizeof(tiles), false);
+    int have = pd_gb_lz(g->rom, g->romSize, off(bank, u16(g, ptrs + 1)), tiles, sizeof(tiles), 0);
     return have > 0 && place_pic(g, tiles, have, size, d->palettes + 8u * (uint32_t) species, out);
 }
 
@@ -823,12 +873,26 @@ bool pd_gb2_dex_sprite(const struct pd_game* g, int species, uint32_t* out) {
 
 // --- pret's LZ ---
 
-int pd_gb_lz(const uint8_t* rom, size_t romSize, uint32_t start, uint8_t* out, int max, bool polished) {
+int pd_gb_lz(const uint8_t* rom, size_t romSize, uint32_t start, uint8_t* out, int max, int variant) {
+    // Polished Crystal 3.3.0's LZPack16Table.
+    static const uint8_t PACK16[16] = { 0x00, 0xFF, 0x01, 0x02, 0x03, 0xFE, 0x80, 0x07, 0xC0, 0x7F, 0x04, 0x0F, 0x1F, 0x3F, 0x08, 0xFC };
+    const bool polished = variant != 0;
     int n = 0;
     uint32_t p = start;
     while (n < max && p < romSize) {
         int b = rom[p++];
         if (b == 0xFF) break;
+        if (variant == 2 && b >= 0xFC) {
+            // A byte per nybble: its high half, one of PACK16, its low half.
+            if (p >= romSize) break;
+            int count = rom[p++] + 1;
+            for (int i = 0; i < count && p + (uint32_t) i / 2 < romSize && n < max; i++) {
+                int v = i & 1 ? rom[p + (uint32_t) i / 2] & 0xF : rom[p + (uint32_t) i / 2] >> 4;
+                out[n++] = b == 0xFC ? (uint8_t) (v << 4) : b == 0xFD ? PACK16[v] : (uint8_t) v;
+            }
+            p += (uint32_t) (count + 1) / 2;
+            continue;
+        }
         int cmd = b >> 5, length;
         if (cmd == 7) {
             cmd = b >> 2 & 7;
@@ -856,7 +920,7 @@ int pd_gb_lz(const uint8_t* rom, size_t romSize, uint32_t start, uint8_t* out, i
             break;
         default: {
             int o = rom[p++];
-            int from = o & 0x80 ? n - (o & 0x7F) - 1 : (o << 8 | rom[p++]);
+            int from = o & 0x80 ? n - (variant == 2 ? 0x100 - o : (o & 0x7F) + 1) : (o << 8 | rom[p++]);
             if (from < 0 || from >= n) return -1;
             for (int i = 0; i < length && n < max; i++) {
                 if (cmd == 4) {

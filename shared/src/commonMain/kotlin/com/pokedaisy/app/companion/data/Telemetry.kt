@@ -139,6 +139,8 @@ data class Telemetry(
     val pokedex: PokedexState? = null,
     /** Event flags / vars, for games with [NativeConfig.guideTables]. */
     val progress: SaveProgress? = null,
+    /** What the game does with innate abilities now ([Innates]); null = it has none. */
+    val innates: InnateMode? = null,
     /** The game's own mission log, for games with [NativeConfig.missions] (the MISSIONS tab). */
     val missions: MissionLog? = null,
     val guideTables: GuideTables? = null,

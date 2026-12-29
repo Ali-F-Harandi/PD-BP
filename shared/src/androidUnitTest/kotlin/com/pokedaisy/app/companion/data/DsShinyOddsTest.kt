@@ -62,6 +62,8 @@ class DsShinyOddsTest {
             listOf(a.species, a.level, a.hp, a.maxHp, a.status, a.exp, a.heldItem, a.nickname, a.genderSymbol, a.isEgg),
             listOf(b.species, b.level, b.hp, b.maxHp, b.status, b.exp, b.heldItem, b.nickname, b.genderSymbol, b.isEgg),
         )
+        // And the reader sees what the game draws (SHINY ALERT and HUNT never fired on the DS while it read another word as the OT ID).
+        assertEquals("$fixture: shiny as read, before and after", false to true, a.shiny to b.shiny)
         assertArrayEquals(a.moves, b.moves)
         assertArrayEquals(a.pp, b.pp)
         // Looked at once: the next frame leaves it be.

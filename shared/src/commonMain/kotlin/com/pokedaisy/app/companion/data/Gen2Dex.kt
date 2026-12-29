@@ -347,10 +347,14 @@ val POKEDEX_PRISM = POKEDEX_CRYSTAL.copy(
  * own tables where that build keeps them; metric (body data is decimetres / hectograms). One object per build, so a dex
  * cache never crosses them.
  */
+/** Every Polished Crystal build's ROM tables by SHA-1: 3.2.x's rows, then 3.3.0's, which end with its cosmetic form count [28]
+ * and its text coding [29] (1: [Gen2Dex.polishedPairText]). */
+internal val polishedCrystalBuilds: Map<String, IntArray> = polishedCrystalAddrs + polishedCrystalAddrsV330
+
 private val polishedDexes = HashMap<String, PokedexTables>()
 private val polishedDexesLock = SynchronizedObject()
 fun polishedCrystalPokedex(sha1: String): PokedexTables? = synchronized(polishedDexesLock) {
-    val a = polishedCrystalAddrs[sha1] ?: return null
+    val a = polishedCrystalBuilds[sha1] ?: return null
     polishedDexes.getOrPut(sha1) {
         fun at(k: Int) = (a[k] shr 16) to (a[k] and 0xFFFF)
         // (The Crystal-shaped fields unused by the polished branch point at its own tables too.)
@@ -374,20 +378,34 @@ val PokedexTables.gameBoy: Boolean get() = gen1 != null || gen2 != null
 
 /** Gen 2's LZ (home/decompress.asm): literal, iterate, alternate, zero fill, and repeat / flip / reverse back-references. */
 object Gen2Lz {
+    /** Polished Crystal 3.3.0's LZPack16Table. */
+    private val PACK16 = intArrayOf(0x00, 0xFF, 0x01, 0x02, 0x03, 0xFE, 0x80, 0x07, 0xC0, 0x7F, 0x04, 0x0F, 0x1F, 0x3F, 0x08, 0xFC)
     private val FLIP = IntArray(256) { b -> (0 until 8).fold(0) { acc, i -> acc or (((b shr i) and 1) shl (7 - i)) } }
 
     /**
      * [polished]: Polished Crystal's variant (its home/decompress.asm, its own compressor's counts): a run repeats its
      * byte n + 2 times and the alternating pair writes n + 3 bytes (the pair, then n + 1 chasing its own tail); a long
-     * command's length has one high bit.
+     * command's length has one high bit. [v330]: 3.3.0's own - a near copy's offset is a signed byte, and 0xFC - 0xFE pack a
+     * byte in a nybble (its high half, one of [PACK16], its low half).
      */
-    fun decompress(rom: ByteArray, start: Int, max: Int = 0x4000, polished: Boolean = false): ByteArray? = runCatching {
+    fun decompress(rom: ByteArray, start: Int, max: Int = 0x4000, polished: Boolean = false, v330: Boolean = false): ByteArray? = runCatching {
         val bytes = ArrayList<Int>()
         var p = start
         fun u8() = rom[p++].toInt() and 0xFF
         while (true) {
             val b = u8()
             if (b == 0xFF) break
+            if (v330 && b >= 0xFC) {
+                val n = u8() + 1
+                var packed = 0
+                for (i in 0 until n) {
+                    if (i % 2 == 0) packed = u8()
+                    val v = if (i % 2 == 0) packed shr 4 else packed and 0xF
+                    bytes += when (b) { 0xFC -> v shl 4; 0xFD -> PACK16[v]; else -> v }
+                }
+                if (bytes.size > max) return null
+                continue
+            }
             var cmd = b shr 5
             val length: Int
             if (cmd == 7) {
@@ -403,7 +421,7 @@ object Gen2Lz {
                 3 -> repeat(length) { bytes += 0 }
                 else -> {
                     val o = u8()
-                    val from = if (o and 0x80 != 0) bytes.size - (o and 0x7F) - 1 else (o shl 8) or u8()
+                    val from = if (o and 0x80 != 0) bytes.size - (if (v330) 0x100 - o else (o and 0x7F) + 1) else (o shl 8) or u8()
                     if (from < 0 || from >= bytes.size) return null
                     when (cmd) {
                         4 -> repeat(length) { bytes += bytes[from + it] }
@@ -696,6 +714,7 @@ object Gen2Dex {
         while (true) {
             val c = u8(rom, o++)
             if (c == 0x53 || c == 0x52) break
+            if (c == 0x5D && a != null && a.getOrElse(29) { 0 } == 1) return polishedPairText(rom, o, a, sb)
             if (c == 0x5D && a != null) {
                 // <CTXT>: the rest is Huffman-coded, most significant bit first, to a terminator (ReadHuffmanChar):
                 // node n's branches at tree[2n], [2n + 1]; a value from 0x7F is a character, 0xEC-0xFB being 0x4D-0x5C.
@@ -723,7 +742,55 @@ object Gen2Dex {
         return sb.toString().trim() to o
     }
 
-    /** Polished Crystal's text [index] of the word table [k] in [polishedCrystalAddrs] (the strings sit in its bank). */
+    /**
+     * 3.3.0's <CTXT> text from [start] (engine/text/compressed_text.asm: ReadHuffmanToken): one Huffman table per last
+     * character written (a space at first), most significant bit first. HuffmanPairs (0x7F of two characters), then
+     * HuffmanContexts (a byte per character: its table's place in HuffmanTrees), then HuffmanTrees (pointers in the bank). A
+     * table is a {how many codes, where their tokens end} pair for each code length. A token below 0x7F is a pair, 0xFF an
+     * escape before 8 plain bits, 0xEC-0xFB the characters 0x4D-0x5C.
+     */
+    private fun polishedPairText(rom: ByteArray, start: Int, a: IntArray, sb: StringBuilder): Pair<String, Int> {
+        val bank = a[25] shr 16
+        val pairs = off(bank, a[25] and 0xFFFF)
+        val contexts = pairs + 2 * 0x7F
+        val trees = contexts + 0x100
+        var o = start
+        var bits = 0
+        var byte = 0
+        fun bit(): Int {
+            if (bits == 0) { byte = u8(rom, o++); bits = 8 }
+            bits--
+            return byte shr bits and 1
+        }
+        var last = 0x7F
+        var second = -1
+        while (sb.length < 800) {
+            var ch = second
+            second = -1
+            if (ch < 0) {
+                var p = off(bank, u16(rom, trees + u8(rom, contexts + last)))
+                var code = 0
+                while (true) {
+                    code = (code shl 1 or bit()) - u8(rom, p)
+                    if (code < 0) break
+                    p += 2
+                }
+                var token = u8(rom, p + 1 + (code + u8(rom, p + 1) and 0xFF))
+                if (token == 0xFF) { token = 0; repeat(8) { token = token shl 1 or bit() } }
+                when {
+                    token < 0x7F -> { ch = u8(rom, pairs + 2 * token); second = u8(rom, pairs + 2 * token + 1) }
+                    token >= 0xEC -> ch = token - 0xEC + 0x4D
+                    else -> ch = token
+                }
+            }
+            if (ch == 0x53 || ch == 0x52 || ch == 0x54) break
+            last = ch
+            sb.append(if (ch in 0x55..0x59) BREAK else polishedTextChars[ch])
+        }
+        return sb.toString().trim() to o
+    }
+
+    /** Polished Crystal's text [index] of the word table [k] in [polishedCrystalBuilds] (the strings sit in its bank). */
     private fun polishedTableText(rom: ByteArray, a: IntArray, k: Int, index: Int): String {
         val bank = a[k] shr 16
         val ptr = u16(rom, off(bank, a[k] and 0xFFFF) + 2 * index)
@@ -835,7 +902,7 @@ object Gen2Dex {
             val i = species - 1
             val sz = u8(rom, at(14) + i / 2).let { if (i % 2 == 0) it shr 4 else it and 0xF }
             val e = at(13) + 7 * i
-            val tiles = Gen2Lz.decompress(rom, off(u8(rom, e), u16(rom, e + 1)), polished = true) ?: return null
+            val tiles = Gen2Lz.decompress(rom, off(u8(rom, e), u16(rom, e + 1)), polished = true, v330 = a.getOrElse(29) { 0 } == 1) ?: return null
             return placePic(rom, tiles, sz, at(2) + 8 * species + if (shiny) 4 else 0)
         }
         val s = off(t.baseData.first, t.baseData.second) + t.baseDataSize * (species - 1)

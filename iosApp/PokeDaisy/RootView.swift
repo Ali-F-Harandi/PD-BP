@@ -7,6 +7,9 @@ struct RootView: View {
     @State private var playing: String? = RootView.gameToOpen
     @State private var failed: String?
     @State private var restarts = 0
+    /// A game opened from Files while another plays: it starts once that one has closed.
+    @State private var next: String?
+    @State private var cantOpen = false
 
     var body: some View {
         Group {
@@ -33,10 +36,17 @@ struct RootView: View {
         }
         .background(Color.black)
         .onOpenURL { url in
-            PokeDaisyHost.shared.receiveCoopInvite(link: url.absoluteString)
+            if url.isFileURL { open(url) } else { PokeDaisyHost.shared.receiveCoopInvite(link: url.absoluteString) }
         }
+        .alert(PokeDaisyHost.shared.cantOpenText, isPresented: $cantOpen) { Button("OK") {} }
         .onAppear {
-            PokeDaisyHost.shared.onCloseRequested = { stop() }
+            PokeDaisyHost.shared.onCloseRequested = {
+                stop()
+                if let rom = next {
+                    next = nil
+                    playing = rom
+                }
+            }
             PokeDaisyHost.shared.onRestartRequested = { restarts += 1 }
         }
     }
@@ -48,6 +58,25 @@ struct RootView: View {
         #else
         nil
         #endif
+    }
+
+    /// A game file from Files or another app: copied into the library, off the main thread, then played.
+    private func open(_ url: URL) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let rom = PokeDaisyHost.shared.keepOpenedGame(url: url)
+            DispatchQueue.main.async {
+                guard let rom else { cantOpen = true; return }
+                if playing == rom { return }
+                failed = nil
+                PokeDaisyHost.shared.recordOpenedGame(romPath: rom)
+                if playing == nil {
+                    playing = rom
+                } else {
+                    next = rom
+                    if !PokeDaisyHost.shared.closeForOpenedGame() { next = nil }
+                }
+            }
+        }
     }
 
     private func stop() {

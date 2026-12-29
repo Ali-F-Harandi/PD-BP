@@ -604,7 +604,7 @@ static bool load(const struct pd_game* g, int group, int num, const uint32_t* co
     uint32_t ts = T.tilesets + 15u * (uint32_t) m.tileset;
     d->lz = malloc(0x2000);
     if (!d->lz) return false;
-    int n = pd_gb_lz(g->rom, g->romSize, off(u8(ts), u16(ts + 1)), d->lz, 0x2000, false);
+    int n = pd_gb_lz(g->rom, g->romSize, off(u8(ts), u16(ts + 1)), d->lz, 0x2000, 0);
     if (n <= 0) {
         free(d->lz);
         d->lz = NULL;

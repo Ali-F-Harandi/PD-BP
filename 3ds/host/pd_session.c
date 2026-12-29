@@ -381,7 +381,7 @@ static bool load_state_file(struct pd_session* s, const char* vfPath, const char
     s->gameKeyFrames = 0;
     if (s->job == PD_JOB_SAVE) s->job = PD_JOB_NONE;
     if (pd_armgba_is(s->core)) {
-        enum pd_armgba_state r = pd_armgba_load_state(path);
+        enum pd_armgba_state r = pd_armgba_load_state(path, s->game.cfg);
         if (r == PD_ARMGBA_STATE_FOREIGN) pd_session_show(s, "THAT STATE IS FROM AN OLDER BUILD");
         else if (r == PD_ARMGBA_STATE_OTHER_GAME) pd_session_show(s, "THAT STATE IS ANOTHER GAME'S");
         else if (r == PD_ARMGBA_STATE_BAD) pd_session_show(s, "THAT STATE DIDN'T LOAD");

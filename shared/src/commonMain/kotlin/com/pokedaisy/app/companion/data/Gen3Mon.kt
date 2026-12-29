@@ -100,6 +100,11 @@ data class PartyMonLayout(
     val packedAttacks: Boolean = false,
     /** Misc's first byte is Pokérus'. False: the place it was met takes both bytes there, and Pokérus isn't read. */
     val pokerusByte: Boolean = true,
+    /** The IV word's place after [plainBox] in a plaintext box (SoulGold v1.2.1: 8 bytes sooner, as in its boxes). */
+    val plainIvs: Int = 0x28,
+    /** The byte of a plaintext record holding the ability slot (0, 1, 2 = hidden) and the lower of its two bits; -1 = not known. */
+    val abilitySlotAt: Int = -1,
+    val abilitySlotBit: Int = 0,
 )
 
 val VANILLA_PARTY_MON = PartyMonLayout()
@@ -259,12 +264,16 @@ val SOULGOLD_PARTY_MON = PartyMonLayout(
     size = 96, status = 0x4C, level = 0x50, hp = 0x52, maxHp = 0x54, flags = 0x15, plainSpeciesMask = 0x07FF,
     nicknameLen = 12, language = 0x14, shinyBelow = 256, shinyModifier = 0x1F,
     plainItemMask = 0x03FF,   // heldItem:10 - Cyndaquil's 0x0400 read as an "Item#1024" tag on its party slot
+    plainExp = true, hasStats = true,   // vanilla's formula to the point on every capture's party and foes (SoulGoldSummaryTest)
+    // Bits 12-13 of move 4's u16: v1.1.4's trained party has 1 there on its two with an odd personality and a second ability, else 0.
+    abilitySlotAt = 0x33, abilitySlotBit = 4,
 )
 
 /** SoulGold v1.2.1: v1.2's struct but its attacks bit-packed ([PartyMonLayout.packedAttacks]). The game's own SetMonData
  * headless (moves 242 / 423 / 349 / 701, PP 15 / 15 / 20 / 10) wrote `f2 00 a7 01 5d e9 15 00 8f 07 45 31`; read as
- * v1.2's, move 4 came out 701 >> 5 = 21 and the PP 143 / 7 / 69 / 49 (a player's FISHIOUS REND read as SLAM). */
-val SOULGOLD_V1_2_1_PARTY_MON = SOULGOLD_PARTY_MON.copy(packedAttacks = true)
+ * v1.2's, move 4 came out 701 >> 5 = 21 and the PP 143 / 7 / 69 / 49 (a player's FISHIOUS REND read as SLAM).
+ * Its ability slot is a bit higher too: GetBoxMonData's field 56 (0x081F1202) reads +0x33's bits 5-6. */
+val SOULGOLD_V1_2_1_PARTY_MON = SOULGOLD_PARTY_MON.copy(packedAttacks = true, plainIvs = 0x20, abilitySlotBit = 5)
 
 /** A plaintext box's moves and PP from its attacks substruct at [a]: four u16 moves and four PP bytes, or bit-packed
  * ([PartyMonLayout.packedAttacks]). The configs' moveMask / ppMask still apply after this. */
@@ -319,7 +328,7 @@ fun decodePartyMon(raw: ByteArray, off: Int, layout: PartyMonLayout = VANILLA_PA
         pp = p
         // Plaintext boxes keep the substructs in G-A-E-M order: EVs at +0x18, IVs at Misc +4.
         evs = List(6) { raw[box + 0x18 + it].toInt() and 0xFF }
-        ivWord = u32(raw, box + 0x28)
+        ivWord = u32(raw, box + layout.plainIvs)
         sheen = raw[box + 0x18 + SHEEN_BYTE].toInt() and 0xFF
         if (layout.plainExp) exp = u32(raw, box + 4)
     }
@@ -391,12 +400,14 @@ fun decodeBoxMon(
     val rate = growthRate(species)?.takeIf { it in expTables.indices } ?: gen3GrowthRates.getOrNull(species)?.toInt()
     val level = boxMonLevel(expTables, rate, exp)
     val ivs = List(6) { ((dec.ivWord shr (5 * it)) and 0x1F).toInt() }
-    val nature = sheenNature(layout, dec.sheen) ?: (u32(raw, off) % 25).toInt()
+    // A plaintext box is the party record's own first bytes, a Mint's nature included.
+    val nature = sheenNature(layout, dec.sheen)
+        ?: if (format == BoxRecordFormat.PLAIN && layout.natureModifier) mintNature(raw, off, layout) else (u32(raw, off) % 25).toInt()
     // An egg's own stats at the level it hatches at (5 in Gen 3), so its STATS page can show what it will become.
     val stats = baseStats(species)?.takeIf { it.size >= 6 }?.let { stats(species, it, ivs, dec.evs, nature, if (egg) 5 else level) }
     val monStats = when {
-        stats != null -> MonStats(ivs = ivs, evs = dec.evs, nature = nature, stats = stats, abilityNum = ((dec.ivWord shr 31) and 1L).toInt())
-        egg -> MonStats(ivs = ivs, evs = dec.evs, nature = nature, stats = List(6) { 0 }, abilityNum = ((dec.ivWord shr 31) and 1L).toInt())
+        stats != null -> MonStats(ivs = ivs, evs = dec.evs, nature = nature, stats = stats, abilityNum = abilitySlot(raw, off, layout, dec.ivWord))
+        egg -> MonStats(ivs = ivs, evs = dec.evs, nature = nature, stats = List(6) { 0 }, abilityNum = abilitySlot(raw, off, layout, dec.ivWord))
         else -> null
     }
     return Mon(
@@ -527,25 +538,33 @@ private fun sheenNature(layout: PartyMonLayout, sheen: Int): Int? = sheen.takeIf
 
 /**
  * IVs (5 bits each, HP first), EVs and nature - checked against every fixture
- * by recomputing its stats from the ROM's base stats. Not for SoulGold's
- * shorter struct: its stats didn't add up from these offsets.
+ * by recomputing its stats from the ROM's base stats.
  */
 private fun monStats(raw: ByteArray, off: Int, layout: PartyMonLayout, evs: List<Int>, ivWord: Long, sheen: Int): MonStats {
-    val pidNature = (u32(raw, off) % 25).toInt()
-    // pokeemerald-expansion's Mints: hiddenNatureModifier sits above the 3
-    // language bits at +0x12 (0 in every other game) and is XORed in.
     val nature = sheenNature(layout, sheen)
         ?: if (layout.monomythKey) MONOMYTH_NATURE_BASE + monomythNature(u32(raw, off))
-        else if (!layout.natureModifier) pidNature
-        else (pidNature xor ((raw[off + 0x12].toInt() and 0xFF) ushr 3)).takeIf { it < 25 } ?: pidNature
+        else if (!layout.natureModifier) (u32(raw, off) % 25).toInt()
+        else mintNature(raw, off, layout)
     return MonStats(
         ivs = List(6) { ((ivWord shr (5 * it)) and 0x1F).toInt() },
         evs = evs,
         nature = nature,
         stats = List(6) { u16(raw, off + layout.maxHp + 2 * it) },
-        abilityNum = ((ivWord shr 31) and 1L).toInt(),
+        abilityNum = abilitySlot(raw, off, layout, ivWord),
     )
 }
+
+/** The personality's nature with pokeemerald-expansion's Mints: hiddenNatureModifier sits above the 3 language bits at +0x12
+ * (0 in every other game; SoulGold's longer nickname puts them at +0x14) and is XORed in. */
+private fun mintNature(raw: ByteArray, off: Int, layout: PartyMonLayout): Int {
+    val born = (u32(raw, off) % 25).toInt()
+    return (born xor ((raw[off + layout.language.coerceAtLeast(0x12)].toInt() and 0xFF) ushr 3)).takeIf { it < 25 } ?: born
+}
+
+/** Which of its species' abilities the record at [off] has: [PartyMonLayout.abilitySlotAt]'s two bits, else the IV word's top bit. */
+private fun abilitySlot(raw: ByteArray, off: Int, layout: PartyMonLayout, ivWord: Long): Int =
+    if (layout.abilitySlotAt < 0) ((ivWord shr 31) and 1L).toInt()
+    else (raw[off + layout.abilitySlotAt].toInt() ushr layout.abilitySlotBit) and 3
 
 private class Gen3Substructs(
     val species: Int, val exp: Long, val moves: IntArray, val pp: IntArray,

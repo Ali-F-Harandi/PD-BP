@@ -261,6 +261,8 @@ internal val trCompanionInfo: Map<String, Tr> = mapOf(
     "TRY AGAIN" to Tr(ja = "もういちど", fr = "RÉESSAYER", de = "ERNEUT", it = "RIPROVA", es = "REINTENTAR", br = "TENTAR DE NOVO", pt = "TENTAR DE NOVO", ko = "다시 시도", zh = "重试"),
     // Achievements: all, not just locked ones. Settings > HIDDEN GAMES: un-hide them all.
     "SHOW ALL" to Tr(ja = "すべて ひょうじ", fr = "TOUT AFFICHER", de = "ALLE ZEIGEN", it = "MOSTRA TUTTI", es = "MOSTRAR TODOS", br = "MOSTRAR TUDO", pt = "MOSTRAR TUDO", ko = "모두 보기", zh = "显示全部"),
+    // SoulGold's abilities every one of a species has, beside its own: the STATS, DEX and INFO rows' label.
+    "INNATE|ability" to Tr(ja = "せいらい", fr = "INNÉ", de = "ANGEBOREN", it = "INNATA", es = "INNATA", br = "INATA", pt = "INATA", ko = "타고난 특성", zh = "天生"),
     // The Pokédex's hidden ability.
     "HIDDEN|ability" to Tr(ja = "かくれとくせい", fr = "CACHÉ", de = "VERSTECKT", it = "NASCOSTA", es = "OCULTA", br = "OCULTA", pt = "OCULTA", ko = "숨겨진 특성", zh = "隐藏"),
     "LOADING ACHIEVEMENTS" to Tr(ja = "じっせきを よみこみちゅう", fr = "CHARGEMENT DES SUCCÈS", de = "ERFOLGE WERDEN GELADEN", it = "CARICAMENTO OBIETTIVI", es = "CARGANDO LOGROS", br = "CARREGANDO CONQUISTAS", pt = "A CARREGAR CONQUISTAS", ko = "업적 불러오는 중", zh = "正在载入成就"),

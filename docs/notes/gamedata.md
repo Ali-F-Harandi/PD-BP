@@ -8,7 +8,8 @@ every platform: `make gamedata` (`scripts/gen_gamedata.py`) writes the app's `Na
 a new field goes in `NativeConfig` *and* `gamedata/schema/gen3_config.toml` (the generator checks they agree).
 `gamedata/README.md` has the format. AREA maps (a cave's / building's own map with its floors, a town's / route's own map outdoors, `AreaMap.kt`) have a row per GBA ROM by CRC32 in
 `gamedata/gen3/area_maps.toml`, written by `scripts/gen_area_maps.py --scan <ROM folder>` (never by hand; the file ends
-with the ROMs left out and why) - rerun it after adding a ROM, then `make test-quick T='*AreaMapTest'` draws every row. The language ports are there too (`gamedata/gen3/ports/`, written by
+with the ROMs left out and why; its hidden items are packed in SoulGold: item 11 bits, id 13, quantity 7, `hiddenPacked` / `HIDDEN_PACKED`, read off
+v1.2.1's pickup code, the older builds' the same: `SoulGoldHelpersTest` reads every map; a ball script also needs the config's `itemDescs.count`) - rerun it after adding a ROM, then `make test-quick T='*AreaMapTest'` draws every row. The language ports are there too (`gamedata/gen3/ports/`, written by
 `port_retail.py`), with their dex / guide tables spelled out as sub-tables over a named Kotlin val
 (`[config.port_axpd0.pokedex]`, `base = 'POKEDEX_SAPPHIRE'`; `gamedata/schema/gen3_pokedex.toml` / `gen3_guide.toml`).
 Phase 2: the records the 3DS / Linux companion reads are in `gamedata/gen3/records/` (retail FireRed / LeafGreen /

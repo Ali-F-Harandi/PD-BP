@@ -19,6 +19,10 @@ const struct pd_gb_font_at pd_gb_polished_fonts[] = {
     {"772858dd5a3e66dea4454d5f83b48c83d732ca69", 0x2085A}, // polishedcrystal-faithful-debug-3.2.2
     {"c4bd263e58325c6c04c34462c1b4a37fba085e9c", 0x2085A}, // polishedcrystal-faithful-debug-3.2.1
     {"c0a2c70d73ce68830a891ddd292300c90766acdd", 0x2085A}, // polishedcrystal-faithful-debug-3.2.0
+    {"fd653cd1cef00c167c58b61b90bf8944ce02dfa1", 0x51559}, // polishedcrystal-3.3.0
+    {"0c79305c4c9f2ac7c1f7cd7ecdeaad0c58402d15", 0x51555}, // polishedcrystal-faithful-3.3.0
+    {"5784cacac6374bd09fbcc66ac62d6f4d39d00f15", 0x51559}, // polishedcrystal-debug-3.3.0
+    {"d40c0ff58d2a3327cc0253fcd6c7f36365cfd9c7", 0x51555}, // polishedcrystal-faithful-debug-3.3.0
     {NULL, 0},
 };
 
@@ -39,5 +43,9 @@ const struct pd_gb_polished_learn pd_gb_polished_learn_tables[] = {
     {"772858dd5a3e66dea4454d5f83b48c83d732ca69", 0x44B90, 0x186D1, 0x18973}, // polishedcrystal-faithful-debug-3.2.2
     {"c4bd263e58325c6c04c34462c1b4a37fba085e9c", 0x44B90, 0x186D1, 0x18973}, // polishedcrystal-faithful-debug-3.2.1
     {"c0a2c70d73ce68830a891ddd292300c90766acdd", 0x44B90, 0x186D1, 0x18973}, // polishedcrystal-faithful-debug-3.2.0
+    {"fd653cd1cef00c167c58b61b90bf8944ce02dfa1", 0x20856, 0x186DA, 0x1897C}, // polishedcrystal-3.3.0
+    {"0c79305c4c9f2ac7c1f7cd7ecdeaad0c58402d15", 0x20856, 0x186DA, 0x1897C}, // polishedcrystal-faithful-3.3.0
+    {"5784cacac6374bd09fbcc66ac62d6f4d39d00f15", 0x20856, 0x186DA, 0x1897C}, // polishedcrystal-debug-3.3.0
+    {"d40c0ff58d2a3327cc0253fcd6c7f36365cfd9c7", 0x20856, 0x186DA, 0x1897C}, // polishedcrystal-faithful-debug-3.3.0
     {0},
 };

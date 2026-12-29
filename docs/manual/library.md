@@ -116,6 +116,10 @@ Tap `+` in the header, pick `ADD A ROM FILE` and pick a game file. PokeDaisy cop
 
 If the companion can't read the game, you're told it's `NOT SUPPORTED` and asked whether to add it anyway: the game still plays, only the companion won't show its party, map, items or battles.
 
+### Open a file with PokeDaisy
+
+Tap a game file in your file manager or a finished download and pick PokeDaisy: it's added to the library the same way and starts. Computers can do it too, see [Open a game from its folder](linux.md#open-a-game-from-its-folder).
+
 ### Copy files into the app's folder
 
 Games copied straight into `Android/data/com.pokedaisy.app/files/roms/` on the device (with a file manager or from a computer) show up too. Tap refresh in the library after copying.

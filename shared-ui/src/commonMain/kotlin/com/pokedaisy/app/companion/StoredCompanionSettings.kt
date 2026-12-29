@@ -60,6 +60,9 @@ interface StoredCompanionSettings {
     /** MIRAGE ISLAND - see [com.pokedaisy.app.Prefs.mirageIsland]. Off by default. */
     val mirageIsland: Boolean get() = false
     fun setMirageIsland(on: Boolean) {}
+    /** TEXT CLICK - see [com.pokedaisy.app.Prefs.textClick]. On by default: the game's own. */
+    val textClick: Boolean get() = true
+    fun setTextClick(on: Boolean) {}
     /** SKIP NICKNAMES - see [com.pokedaisy.app.Prefs.skipNicknames]. Off by default. */
     val skipNicknames: Boolean get() = false
     fun setSkipNicknames(on: Boolean) {}

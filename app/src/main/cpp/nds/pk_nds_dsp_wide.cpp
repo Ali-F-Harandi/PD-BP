@@ -627,6 +627,8 @@ constexpr u32 OBJ_UNREAD = 0x10000;
 // The field's weather sprites into k.weatherSheet (pk_nds_wide.cpp's setupWeather): the normal sprites drawn over the 3D,
 // at least WEATHER_MIN of them, in three of the screen's four columns.
 constexpr int WEATHER_MIN = 6;
+// Black / White and their sequels: weather is at the 3D's own priority, the last; signs and lists are above it.
+inline bool weatherSprite(int prio, int base) { return base == 3 ? prio == 3 : prio <= base; }
 void setupWeather(Compose& k, const VramMap& vm, const Shown2D& u)
 {
     static const int sizes[3][4][2] = {
@@ -643,7 +645,7 @@ void setupWeather(Compose& k, const VramMap& vm, const Shown2D& u)
         const u16 a0 = u.OAM[i * 4], a1 = u.OAM[i * 4 + 1], a2 = u.OAM[i * 4 + 2];
         if ((a0 & 0x300) == 0x200 || (a0 & 0x100)) continue;   // hidden, affine
         const int mode = (a0 >> 10) & 3, shape = a0 >> 14;
-        if (mode >= 2 || shape == 3 || (int) ((a2 >> 10) & 3) > base) continue;   // a window / bitmap sprite, or under the 3D
+        if (mode >= 2 || shape == 3 || !weatherSprite((a2 >> 10) & 3, base)) continue;   // a window / bitmap sprite, or under the 3D
         const int w = sizes[shape][a1 >> 14][0], h = sizes[shape][a1 >> 14][1];
         int x = a1 & 0x1FF, y = a0 & 0xFF;
         if (x >= 256) x -= 512;
@@ -1314,6 +1316,9 @@ bool pk_nds_dsp_wide_frame(NDS* nds, const uint32_t* top, bool draw, bool margin
         const int mode = (int) (unitA.DispCnt & 7);
         const int base = battleBg ? 3 : 0;
         const int basePrio = unitA.BGCnt[base] & 3;
+        // The field of Black / White and their sequels (the 3D at the last priority): what covers a row there is a panel - a
+        // shop's boxes, a place's name sign - and ends with the screen; only black goes on (White 2's shop streaked across).
+        const bool panels = basePrio == 3 && !battle && !wideInBattle;
         for (int bg = 1; bg <= 3; bg++) {
             if (bg == base || !(unitA.DispCnt & (1u << (8 + bg))) || (threeDOnTop && isOverlay(compose, bg))) continue;
             const bool text = mode == 0 || (mode == 1 && bg < 3) || (mode == 2 && bg < 2);
@@ -1327,7 +1332,7 @@ bool pk_nds_dsp_wide_frame(NDS* nds, const uint32_t* top, bool draw, bool margin
                 const bool across = cl && cr;
                 for (int side = 0; side < 2; side++) {
                     const u16 c = side ? cr : cl;
-                    if (c && (battleBg || across || !(c & 0x7FFFu))) (side ? blackR : blackL)[y] = true;
+                    if (c && (battleBg || (across && !panels) || !(c & 0x7FFFu))) (side ? blackR : blackL)[y] = true;
                 }
             }
         }

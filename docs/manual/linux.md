@@ -71,8 +71,10 @@ the firmware runs), `config.json` and `icon.png` (the menu entry's name and icon
 into the SD card's `Apps` folder. Its folder carries two DS cores. DS games open on DSperate to start with, the fast
 one, which can't draw past the DS's screens: there `EXPAND` fills the screen with the game, a soft glow of its own
 edge colours either side rather than more of the map. The other is melonDS, which draws the map past the screen's
-edges, and on a handheld it runs much slower: `DS CORE` in the menu (below) picks it. The x86_64 build's DS core is
-melonDS.
+edges, and on a handheld it runs much slower: `DS CORE` in the menu (below) picks it. The x86_64 build
+has both too, and a new setup opens DS games on melonDS. If you had PokeDaisy on your PC before 1.7.3, your DS games stay
+on DSperate until you set `DS CORE` to `MELONDS` in a DS game's menu. Your saves work on both, but a save state only
+loads on the DS core that made it.
 
 On [plorpOS](https://github.com/thwonp/plorpos) and on [spruceOS](https://github.com/spruceUI/spruceOS) nightly,
 the Game Boy Advance, Game Boy and Game Boy Color cores come installed already, so there you don't need these files:
@@ -113,8 +115,8 @@ In Platinum, L2 opens the companion, L3 opens the quick menu, and holding L2 ope
 wants them. R2 switches to the bottom or top screen by hand. Hold SELECT and press Y to show or hide a floating
 touch screen in `ONE SCREEN` or `PICTURE IN PICTURE`. SELECT + D-pad moves the stylus and SELECT + A taps.
 
-The DS companion reads Platinum (the US carts, both revisions, and Europe's), the US HeartGold, SoulSilver, Black, White, Black 2 and White 2,
-and the German HeartGold, SoulSilver, Black, White, Black 2 and White 2. In a German game its own names stay English. Of the DS ROM hacks it reads
+The DS companion reads Platinum (the US carts, both revisions, and Europe's), HeartGold, SoulSilver, Black, White, Black 2 and White 2
+in every language (Europe's HeartGold and SoulSilver too), and the French, Spanish and Italian Platinum. In those its own names stay English, and the `DEX` descriptions are your game's. Of the DS ROM hacks it reads
 Boundless Black 2, in every version the Android app knows by name: the `HUD`, your party, bag and battles, with the names,
 types and pictures from your cart, a regional form with its own, and its `DEX` and `MAP`. The TMs and HMs it adds show in the bag in versions 1.0.9 and 1.1.0 and both Definitive Editions.
 The `DEX` starts on the Unova list and goes to all 1,025 once you've seen a Pokémon from outside it. The `MAP` shows one region at a time:
@@ -194,12 +196,12 @@ What to know for each firmware:
 | --- | --- | --- |
 | `pokedaisy_gba_libretro.so` | Game Boy Advance | armGBA |
 | `pokedaisy_gbc_libretro.so` | Game Boy, Game Boy Color and Game Boy Advance | mGBA |
-| `pokedaisy_ds_libretro.so` | Nintendo DS | melonDS on x86_64 (the app's engine); DSperate on aarch64 |
+| `pokedaisy_ds_libretro.so` | Nintendo DS | DSperate |
+| `pokedaisy_ds_melonds_libretro.so` | Nintendo DS, the second DS core | melonDS (the app's engine), in the program and PortMaster packages |
 | `dolphin_libretro.so` | GameCube and Wii | Dolphin, with its `dolphin-emu` folder (x86_64 program package) |
 
 The x86_64 program package also holds `dolphin_libretro.so` and its `dolphin-emu` folder; the cores-only zip and the
-aarch64 package do not. The aarch64 program and PortMaster packages carry `pokedaisy_ds_melonds_libretro.so` too, the
-second DS core (`DS CORE` in a DS game's menu picks it); the cores-only zips keep one DS core each. The ARM cores load on glibc 2.33 and newer, which takes in the TrimUI Brick; the PC cores need glibc 2.35. In
+aarch64 package do not. `DS CORE` in a DS game's menu picks between the two DS cores; the cores-only zips keep one DS core each. The ARM cores load on glibc 2.33 and newer, which takes in the TrimUI Brick; the PC cores need glibc 2.35. In
 RetroArch, copy a core into RetroArch's cores folder, and its file from the zip's `info` folder into RetroArch's core info
 folder, then load it with your game: it shows up as PokeDaisy (the DS
 core as PokeDaisy DS). Keep the licenses with the cores if you pass them on.
@@ -300,7 +302,7 @@ picture. That's why `KEEP ZOOM` is only offered once a `ZOOM` step above `1x` is
 `NO EXPAND`. Some games draw their START menu over the field, which makes it count as `TEXT / SIGNS`; a full-screen
 party or bag screen counts as `FULL MENUS`, and so does a Game Boy game's title screen.
 
-DS games get the same where the DS core is the app's own melonDS engine (Windows, x86_64 Linux, or a handheld set to
+DS games get the same where the DS core is the app's own melonDS engine (Windows, or Linux with `DS CORE` on
 `MELONDS`): the screen sits in the middle of the window and the overworld is drawn out to the edges. Battles stay wide too. `ZOOM` steps the whole wide picture out by
 `1.25x`, `1.5x` and `2x` there, so both screens, the HUD and the touch window keep their places. The HUD is drawn after
 the picture is scaled to the window, so it stays as sharp at `1.25x` and `1.5x` as it is at `2x`. A text box or a sign
@@ -361,7 +363,7 @@ DS core holds `JUMP TO BATTLE`; its `TAB ANIMATIONS` stays `N/A`. `GAME BUTTONS`
 change in the host's own menu. `ONE-TAP MOVES`, `COMPANION LOOK`, `CHALLENGE ICONS` and
 `TOUCH CONTROLS` stay `N/A` on the desktop cores, and `STYLUS SPEED` is `N/A` where the host has no pen cursor (Windows).
 
-On the aarch64 builds the DS core is DSperate unless you set `DS CORE` to `MELONDS`, and DSperate has no wide
+On the aarch64 builds the DS core is DSperate unless you set `DS CORE` to `MELONDS` (x86_64 has the same row), and DSperate has no wide
 renderer: it draws only what the DS's own registers ask for, so there is no map to carry past the screens. `EXPAND`
 still shapes the picture for the screen you have, and the game fills it. At the DS's own 4:3 that is the DS's own
 picture, as `ORIGINAL` shows it; on a wide screen it takes the screen's shape, the game in the middle at its own
@@ -458,6 +460,21 @@ The `+` at the top of the game list opens `ADD GAMES`:
 - `PATCH A ROM` makes a patched copy of a game (the same tool as in `TOOLS`).
 - `ADD A GAME KIT` takes a `.pdkit` file and shows whose it is before you add it. See [Game kits](game-kits.md).
 
+### Open a game from its folder
+
+A `.gba`, `.gb`, `.gbc`, `.nds` or `.3ds` file can open in PokeDaisy straight from your computer's file manager. On a Mac
+that works from the start. On Windows and on a Linux desktop, turn on `SETTINGS` > `OPEN GAME FILES` first: PokeDaisy is
+then one of the programs your file manager offers for those files. It doesn't take the place of a program you already
+open them with, so pick PokeDaisy under **Open with** if another one starts. Turning the row off takes PokeDaisy out
+again. If you move PokeDaisy to another folder, start it once from there.
+
+You can also drop a game file on PokeDaisy's window. Either way the file stays where it is, and the game is in the list
+from then on. If a game is already running, PokeDaisy asks before it leaves it: `CANCEL` keeps playing, and
+`OPEN THE OTHER GAME` saves your place as `QUIT TO GAME LIST` does, then starts the new one. The row isn't there on
+handhelds or in the Steam Deck's Game Mode.
+
+### Find games again
+
 The round arrow beside it looks for games again, after you copied some in while PokeDaisy was open.
 
 The program's game list shows the `.gb`, `.gbc`, `.gba` and `.nds` files in the `roms` folder of its data folder (and, on
@@ -503,7 +520,7 @@ pick it. The D-pad moves between the buttons, `A` presses one, `B` or L goes bac
 | --- | --- |
 | D-pad | Moves through the games. Up from the top row reaches the views and the header's buttons, left reaches the rail. |
 | A | Plays the game. |
-| B | The game's menu: `PLAY`, `FAVORITE` or `UNFAVORITE`, `CHEATS`, `IMPORT SAVE`, `RESTORE BACKUP`, `SAVE FOLDER`, `GBA SLOT` (Diamond, Pearl, Platinum, HeartGold and SoulSilver: see [A GBA game in the DS's second slot](save-trade.md#a-gba-game-in-the-dss-second-slot)), `TEXTURE PACK` (3DS games only: see [Texture packs](3ds-games.md#texture-packs)), `RENAME`, `REPLACE COVER`, `INFO` (the file, its folder and size, the console, its SHA-1 and where its save is, and the game's facts and story once you've signed in to [ScreenScraper](#covers-and-facts-from-screenscraper)) and `HIDE`, which takes it off the list until `SETTINGS` > `HIDDEN GAMES` puts every hidden game back. On a Linux desktop it also has `ADD TO DESKTOP`, which puts the game in your desktop's app menu, with its cover as the icon: picking it there starts PokeDaisy straight into the game. Where Steam is installed there's also `ADD TO STEAM`: see [Add a game to Steam](#add-a-game-to-steam). |
+| B | The game's menu: `PLAY`, `FAVORITE` or `UNFAVORITE`, `CHEATS`, `IMPORT SAVE`, `RESTORE BACKUP`, `SAVE FOLDER`, `GBA SLOT` (Diamond, Pearl, Platinum, HeartGold and SoulSilver: see [A GBA game in the DS's second slot](save-trade.md#a-gba-game-in-the-dss-second-slot)), `TEXTURE PACK` (3DS games only: see [Texture packs](3ds-games.md#texture-packs)), `RENAME`, `REPLACE COVER`, `INFO` (the file, its folder and size, the console, its SHA-1 (not for DS and 3DS games) and where its save is, and the game's facts and story once you've signed in to [ScreenScraper](#covers-and-facts-from-screenscraper)) and `HIDE`, which takes it off the list until `SETTINGS` > `HIDDEN GAMES` puts every hidden game back. On a Linux desktop it also has `ADD TO DESKTOP`, which puts the game in your desktop's app menu, with its cover as the icon: picking it there starts PokeDaisy straight into the game. Where Steam is installed there's also `ADD TO STEAM`: see [Add a game to Steam](#add-a-game-to-steam). |
 | Y | `SETTINGS`. |
 | X | Switches between covers and a list. |
 | L, R | The previous or next view. |
@@ -623,8 +640,9 @@ ScreenScraper first and SteamGridDB only for the games it doesn't know. A game i
 a week. If the day's requests run out, the rest come the next time you start PokeDaisy.
 
 Pick the row again for `FETCH AGAIN`, which looks every game up once more, or `SIGN OUT`. Covers and facts you already have
-stay. Your username and password are kept in `screenscraper.txt` in the data folder, which only your user account can
-read, and never go into a settings file or a bug report. The row is only in official builds, and the program
+stay. Your username and password are kept in `screenscraper.txt` in the data folder. The password can't be read there, so
+the folder is safe to copy or share: on another computer you sign in again. A few handhelds have nowhere to keep the key to
+it, and there the file holds the password as you typed it. Neither goes into a settings file or a bug report. The row is only in official builds, and the program
 needs `curl`, as the other covers do.
 
 **Filling the screen.** Games start on `EXPAND`, the picture rebuilt out to the screen's edges. `ASPECT` in `SETTINGS`

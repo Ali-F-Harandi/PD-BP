@@ -48,6 +48,15 @@ keyboard), or click it. The controls, the menu and the companion work as on Linu
 [Linux, Steam Deck and handhelds](linux.md). Keep the window at least 3:2 (16:9 is) for `EXPAND`: a narrow window
 leaves the game's own picture, and a DS game only widens past 3:2. In a DS game the mouse is the stylus.
 
+### Open a game from Finder
+
+Double click a `.gba`, `.gb`, `.gbc`, `.nds` or `.3ds` file in Finder to play it in PokeDaisy, or drop it on PokeDaisy's
+window. The file stays where it is, and the game is in the list from then on. If another game is running, PokeDaisy asks
+before it leaves it.
+
+If the file opens in another app, hold Control and click it, then pick **Open With** > **PokeDaisy**. To make that stick
+for every file of its kind, pick **Get Info** instead, choose PokeDaisy under **Open with** and click **Change All**.
+
 ## 3DS games
 
 PokeDaisy plays the 3DS games too: X and Y, Omega Ruby and Alpha Sapphire, Sun and Moon, and Ultra Sun and Ultra Moon,

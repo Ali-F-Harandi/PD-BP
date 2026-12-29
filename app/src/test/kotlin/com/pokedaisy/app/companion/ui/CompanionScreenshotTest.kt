@@ -787,6 +787,85 @@ open class CompanionScreenshotTest {
         }
     }
 
+    /** What the Poller reads once an expansion game's known: its move categories, and what LEARN needs. */
+    private fun useExpansionMoves(rom: com.pokedaisy.app.companion.data.MemoryReader, cfg: com.pokedaisy.app.companion.data.NativeConfig) {
+        // An expansion game's move categories (the Poller reads them once the game's known).
+        com.pokedaisy.app.companion.data.MoveSplit.use(com.pokedaisy.app.companion.data.MoveSplit.read(
+            rom, cfg.movesInfoBase, cfg.movesInfoStride, com.pokedaisy.app.companion.data.activeMoveData))
+        com.pokedaisy.app.companion.data.ExpansionMoveFacts.use(com.pokedaisy.app.companion.data.MoveSplit.categories?.let {
+            com.pokedaisy.app.companion.data.ExpansionMoveFacts.read(rom, cfg.movesInfoBase, cfg.movesInfoStride, it.size)
+        })
+        // ... and what its TMs teach, with the advice's effects, where they're located (LEARN).
+        com.pokedaisy.app.companion.data.ExpansionMachines.use(cfg.pokedex?.let { com.pokedaisy.app.companion.data.ExpansionMachines.read(it, rom::readCoreMemory) }
+            ?: com.pokedaisy.app.companion.data.ExpansionMachines.byName())
+        com.pokedaisy.app.companion.data.ExpansionAdvice.use(com.pokedaisy.app.companion.data.MoveSplit.categories?.takeIf { com.pokedaisy.app.companion.data.ExpansionMachines.known }?.let {
+            com.pokedaisy.app.companion.data.ExpansionAdvice.read(rom, cfg.movesInfoBase, cfg.movesInfoStride, com.pokedaisy.app.companion.data.activeMoveData, it.size,
+                com.pokedaisy.app.companion.data.ExpansionMoveEffects.read(rom, cfg.movesInfoBase, cfg.movesInfoStride, it.size))
+        })
+    }
+
+    /** SoulGold v1.2.1: STATS off its own struct with the EXP bar, then LEARN's list (level-up moves, the bag's TMs) with the advice. */
+    @Test fun partyDetailStatsSoulGold() = soulGoldSummary(learn = false)
+    @Test fun partyDetailLearnSoulGold() = soulGoldSummary(learn = true)
+
+    /** SoulGold's innates on a Lv90 Mewtwo: two of its three work by then. The summary, its DEX page, and as the foe in INFO. */
+    @Test fun innatesStatsSoulGold() = soulGoldSummary(learn = false, innates = "STATS")
+    @Test fun innatesDexSoulGold() = soulGoldSummary(learn = false, innates = "DEX")
+    @Test fun innatesInfoSoulGold() = soulGoldSummary(learn = false, innates = "INFO")
+
+    private fun soulGoldSummary(learn: Boolean, innates: String? = null) {
+        val rom = listOf("Pokemon SoulGold (v1.2.1).gba", "Pokemon SoulGold (v1.2.1) (Alt 1).gba")
+            .firstNotNullOfOrNull { com.pokedaisy.app.companion.data.RomFileReader.load(RETAIL_ROM_DIR + it) } ?: return
+        val cfg = com.pokedaisy.app.companion.data.NATIVE_SOULGOLD_V1_2_1
+        val savedReader = com.pokedaisy.app.companion.data.PokedexSource.reader
+        val savedConfig = com.pokedaisy.app.companion.data.activeNativeConfig
+        activeGame = GameKind.SOULGOLD
+        romLanguage = 'E'
+        romGameCode = "BPEE"
+        com.pokedaisy.app.companion.data.soulGoldV12 = true
+        com.pokedaisy.app.companion.data.PokedexSource.reader = rom
+        com.pokedaisy.app.companion.data.activeNativeConfig = cfg
+        try {
+            useExpansionMoves(rom, cfg)
+            // A trained party (v1.1.4's capture) on v1.2.1's tables, with a few TMs.
+            val v = buildSnapshotView(com.pokedaisy.app.companion.data.readNativeTelemetry(FixtureMemoryReader.load("soulgold_party"), com.pokedaisy.app.companion.data.NATIVE_SOULGOLD))
+            val names = com.pokedaisy.app.companion.data.itemNamesSoulGold
+            val bag = listOf(582, 594, 599, 682).map { com.pokedaisy.app.companion.data.ItemView(it, names.getValue(it), 1, null) }
+            val tables = cfg.pokedex!!
+            val ctx = LearnContext(tables, cfg.guideTables, bag, showHints = com.pokedaisy.app.companion.data.MoveLearning.advises)
+            com.pokedaisy.app.companion.data.MoveLearning.options(tables, cfg.guideTables, v.party[4], bag)
+            // STATS on one with its species' second ability, its page read already (a snapshot is the first frame).
+            val at = if (learn) 4 else 1
+            val source = com.pokedaisy.app.companion.data.PokedexSource
+            v.party[at].species.let { source.entry(tables, source.nationalOf(tables, it), it) }
+            if (innates != null) {
+                source.entry(tables, 150, 150)
+                val mewtwo = v.party[1].copy(species = 150, name = "Mewtwo", level = 90, types = listOf("Psychic"), abilityId = 46, heldItem = "")
+                val state = com.pokedaisy.app.companion.data.PokedexState(tables, setOf(150), setOf(150), national = true)
+                // Both pages scroll to their INNATE rows: drawn small, so all of it is in the picture.
+                val d = androidx.compose.ui.unit.Density(0.8f)
+                snapshot { AppTheme { androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides if (innates == "INFO") androidx.compose.ui.platform.LocalDensity.current else d,
+                ) {
+                    when (innates) {
+                        "STATS" -> MonDetailScreen(listOf(mewtwo), 0, {}, {}, dexTables = tables, initialShowStats = true)
+                        "DEX" -> PokedexEntryScreen(state, DexUiState(androidx.compose.foundation.lazy.rememberLazyListState()).also { it.open = 150 }, 150)
+                        else -> BattleInfoScreen(
+                            listOf(v.party[4].withMovesVs(mewtwo)), listOf(mewtwo.copy(battleStats = listOf(200, 150, 220, 240, 150), statStages = List(7) { 0 })),
+                            isDouble = false, showHints = true, onBack = {}, onShowSuggestions = {}, dexTables = tables, foeDetails = true, onToggleFoeDetails = {},
+                        )
+                    }
+                } } }
+                return
+            }
+            snapshot { AppTheme { MonDetailScreen(v.party, at, {}, {}, dexTables = tables, learn = ctx, initialShowStats = !learn, initialLearnPick = if (learn) 0 else null) } }
+        } finally {
+            com.pokedaisy.app.companion.data.PokedexSource.reader = savedReader
+            com.pokedaisy.app.companion.data.activeNativeConfig = savedConfig
+            com.pokedaisy.app.companion.data.soulGoldV12 = false
+        }
+    }
+
     /** LEARN in Yellow / Crystal: the next level-up moves and the bag's TMs from the cart (GbLearnsets), no verdicts. */
     @Test fun partyDetailLearnYellow() = gbLearn(GameKind.YELLOW, "yellow", "Pokemon - Yellow Version - Special Pikachu Edition (USA, Europe) (CGB+SGB Enhanced).gb")
     @Test fun partyDetailLearnCrystal() = gbLearn(GameKind.CRYSTAL, "crystal", "Pokemon - Crystal Version (USA, Europe) (Rev 1).gbc")
@@ -2096,6 +2175,12 @@ open class CompanionScreenshotTest {
     @Test fun polishedDex() = crystal("polished_crystal", "DEX", polished = true)
     @Test fun polishedDexEntry() = crystal("polished_crystal", "DEX", dexEntry = 155, polished = true)
     @Test fun polishedDexEntryOwn() = crystal("polished_crystal", "DEX", dexEntry = 255, polished = true)   // past the 8th bit
+    // 3.3.0: its own addresses, picture and text coding.
+    @Test fun polishedV330Party() = crystal("polished_crystal_3_3_0", "PARTY", polished = true, polishedV330 = true)
+    @Test fun polishedV330Battle() = crystal("polished_crystal_3_3_0_trainer", "BATTLE", polished = true, polishedV330 = true)
+    @Test fun polishedV330Map() = crystal("polished_crystal_3_3_0", "MAP", polished = true, polishedV330 = true)
+    @Test fun polishedV330DexEntry() = crystal("polished_crystal_3_3_0", "DEX", dexEntry = 155, polished = true, polishedV330 = true)
+    @Test fun polishedV330Guide() = crystal("polished_crystal_3_3_0", "GUIDE", polished = true, polishedV330 = true)
     // Its GUIDE (the first Game Boy one): HERE on ROUTE 29 by day, FALKNER next, the generated WHERE IS, the TIPS.
     @Test fun polishedGuide() = crystal("polished_crystal", "GUIDE", polished = true)
     @Test fun polishedGuideNextBoss() =
@@ -2222,10 +2307,11 @@ open class CompanionScreenshotTest {
     private fun crystal(fixture: String, tab: String, controls: Boolean = false, dexEntry: Int? = null, statusBar: Boolean = false,
                         clear: Boolean = false, prism: Boolean = false, gold: Boolean = false, silver: Boolean = false,
                         polished: Boolean = false, describe: Boolean = false, guidePage: String? = null,
-                        guideOpen: Pair<String, Int>? = null, legacy: Boolean = false, pokemonPictures: Boolean = false, settingsRow: String? = null, shinySlot: Int? = null, shinyFoe: Boolean = false, summaryOf: Int? = null, ambrosia: Boolean = false, huntTarget: Int? = null) {
+                        guideOpen: Pair<String, Int>? = null, legacy: Boolean = false, pokemonPictures: Boolean = false, settingsRow: String? = null, shinySlot: Int? = null, shinyFoe: Boolean = false, summaryOf: Int? = null, ambrosia: Boolean = false, huntTarget: Int? = null, polishedV330: Boolean = false) {
         val game = if (ambrosia) GameKind.AMBROSIA else if (legacy) GameKind.CRYSTAL_LEGACY else if (polished) GameKind.POLISHED_CRYSTAL else if (prism) GameKind.PRISM else if (clear) GameKind.CRYSTAL_CLEAR else if (gold) GameKind.GOLD
             else if (silver) GameKind.SILVER else GameKind.CRYSTAL
-        var cfg = if (ambrosia) com.pokedaisy.app.companion.data.GEN2_AMBROSIA else if (legacy) com.pokedaisy.app.companion.data.GEN2_CRYSTAL_LEGACY else if (polished) com.pokedaisy.app.companion.data.GEN2_POLISHED_CRYSTAL
+        var cfg = if (ambrosia) com.pokedaisy.app.companion.data.GEN2_AMBROSIA else if (legacy) com.pokedaisy.app.companion.data.GEN2_CRYSTAL_LEGACY else if (polishedV330) com.pokedaisy.app.companion.data.GEN2_POLISHED_CRYSTAL_V330
+            else if (polished) com.pokedaisy.app.companion.data.GEN2_POLISHED_CRYSTAL
             else if (prism) com.pokedaisy.app.companion.data.GEN2_PRISM
             else if (clear) com.pokedaisy.app.companion.data.GEN2_CRYSTAL_CLEAR_V2_6_0
             else if (gold) com.pokedaisy.app.companion.data.GEN2_GOLD else if (silver) com.pokedaisy.app.companion.data.GEN2_SILVER
@@ -2237,7 +2323,7 @@ open class CompanionScreenshotTest {
         val rom = java.io.File(java.io.File(RETAIL_ROM_DIR).parentFile,
             if (ambrosia) "gbc/Pokemon Ambrosia (v3.2.1).gbc"
             else if (legacy) "gbc/Pokemon Crystal Legacy (v1.3.1).gbc"
-            else if (polished) "gbc/Pokemon Polished Crystal (v3.2.3).gbc"
+            else if (polished) "gbc/Pokemon Polished Crystal (v${if (polishedV330) "3.3.0" else "3.2.3"}).gbc"
             else if (prism) "gbc/Pokemon Prism (v0.95 build 254 Hotfix 5).gbc"
             else if (gold) "gbc/Pokemon - Gold Version (USA, Europe) (SGB Enhanced) (GB Compatible).gbc"
             else if (silver) "gbc/Pokemon - Silver Version (USA, Europe) (SGB Enhanced) (GB Compatible).gbc"
@@ -2247,7 +2333,8 @@ open class CompanionScreenshotTest {
         com.pokedaisy.app.companion.data.Gen1Dex.rom = if (rom.isFile) rom.readBytes() else null
         // Polished Crystal's dex tables come from the ROM by build (the Poller sets them on detection).
         if (polished && rom.isFile) {
-            cfg = cfg.copy(pokedex = com.pokedaisy.app.companion.data.polishedCrystalPokedex(com.pokedaisy.app.companion.data.TelemetrySampler.POLISHED_CRYSTAL_V3_2_3_SHA1))
+            cfg = cfg.copy(pokedex = com.pokedaisy.app.companion.data.polishedCrystalPokedex(
+                com.pokedaisy.app.companion.data.TelemetrySampler.let { if (polishedV330) it.POLISHED_CRYSTAL_V3_3_0_SHA1 else it.POLISHED_CRYSTAL_V3_2_3_SHA1 }))
             com.pokedaisy.app.companion.data.activeGen2 = cfg
         }
         val t = com.pokedaisy.app.companion.data.readGen2Telemetry(FixtureMemoryReader.load(fixture), cfg)
@@ -2381,18 +2468,7 @@ open class CompanionScreenshotTest {
         // Item descriptions are read from the ROM as the snapshot is built (RomItemText).
         PokedexSource.reader = rom
         RomItemText.use(cfg.itemDescs)
-        // An expansion game's move categories (the Poller reads them once the game's known).
-        com.pokedaisy.app.companion.data.MoveSplit.use(com.pokedaisy.app.companion.data.MoveSplit.read(
-            rom, cfg.movesInfoBase, cfg.movesInfoStride, com.pokedaisy.app.companion.data.activeMoveData))
-        com.pokedaisy.app.companion.data.ExpansionMoveFacts.use(com.pokedaisy.app.companion.data.MoveSplit.categories?.let {
-            com.pokedaisy.app.companion.data.ExpansionMoveFacts.read(rom, cfg.movesInfoBase, cfg.movesInfoStride, it.size)
-        })
-        // ... and what its TMs teach, with the advice's effects, where they're located (LEARN).
-        com.pokedaisy.app.companion.data.ExpansionMachines.use(cfg.pokedex?.let { com.pokedaisy.app.companion.data.ExpansionMachines.read(it, rom::readCoreMemory) })
-        com.pokedaisy.app.companion.data.ExpansionAdvice.use(com.pokedaisy.app.companion.data.MoveSplit.categories?.takeIf { com.pokedaisy.app.companion.data.ExpansionMachines.known }?.let {
-            com.pokedaisy.app.companion.data.ExpansionAdvice.read(rom, cfg.movesInfoBase, cfg.movesInfoStride, com.pokedaisy.app.companion.data.activeMoveData, it.size,
-                com.pokedaisy.app.companion.data.ExpansionMoveEffects.read(rom, cfg.movesInfoBase, cfg.movesInfoStride, it.size))
-        })
+        useExpansionMoves(rom, cfg)
         val t = readNativeTelemetry(rom.withRam(FixtureMemoryReader.load(fixture)), cfg)
         val v = buildSnapshotView(t).copy(game = kind).let { s ->
             if (fly == null) s else s.copy(party = s.party.mapIndexed { i, m -> if (i == 0) m.copy(moves = m.moves + MoveView("Fly", "Flying", 15, 70, id = 19)) else m })

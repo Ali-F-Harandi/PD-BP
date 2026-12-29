@@ -20,6 +20,8 @@ class DsFieldStateTracker(
     val dsTouchWanted = MutableStateFlow(false)
     val dsMenuScreen = MutableStateFlow(false)
     val dsMenuApp = MutableStateFlow(false)
+    /** The touch screen has something to look at while the player walks ([GameField.TOUCH_BESIDE]). */
+    val dsTouchBeside = MutableStateFlow(false)
     val dsWideScene = MutableStateFlow(true)
     val dsDark = MutableStateFlow(false)
     val dsTouchBlank = MutableStateFlow(false)
@@ -37,6 +39,7 @@ class DsFieldStateTracker(
     private var touchFrames = 0
     private var menuFrames = 0
     private var appFrames = 0
+    private var besideFrames = 0
     private var wideFrames = 0
     private var plainTopFrames = 0
     private var inFlowCached = false
@@ -123,6 +126,7 @@ class DsFieldStateTracker(
         }
         menuFrames = settle(dsMenuScreen, menu, menuFrames)
         appFrames = settle(dsMenuApp, app, appFrames)
+        besideFrames = settle(dsTouchBeside, fieldState and GameField.TOUCH_BESIDE != 0, besideFrames)
         wideFrames = settle(dsWideScene, wide, wideFrames)
         inFlowCached = dsTouchWanted.value || dsMenuScreen.value || dsMenuApp.value
     }
@@ -141,6 +145,7 @@ class DsFieldStateTracker(
         dsTouchWanted.value = false
         dsMenuScreen.value = false
         dsMenuApp.value = false
+        dsTouchBeside.value = false
         dsWideScene.value = true
         dsDark.value = false
         dsTouchBlank.value = false

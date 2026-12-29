@@ -154,6 +154,26 @@ class AreaMapTest {
         }
     }
 
+    /** SoulGold's primary tileset loads seven palettes, not its engine's six: the sixth row is the water, which drew black. */
+    @Test fun `SoulGold's water isn't black`() {
+        val r = rom("Pokemon SoulGold (v1.2.1) (Alt 1).gba")?.read() ?: return
+        val t = AREA_MAP_TABLES.getValue(0x5578ebeaL)
+        val out = File("build/area-maps").apply { mkdirs() }
+        // Violet City's pond, and the sea east of Route 12's piers.
+        for (id in listOf(MapId(0, 2), MapId(23, 54))) {
+            val img = AreaMap.render(t, id, r)!!
+            File(out, "soulgold_${id.group}_${id.num}.png").writeBytes(img.png())
+            val black = img.argb.count { it == 0xFF000000.toInt() }
+            assertTrue("$id: $black black pixels of ${img.argb.size}", black * 100 < img.argb.size)
+        }
+    }
+
+    /** Every SoulGold build's row has the seven, the ones whose ROM isn't here too. */
+    @Test fun `every SoulGold row has seven palettes`() {
+        val rows = listOf(0xba7394a6L, 0x6abc86cfL, 0x98d5ca7eL, 0x283238a6L, 0x5578ebeaL, 0x601664c3L)
+        assertEquals(List(rows.size) { 7 }, rows.map { AREA_MAP_TABLES.getValue(it).primaryPalettes })
+    }
+
     @Test fun `every map of these areas renders`() {
         val out = File("build/area-maps").apply { mkdirs() }
         for ((file, t, maps) in listOf(

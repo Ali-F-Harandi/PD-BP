@@ -283,6 +283,11 @@ class EngineTest(unittest.TestCase):
         # A Ruby / Sapphire code guessed as Emerald's family (a ROM EXPAND has no row for) gets nothing.
         self.assertIsNone(G.hidden_numbers('PK_WIDE_FAMILY_EM', 'AXVE'))
 
+    def test_primary_palettes(self):
+        self.assertEqual(G.primary_palettes('Pokemon SoulGold (v1.2.1).gba', 'PK_WIDE_FAMILY_EX'), 7)
+        self.assertEqual(G.primary_palettes('Pokemon Wishes of Tomorrow (v1.3.2).gba', 'PK_WIDE_FAMILY_EX'), 6)
+        self.assertEqual(G.primary_palettes('Pokemon - FireRed Version (USA).gba', 'PK_WIDE_FAMILY_FR'), 7)
+
     def test_no_hidden_flags_names(self):
         self.assertTrue(G.no_hidden_flags('Pokemon Recharged Yellow (v1.9.7).gba'))
         self.assertFalse(G.no_hidden_flags('Pokemon Monomyth (v1.2).gba'))

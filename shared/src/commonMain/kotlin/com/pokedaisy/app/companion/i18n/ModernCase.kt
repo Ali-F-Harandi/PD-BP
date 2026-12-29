@@ -1,5 +1,7 @@
 package com.pokedaisy.app.companion.i18n
 
+import com.pokedaisy.app.diag.BugReportCode
+
 /**
  * VIEW MODERN's letter case (the user's call, 2026-11-29): only the top level is in capitals (page titles, section bands,
  * group tabs, the tab bar, tags); every other label reads as a sentence: "FF SPEED" -> "FF speed", "CREATE A THEME" ->
@@ -175,6 +177,7 @@ object ModernCase {
     private fun word(w: String, first: Boolean, title: Boolean, previous: String?, language: AppLanguage, atEnd: Boolean): String {
         if (w.any { it.isLowerCase() && it != 'é' }) return w
         NAMES[w]?.let { return it }
+        if (BugReportCode.isValid(w)) return w   // a bug report's code, copied as it is
         // A name's (and every German) hyphenated word has a capital in each part: "Top-Äther", "Ho-Oh", "3DS-Daten".
         if ('-' in w && (title || language == AppLanguage.DE)) return hyphenated(w, language)
         // POKéDEX'S, POKéMON-LIKE: the name part, then the rest small.

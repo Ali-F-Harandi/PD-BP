@@ -80,7 +80,7 @@ file(GLOB PD_DATA_INPUTS CONFIGURE_DEPENDS ${PD_KOTLIN}/companion/data/*.kt)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/data_gen.h
     COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 ${Python3_EXECUTABLE} ${PD_ROOT}/linux/dsperate/gen_data.py
         --output ${CMAKE_CURRENT_BINARY_DIR}/data_gen.h
-    DEPENDS ${PD_ROOT}/linux/dsperate/gen_data.py ${PD_DATA_INPUTS} VERBATIM)
+    DEPENDS ${PD_ROOT}/linux/dsperate/gen_data.py ${PD_ROOT}/gamedata/nds/contents.toml ${PD_DATA_INPUTS} VERBATIM)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/guide_gen.h
     COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 ${Python3_EXECUTABLE} ${PD_ROOT}/linux/dsperate/gen_guide.py
         ${PD_KOTLIN}/companion/data ${CMAKE_CURRENT_BINARY_DIR}/guide_gen.h

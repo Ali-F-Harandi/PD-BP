@@ -120,7 +120,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
     asked.clear()
     run(PASSWORD, 400)
-    assert open(login).read() == f"pup\n{PASSWORD}\n", open(login).read()
+    kept = open(login).read()
+    assert kept.startswith("pup\npokedaisy-") and PASSWORD not in kept and PASSWORD.encode().hex() not in kept, kept
     if os.name == "posix":
         assert stat.S_IMODE(os.stat(login).st_mode) == 0o600, oct(os.stat(login).st_mode)
     media = os.path.join(data, "media")
@@ -137,4 +138,11 @@ with tempfile.TemporaryDirectory() as tmp:
     asked.clear()
     run(None, 120)
     assert not asked, asked
+
+    # An older version's file, the password as typed: still signed in, and not as typed any more.
+    open(login, "w").write(f"pup\n{PASSWORD}\n")
+    with open(os.path.join(roms, "New Pup (USA).gba"), "wb") as f:
+        f.write(b"new" + bytes(4096))
+    run(None, 400)
+    assert asked and PASSWORD not in open(login).read(), (asked, open(login).read())
 print("screenscraper host: ok")

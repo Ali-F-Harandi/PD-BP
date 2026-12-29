@@ -11,6 +11,12 @@ import java.io.File
 /** TRADE EVOLUTIONS' calls by game ([tradeEvoFor]): every retail FireRed / LeafGreen / Emerald, never a hack; and each
  * cart's table matches its own code (skips a ROM that isn't here). */
 class TradeEvoPortsTest {
+    /** The C hosts read rev 0's from a record of their own (computers and consoles said N/A for FireRed 1.0 without it). */
+    @Test fun `FireRed rev 0's record is its port table's`() {
+        assertEquals(TRADE_EVO_PORTS["BPRE0"], TRADE_EVO_FIRERED_REV0)
+        assertEquals(TRADE_EVO_FIRERED_REV0, tradeEvoFor(GameKind.FIRERED, "BPRE", 0, hack = false))
+    }
+
     @Test
     fun `every retail release, no hack`() {
         assertEquals(TRADE_EVO_FIRERED_REV1, tradeEvoFor(GameKind.FIRERED, "BPRE", 1, hack = false))

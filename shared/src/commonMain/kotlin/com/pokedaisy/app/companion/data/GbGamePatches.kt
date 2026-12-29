@@ -43,6 +43,9 @@ package com.pokedaisy.app.companion.data
  * - SKIP NICKNAMES ([Found.nick], 2026-12-22): the question answered with NO and never shown. Gen 1's AskName, which every
  *   catch and gift calls, goes from its text straight to .declinedNickname. Gen 2 asks in four places: a catch for the party,
  *   one for the box, a hatched egg and a gift (GiveANickname_YesNo): `call PrintText` goes and `call YesNoBox` is `scf`, a NO.
+ * - TEXT CLICK off ([Found.click], 2026-12-27): the sound after the button press that turns a dialogue's page. Gen 1's
+ *   ManualTextScroll ends `ld a, SFX_PRESS_AB; jp PlaySound`: the `jp` a `ret`. Gen 2's PromptButton `ld de, SFX_READ_TEXT_2;
+ *   call PlaySFX`: the call three `nop`s. Menus play the same sounds through code of their own and keep them.
  * - NO HMS NEEDED ([Found.hm], the other languages' carts: the English ones take [HmFreeGb]'s generated patch first): a
  *   field move with the badge alone. Gen 1's DisplayFieldMoveMonMenu calls GetMonFieldMoves through a trampoline that,
  *   after the Pokémon's own field moves, lists each HM whose badge is in (CUT Cascade, FLY Thunder, SURF Soul, STRENGTH
@@ -68,7 +71,9 @@ object GbGamePatches {
                 /** EASY FISHING: the rods' bite rolls made bites ([fishPatch]). */
                 val fish: InstantText.Patch? = null,
                 /** SKIP NICKNAMES: the nickname questions answered with NO, unseen ([nickPatch]). */
-                val nick: InstantText.Patch? = null)
+                val nick: InstantText.Patch? = null,
+                /** TEXT CLICK off: the sound of a dialogue's next page ([clickPatch]). */
+                val click: InstantText.Patch? = null)
 
     private const val ANY = -1
     private val TEXT = sig("fa????cb??c0fa????cb??c8")
@@ -193,7 +198,7 @@ object GbGamePatches {
         // NO HMS NEEDED only on the carts it was tried in: the hacks on this code (PureRed / PureBlue, Yellow Legacy, Crystal
         // Legacy, the Gen II Graphics builds) match its pieces too, but nobody has played them with it.
         val hm = if (sha1(rom).hex() in HM_CARTS) hmGen1(rom, ::one) ?: hmGen2(rom, ::one) else null
-        return Found(tms, text, beep, poisonPatch, exp, runPatch(rom, ::one), levelCap(rom), hm, catchPatch(rom, ::one), fishPatch(rom, ::one), nickPatch(rom, ::one))
+        return Found(tms, text, beep, poisonPatch, exp, runPatch(rom, ::one), levelCap(rom), hm, catchPatch(rom, ::one), fishPatch(rom, ::one), nickPatch(rom, ::one), clickPatch(rom, ::one))
     }
 
     /** The carts [Found.hm] is built for: the German, French, Italian and Spanish Red, Blue, Yellow, Gold, Silver and Crystal
@@ -514,6 +519,26 @@ object GbGamePatches {
         for (at in hits(rom, same(0xCD)).filter { words(it) == words }) writes += listOf(write(at + 3, 0, 0, 0), write(at + 6, 0x37, 0, 0))
         for (at in hits(rom, same(0xC3)).filter { words(it) == words }) writes += listOf(write(at + 3, 0, 0, 0), write(at + 6, 0x37, 0xC9, 0))
         return InstantText.Patch(writes)
+    }
+
+    // TEXT CLICK, Gen 1's ManualTextScroll: `ld a, [wLinkState]; cp LINK_STATE_BATTLING; jr z, .inLinkBattle; call
+    // WaitForTextScrollButtonPress; ld a, SFX_PRESS_AB; jp PlaySound`, .inLinkBattle: `ld c, 65; jp DelayFrames`.
+    private val CLICK1 = sig("fa????fe0428??cd????3e??c3????0e41c3????")
+    private const val CLICK1_JP = 12
+    // Yellow's has one more call between the wait and the sound.
+    private val CLICK1_YELLOW = sig("fa????fe04280bcd????cd????3e??c3????0e41c3????")
+    private const val CLICK1_YELLOW_JP = 15
+    // Gen 2's PromptButton: `ld a, [wLinkMode]; and a; jr nz, .link; call .wait_input; push de; ld de, SFX_READ_TEXT_2;
+    // call PlaySFX; pop de; ret`, .link: `ld c, 65; jp DelayFrames`.
+    private val CLICK2 = sig("fa????a720??cd????d511????cd????d1c90e41c3????")
+    private const val CLICK2_CALL = 13
+
+    /** TEXT CLICK off. */
+    private fun clickPatch(rom: ByteArray, one: (IntArray) -> Int?): InstantText.Patch? {
+        val (at, value) = one(CLICK1)?.let { it + CLICK1_JP to byteArrayOf(0xC9.toByte()) }
+            ?: one(CLICK1_YELLOW)?.let { it + CLICK1_YELLOW_JP to byteArrayOf(0xC9.toByte()) }
+            ?: one(CLICK2)?.let { it + CLICK2_CALL to ByteArray(3) } ?: return null
+        return InstantText.Patch(listOf(InstantText.Write(TAG + at, rom.copyOfRange(at, at + 3), value)))
     }
 
     /**

@@ -434,6 +434,8 @@ data class AreaMapTables(
     val hiddenIdWide: Boolean = false,
     /** Some item balls are painted into the map, picked up through a background event's script (Wishes of Tomorrow 1.3.2). */
     val groundBalls: Boolean = false,
+    /** A hidden item's word is bit fields (SoulGold): the item in 11, its id in the next 13, then the quantity; [hiddenIdWide] unused. */
+    val hiddenPacked: Boolean = false,
 ) {
     /** Where secondary tiles and metatiles start, and the palettes the primary loads. */
     data class Numbers(val tiles: Int, val metatiles: Int, val palettes: Int)

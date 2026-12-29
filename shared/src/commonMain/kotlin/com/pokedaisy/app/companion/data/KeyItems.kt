@@ -73,6 +73,11 @@ var activeNativeConfig: NativeConfig? = null
 @Volatile
 var activePositionReader: ((MemoryReader) -> PlayerPosition?)? = null
 
+/** How the running game's sample reads a working Repel's steps, for AUTO REFILL to read between samples: a GBA game's var
+ * (its id given: VAR_REPEL_STEP_COUNT, raw), a DS or Game Boy game's own byte (the id unused). Null where it isn't known. */
+@Volatile
+var activeRepelReader: ((MemoryReader, Int?) -> Int?)? = null
+
 /** [activeNativeConfig] as detect() picked it, before the Poller marked a hack's shiny check by its hash (a copy): what
  * goes by a config's identity (QUICK HATCH's games) asks this one. */
 @Volatile

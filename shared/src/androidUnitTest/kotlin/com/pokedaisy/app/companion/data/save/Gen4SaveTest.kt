@@ -364,6 +364,42 @@ class Gen4SaveTest {
         assertEquals(listOf(25), e.data.partyMons.map { it.mon.species })
     }
 
+    /** Two party Pokemon swapped change the party and nothing else of the save (but its footer): Platinum's lost ten bytes at
+     * its start to HG / SS's aprijuice, or threw an index of -1 with the first slot (Crashlytics, 1.7.2). */
+    @Test
+    fun aPartyMoveChangesOnlyTheParty() {
+        for ((save, game) in listOf(SyntheticGen4.savePlatinum() to ptGame, SyntheticGen4.save() to game)) {
+            val l = parse(save).layout
+            val party = l.party + 8 until l.party + 8 + 6 * Gen4BoxMon.PARTY_SIZE
+            for (from in 0..2) for (to in 0..5) {
+                val e = Gen4SaveEditor(parse(save), game)
+                e.move(MonRef.Pc(BoxSlot(0, 0)), MonRef.Party(5))   // three in the party
+                val before = parse(e.build()).general
+                // each slot's aprijuice its own, where the game has any
+                val juice = if (l.aprijuice >= 0) l.aprijuice until l.aprijuice + 6 * Gen4SaveData.APRIJUICE_SIZE else IntRange.EMPTY
+                val species = e.data.partyMons.map { it.mon.species }
+                e.move(MonRef.Party(from), MonRef.Party(to))
+                val after = parse(e.build()).general
+                val target = to.coerceAtMost(2)
+                val swapped = species.toMutableList().also { it[from] = species[target]; it[target] = species[from] }
+                assertEquals("$l $from to $to", swapped, e.data.partyMons.map { it.mon.species })
+                for (i in 0 until l.generalSize - 0x14) if (i !in party && i !in juice) assertEquals("$l $from to $to: byte $i", before[i], after[i])
+                assertNull(e.data.mismatch())
+            }
+        }
+    }
+
+    /** HG / SS: a Pokemon's aprijuice bytes go with it. */
+    @Test
+    fun aprijuiceMovesWithItsPokemon() {
+        val s = parse(SyntheticGen4.save())
+        val aj = s.layout.aprijuice
+        for (i in 0 until 10) s.general[aj + i] = (i + 1).toByte()
+        val e = Gen4SaveEditor(s, game)
+        e.move(MonRef.Party(0), MonRef.Party(1))
+        assertEquals(listOf(6, 7, 8, 9, 10, 1, 2, 3, 4, 5), parse(e.build()).general.slice(aj until aj + 10).map { it.toInt() })
+    }
+
     @Test
     fun readsAPlatinumSave() {
         val s = parse(SyntheticGen4.savePlatinum())

@@ -291,6 +291,7 @@ The `SPEED OPTIONS` page:
 | `GAME VOLUME` | as on the top screen | How loud the game is, from your device's volume (`100%`) down. You hear it change right away. | [Fast-forward](fast-forward.md#game-volume-and-mute-sound) |
 | `MUTE GAME` | as on the top screen | The game's sound off, or back on. | [Fast-forward](fast-forward.md#game-volume-and-mute-sound) |
 | `CLICK SOUND` | **`ON`**, `OFF` | The game's own menu click on every companion button. | [The companion](companion.md) |
+| `TEXT CLICK` | **`ON`**, `OFF` | `OFF` stops the click when you go on to the next page of a dialogue. Game Boy and GBA games; `N/A` where it can't work. | [Fast-forward](fast-forward.md#game-volume-and-mute-sound) |
 | `AUDIO EFFECTS` | as on the top screen | Equalizer apps on the game's sound, from the next game start. | [Fast-forward](fast-forward.md#game-volume-and-mute-sound) |
 
 ### Gameplay
@@ -317,7 +318,7 @@ The `SPEED OPTIONS` page:
 | `AUTO REFILL` | `ON`, **`OFF`** | Another item that keeps wild Pokémon away goes on from your bag before the one working runs out. `N/A` where it can't work. | [Bag](bag.md#auto-refill) |
 | `REUSABLE TMS` | `ON`, **`OFF`** | A TM stays in your bag after it teaches a move, like an HM. `ON` and greyed out where the game already keeps its TMs, `N/A` where it can't work. | [Bag](bag.md) |
 | `NO HMS NEEDED` | `ON`, **`OFF`** | The moves you use on the field work with the badge alone: the first Pokémon that isn't an egg does them when nobody in your party knows the move. The companion's `FLY`, `TAKE OFF` and `FLASH` too. `N/A` where it can't work. | [Controls](controls.md#no-hms-needed) |
-| `EXP SHARE` | **`OFF`**, `SPLIT`, `FULL EXP`, `MODERN` | The whole party gains EXP from a win: `SPLIT` shares it out, `FULL EXP` gives each Pokémon what one alone would have, `MODERN` (Red, Blue, Yellow, Gold, Silver and Crystal) gives the ones that fought all of it and the rest half, in one message. Achievements pause while it's on. `N/A` where it can't work. | [Controls](controls.md#exp-share) |
+| `EXP SHARE` | **`OFF`**, `SPLIT`, `FULL EXP`, `MODERN` | The whole party gains EXP from a win: `SPLIT` shares it out, `FULL EXP` gives each Pokémon what one alone would have, `MODERN` (most Game Boy, GBA and DS games up to HeartGold and SoulSilver) gives the ones that fought all of it and the rest half. Achievements pause while it's on. `N/A` where it can't work. | [Controls](controls.md#exp-share) |
 | `LEVEL CAP` | `ON`, **`OFF`** | No Pokémon goes past the highest level on the next boss's team; the row shows the cap now. `N/A` where it can't work. | [Controls](controls.md#level-cap) |
 | `LEVEL UP ALL` | **`PARTY AND PC`**, `PARTY ONLY`, `PC ONLY`, then **`HIGHEST`**, `NEXT BOSS`, `PICK A LEVEL`, then **`SKIP THEM ALL`**, `ASK FOR EACH` | Brings your party and PC up to one level, in the games it works in. Achievements pause for the rest of the game once you use it. | [Controls](controls.md#level-up-all) |
 | `TRADE EVOS` | `ON`, **`OFF`** | A Pokémon that evolves by trading can evolve from its summary's `EVOLVE` button, through the game's own evolution. `N/A` where it can't work. | [Party](party.md#trade-evolutions) |

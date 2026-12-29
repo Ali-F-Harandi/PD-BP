@@ -2118,7 +2118,7 @@ int main(int argc, char** argv) {
                 uint32_t pal[16];
                 const struct Ghost* g = &s->ghosts[i];
                 printf("wideghosts: %d,%d %dx%d tag %#x prio %d%s%s\n", g->x, g->y, g->w, g->h, g->palTag, g->prio,
-                       g->hflip ? " hflip" : "", ghostPalette(g->palTag, 0xFF000000u, pal) ? "" : " NO PALETTE");
+                       g->hflip ? " hflip" : "", ghostPalette(g, 0xFF000000u, pal) ? "" : " NO PALETTE");
             }
         } else if (!strcmp(cmd, "wideshot")) {
             sscanf(line, "%*s %255s", arg1);

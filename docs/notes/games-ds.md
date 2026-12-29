@@ -58,6 +58,13 @@ the code helpers and `pk_ndsb_code_write` as on the other cores (untried on a de
 (`slice_idle` 512, only for carts the field read knows: Golden Sun: Dark Dawn broke with it on BananaOS), at most 240 frames a
 second read back in uncapped FF and the sound mixed a quarter as often between them.
 
+**3D commands past a full FIFO (melonDS and BananaDS)**: the JIT stops the CPU for a full geometry FIFO only at the end of its block, so
+a game's drawing loop can write more than `CmdStallQueue`'s 64 entries first. melonDS dropped the rest: half a command stayed in
+`ExecParams`, every matrix after it was a word off, and nothing 3D was drawn again, states included (Boundless Black 2 after an
+evolution, above all on BANANADS with FF: a top screen of one colour). Both patches keep them in `CmdStallMore` (`GPU3D.h`), saved in a
+state section of its own (`PKGX`) only when there are some, and swap-buffers clears `ExecParamCount`, which mends a state made with
+the damage. A melonDS update must keep all three. DSperate has no FIFO to fill.
+
 **DS hacks on a retail header get a helper only where their code proves it (2026-12-02)**: `DsRetailCode.kt` compares the player's
 file with the retail cart's code at every address a helper's native table names (`DsRetailCodeGen.kt` from
 `scripts/gen_ds_retail_code.py`, which parses `pk_nds_call.cpp` / `pk_nds_field.cpp`: **rerun it after changing a native table**, with
@@ -114,7 +121,14 @@ JP rev 1, Spanish / Italian Platinum, Diamond / Pearl in every language (Europe'
 `NdsPortsGen.kt` (`DsPorts`: configs, detection, titles, DS LAYOUT). A new cart: its row, then headless beside its US cart (docs/DEVELOPMENT.md's "Language ports"). Korean HG / SS saves have their own
 footer magic (0x20070903); JP / KR text banks are numbered their own way (`NdsArt`'s `*_JA` / `*_KO`).
 A dump with an encrypted secure area (0x4000 to 0x47FF; another SHA-1 than No-Intro's decrypted one) doesn't boot on our cores: the
-row's SHA-1 is the decrypted dump's. Three helpers keep a table of their own per cart, easy to miss on a new port: EXP SHARE
+row's SHA-1 is the decrypted dump's. The desktop companion (Linux, Windows, Mac, Switch) takes a cart by SHA-1, and one cart has several (a DSi
+cart's DSi area whole or blank; most of ours are No-Intro's `[b]` ones): an unlisted digest is looked up by what the cart holds from 0x8000 to its
+header's end (`ds_open_cart(digest, rom)`, `gamedata/nds/contents.toml` from `scripts/gen_nds_contents.py`; a new desktop port needs its row, and
+`gen_data.py` says so). No hack has a listed cart's content (`ds-dumps`). **Which languages it reads**: every
+port the app has (`gen_data.py` takes all of `NdsPortsGen.kt` and the French / German configs; until 1.7.3 beta 4 only the German ones, while the website
+said "supported" for Spanish White), but German Platinum, whose cart isn't here. A new one: `gen_data.py`, `gen_nds_contents.py`, `gen_data.py` again,
+`support/platforms.toml`'s `carts`, then `ds-ports-test <ROMs> <captures>` (the US save loaded in it with nds_dump, two frames in a row: the party is
+decrypted on every other one). Japanese and Korean carts number their text banks their own way. Three helpers keep a table of their own per cart, easy to miss on a new port: EXP SHARE
 (`EXP_GEN4_CARTS`), CATCH (`gen_ds_catch_code.py`) and the task queue's black screen fix (`TASK_QUEUE_GAMES`).
 
 **DS RESOLUTION** (SCREEN group on both screens, `Prefs.dsResolution`, ORIGINAL default / 2x-8x, NEW tag; GitHub discussion #241):
@@ -136,7 +150,15 @@ manager +0x234 -> +0x57C, never its id), the touch screen floats in for the rest
 Its party records (the save's too) keep their pre-battle HP until the battle ends: HP, status and level during one come from
 those objects (`withManagedBattle`). HP comes from the second set (manager +0x150, the one the game's party screen shows),
 status and level from the first.
+Each trainer has a group of battle objects of its own (player +0x60, foe +0x7C, computer partner +0x98, second foe trainer +0xB4) and the
+Pokémon out leads its group, so a double's second Pokémon is the partner's or second trainer's first when that group has any.
 No GUIDE. Fixtures `origin_heartgold(_battle, _trainer)`; docs/DEVELOPMENT.md's "Origin HeartGold".
+Its battle's touch words, each of which has misled a read: the input handler (controller +0x10) stays set for ~18 frames after a
+pick while a panel that asks nothing runs (`quietPanelFns`), but the party after a faint runs under a *different* handler with that
+same quiet panel still set, so check both. The panel object's +0x508 is the last message's first argument, not a question: a double
+leaves it set for good. The touch menu's work (static 0x02255B94) is the one to ask: +0x3D0 which panel it shows (4 a YES / NO),
++0x1B1 set once it takes a tap (the game's own hit test 0x0221400C checks it first). A panel is reported up to 40 frames before
+that and drops taps meanwhile, so `NdsBattleTaps.takesTaps` waits for it.
 
 **Heartfelt Gold v1.0.15 (2026-11-16)**: hg-engine over the *US* HeartGold (`HeartfeltGold.matches`: ARM9 / overlay table sizes),
 the US RAM and battle system, so the native side (EXPAND, FLY, PC, WILD, battle buttons) runs it as HeartGold unchanged. Its species ids are
@@ -219,7 +241,8 @@ event's parents, touch-only apps by overlay, the battle's btlv_scd / btlv_input 
 White 2 the same, their own offsets and overlays, 2026-11-02), or by hand (the HUD's TOUCH, the TOUCH SCREEN hotkey: L2; DS LAYOUT's, R2, steps the layouts - the user's pick: the triggers are
 theirs only in a DS game on one screen, SPEED CYCLE / FF HOLD's elsewhere, `Action.dsOnly` / `Hotkeys.dsActive`). Games without rules
 (`DsLayout.followed`: German HG/SS) get ONE SCREEN as PIP (`DsLayout.forGame`). The party's, the Pokédex's first and the options' pages float alone over the overworld
-(`PK_NDS_FIELD_TOUCH_ONLY`, the user's call); other menu screens show both side by side (`dsMenuScreen`); a tap on the dim closes
+(`PK_NDS_FIELD_TOUCH_ONLY`, the user's call); the Dowsing Machine, walked with, makes ONE SCREEN PIP while it's on
+(`PK_NDS_FIELD_TOUCH_BESIDE`, `DsLayout.shown`; HG/SS's touch mode 4, Gen 5's field_subscreen.c kind 6 at the field map's +0x24, headless in all four); other menu screens show both side by side (`dsMenuScreen`); a tap on the dim closes
 / presses B; outside the field and battles EXPAND gives way to the 4:3 (`dsWideScene`). A battle (HG/SS, Platinum, Black / White and their sequels) stays wide: a strip
 over the text box's rows, the game's message at its far left (SoulSilver's: its gold line silver-blue), the game's four buttons at its right (the user's call:
 `DsBattleMenu`, red corners in a white rim, pulsing; the D-pad its own; moves one line a card), pressing the game's touch buttons with the stylus (`NdsBattleTaps`,

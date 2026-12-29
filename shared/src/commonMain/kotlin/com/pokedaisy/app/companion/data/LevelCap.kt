@@ -73,7 +73,7 @@ object LevelCap {
 
     /** [at] = Cmd_getexp's ROM offset from a game kit ([com.pokedaisy.app.companion.kits.KitFeatures]), else searched. */
     fun find(rom: LittleEndianReader, at: Int? = null): Found? {
-        val c = ExpShare.getexp(rom, at) ?: return if (at == null) findChallengeCap(rom) ?: findPartyLevelCap(rom) else null
+        val c = ExpShare.getexp(rom, at) ?: return if (at == null) findChallengeCap(rom) ?: findPartyLevelCap(rom) ?: findSoulGold(rom) else null
         return getexpChecks(rom, c) ?: if (at == null) findPartyLevelCap(rom) else null
     }
 
@@ -193,6 +193,37 @@ object LevelCap {
         val now = ByteArray(4) { rom.get(at + it) }
         return Found(emptyList()) { cap -> listOf(InstantText.Write(ROM_BASE + at, now, byteArrayOf(cap.toByte(), 0x20, 0x70, 0x47))) }
     }
+
+    /**
+     * SoulGold's getexp (pokeemerald-expansion by gcc) keeps retail's two checks, so the same [Site]s do: the one before the
+     * message (`GetMonData(mon, LEVEL)`, `cmp r0, #100; bne`, else a jump to where the EXP becomes 0) and the one before each
+     * one-level step (`cmp r3, #100; beq` past it; what's left of the win comes back there after every level). Found by both
+     * shapes, once each and calling one GetMonData; its 96-byte party records (`* 3 << 5`) and LEVEL's field id 65 are in
+     * them, so another expansion hack's getexp isn't taken for it. v1.2.1: 0x080B726C and 0x080B6DEC.
+     */
+    internal fun findSoulGold(rom: LittleEndianReader): Found? {
+        val n = rom.limit() and 1.inv()
+        fun h(at: Int) = if (at in 0 until n - 1) rom.getShort(at).toInt() and 0xFFFF else -1
+        fun has(at: Int, vararg code: Int) = code.indices.all { code[it] < 0 || h(at + it * 2) == code[it] }
+        val message = ArrayList<Pair<Int, Long>>()
+        val step = ArrayList<Pair<Int, Long>>()
+        for (i in 0x20 until n - 0x40 step 2) {
+            if (h(i) != (0x2100 or SOULGOLD_LEVEL)) continue
+            // lsls r0, r3, #1; adds r0, r0, r3; lsls r0, r0, #5; [movs r1, #LEVEL]; add r0, r8; bl; cmp r0, #100; bne .+4; b
+            if (has(i - 6, 0x0058, 0x18C0, 0x0140) && has(i + 2, 0x4440, -1, -1, 0x2800 or MAX_LEVEL, 0xD100) && h(i + 12) and 0xF800 == 0xE000)
+                blTarget(rom, i + 4)?.let { message += (i + 8) to it.toLong() }
+            // [movs r1, #LEVEL]; adds r0, r0, r6; bl; mov r3, r11; ldrb r3, [r3, r7]; mov r8, r0; ... mov r3, r8; cmp r3, #100; beq
+            if (has(i + 2, 0x1980, -1, -1, 0x465B, 0x5DDB, 0x4680) && has(i + 0x20, 0x4643, 0x2B00 or MAX_LEVEL) && h(i + 0x24) and 0xFF00 == 0xD000)
+                blTarget(rom, i + 4)?.let { step += (i + 0x22) to it.toLong() }
+        }
+        val (m, get) = message.singleOrNull() ?: return null
+        val (s, get2) = step.singleOrNull() ?: return null
+        if (get != get2 || m - s !in 0 until BODY) return null
+        return Found(listOf(m to false, s to true).map { (at, skips) -> Site(ROM_BASE + at, ByteArray(4) { rom.get(at + it) }, skips) })
+    }
+
+    /** SoulGold's MON_DATA_LEVEL. */
+    private const val SOULGOLD_LEVEL = 65
 
     /** [f]'s writes for a cap of [level] (1..99): each `cmp r0, #level` and its branch taken on "at or past it". */
     fun writes(f: Found, level: Int): List<InstantText.Write> {

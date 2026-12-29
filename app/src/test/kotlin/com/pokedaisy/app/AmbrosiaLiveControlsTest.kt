@@ -27,13 +27,14 @@ import java.io.File
  * Opt-in (Docker, the ROM and a save of it): POKEDAISY_GB_LIVE=1 make test-quick T='*AmbrosiaLiveControlsTest'.
  */
 class AmbrosiaLiveControlsTest {
-    private class Build(val version: String, val cfg: Gen2Config) {
-        val rom = File(File(RETAIL_ROM_DIR).parentFile, "gbc/Pokemon Ambrosia (v$version).gbc")
+    private class Build(val version: String, val cfg: Gen2Config, alt: String = "") {
+        val rom = File(File(RETAIL_ROM_DIR).parentFile, "gbc/Pokemon Ambrosia (v$version)$alt.gbc")
         val save = File(System.getProperty("user.home"), "Documents/RetroArch/saves/mGBA/Pokemon Ambrosia (v$version).sav")
     }
     private val v321 = Build("3.2.1", GEN2_AMBROSIA)
     private val v320 = Build("3.2.0", GEN2_AMBROSIA_V3_2_0)
     private val v322 = Build("3.2.2", GEN2_AMBROSIA_V3_2_2)
+    private val v322Alt = Build("3.2.2", GEN2_AMBROSIA_V3_2_2, " (Alt 1)")
     private var cfg: Gen2Config = GEN2_AMBROSIA
 
     /** RAM by WRAM bank, through mgba_dump's gbpeek (the bus copy can't tell bank 1 from the others). */
@@ -103,6 +104,9 @@ class AmbrosiaLiveControlsTest {
     @Test fun `3_2_2 - the POKEMON switch to every slot of the grid`() = switches(v322)
     @Test fun `3_2_2 - FIGHT and the second move, its PP goes down`() = fight(v322, 1)
     @Test fun `3_2_2 - RUN gets away`() = run(v322)
+    @Test fun `3_2_2 replaced - the POKEMON switch to every slot of the grid`() = switches(v322Alt)
+    @Test fun `3_2_2 replaced - FIGHT and the second move, its PP goes down`() = fight(v322Alt, 1)
+    @Test fun `3_2_2 replaced - RUN gets away`() = run(v322Alt)
 
     private fun fight(b: Build, move: Int) = game(b).use { g ->
         val r = Ram(g)

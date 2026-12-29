@@ -156,6 +156,8 @@ interface CompanionSettings : StoredCompanionSettings {
     val easyFishingSupported: Boolean get() = false
     /** MIRAGE ISLAND - supported = the ROM's code is known ([com.pokedaisy.app.companion.data.MirageIsland]). */
     val mirageIslandSupported: Boolean get() = false
+    /** TEXT CLICK - supported = the ROM's code is known ([com.pokedaisy.app.companion.data.TextClick]). */
+    val textClickSupported: Boolean get() = false
     /** SKIP NICKNAMES - supported = the ROM's code is known ([com.pokedaisy.app.companion.data.SkipNicknames]). */
     val skipNicknamesSupported: Boolean get() = false
     val runningShoesSupported: Boolean get() = false

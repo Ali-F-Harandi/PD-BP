@@ -5,6 +5,7 @@ package com.pokedaisy.app.game
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSDocumentDirectory
+import platform.Foundation.NSFileCoordinator
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSURL
 import platform.Foundation.NSUserDomainMask
@@ -129,6 +130,48 @@ object RomPicker {
         } else {
             null
         }
+    }
+
+    /**
+     * A game file opened with PokeDaisy (a tap in Files, another app's share): its path in [romsDir], copied there unless
+     * it's in it. The player's own file stays where it is, and a different game of the same name keeps its place: the new
+     * one gets a number, so it doesn't play on the other's save. Null for a file that isn't a game, or can't be read.
+     * Off the main thread: a file in iCloud is downloaded first.
+     */
+    fun keepOpened(url: NSURL): String? {
+        if ((url.lastPathComponent ?: return null).substringAfterLast('.', "").lowercase() !in EXTENSIONS) return null
+        val scoped = url.startAccessingSecurityScopedResource()
+        var kept: String? = null
+        try {
+            NSFileCoordinator(filePresenter = null).coordinateReadingItemAtURL(url, options = 0u, error = null) { at ->
+                kept = at?.path?.let { copyOpened(it, romsDir) }
+            }
+        } finally {
+            if (scoped) url.stopAccessingSecurityScopedResource()
+        }
+        // A share leaves its copy in Documents/Inbox: it's in the library now.
+        url.path?.takeIf { kept != null && real(it).startsWith(real(documents("Inbox")) + "/") }
+            ?.let { NSFileManager.defaultManager.removeItemAtPath(it, error = null) }
+        return kept
+    }
+
+    /** iOS names one folder both /var/... and /private/var/... */
+    private fun real(path: String): String = NSURL.fileURLWithPath(path).URLByResolvingSymlinksInPath?.path ?: path
+
+    internal fun copyOpened(src: String, dir: String): String? {
+        if (real(src).startsWith(real(dir) + "/")) return dir + real(src).removePrefix(real(dir))
+        val fm = NSFileManager.defaultManager
+        val name = src.substringAfterLast('/')
+        val ext = name.substringAfterLast('.')
+        for (n in 1..99) {
+            val dest = if (n == 1) "$dir/$name" else "$dir/${name.substringBeforeLast('.')} ($n).$ext"
+            if (fm.fileExistsAtPath(dest)) {
+                if (fm.contentsEqualAtPath(src, andPath = dest)) return dest
+                continue
+            }
+            return if (fm.copyItemAtPath(src, toPath = dest, error = null)) dest else null.also { fm.removeItemAtPath(dest, error = null) }
+        }
+        return null
     }
 
     /** `Documents/<sub>`, made if it isn't there. */

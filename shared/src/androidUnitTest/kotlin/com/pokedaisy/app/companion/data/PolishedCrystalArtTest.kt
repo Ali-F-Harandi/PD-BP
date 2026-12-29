@@ -154,4 +154,66 @@ class PolishedCrystalArtTest {
         val canDisplay = fontClass.getMethod("canDisplay", Char::class.java)
         for (c in "Cyndaquil Lv5 ♂♀ 20/20 ¥3000 Poké Ball") assertTrue("glyph $c", canDisplay.invoke(font, c) as Boolean)
     }
+
+    // 3.3.0: its own addresses, one cosmetic form more, and its own text coding, in all four builds.
+    private val v330 = listOf(
+        "" to TelemetrySampler.POLISHED_CRYSTAL_V3_3_0_SHA1, " (Faithful)" to TelemetrySampler.POLISHED_CRYSTAL_V3_3_0_Faithful_SHA1,
+        " (Debug)" to TelemetrySampler.POLISHED_CRYSTAL_V3_3_0_Debug_SHA1,
+        " (Faithful) (Debug)" to TelemetrySampler.POLISHED_CRYSTAL_V3_3_0_Faithful_Debug_SHA1,
+    )
+
+    @Test
+    fun `3_3_0's pages, pictures, bag texts, minis, maps and players`() {
+        activeGame = GameKind.POLISHED_CRYSTAL
+        val old = rom()
+        val out = File("build/gen2-art-polished-3.3.0").apply { mkdirs() }
+        try {
+            for ((name, sha1) in v330) {
+                val file = File(File(RETAIL_ROM_DIR).parentFile, "gbc/Pokemon Polished Crystal (v3.3.0)$name.gbc")
+                assumeTrue("Polished Crystal 3.3.0$name not on this machine", file.isFile)
+                val rom = file.readBytes()
+                Gen1Dex.rom = rom
+                val d = polishedCrystalPokedex(sha1)!!.gen2!!
+                val bulbasaur = Gen2Dex.entry(d, 1)!!
+                assertEquals("Seed" to (7 to 69), bulbasaur.category to (bulbasaur.heightDm to bulbasaur.weightHg))
+                assertTrue(bulbasaur.description, bulbasaur.description.startsWith("While it is young, it uses the nutrients"))
+                assertEquals("Magical", Gen2Dex.entry(d, 255)!!.category)
+                assertEquals("Restores Pokémon HP by 20.", Gen2Dex.itemDescription(d, 25))
+                assertEquals("A collapsible bike for fast movement.", Gen2Dex.itemDescription(d, 0x201))
+                val dump = StringBuilder()
+                for (id in itemNamesPolishedCrystal.keys) {
+                    val text = Gen2Dex.itemDescription(d, id)
+                    dump.append("$id: $text\n")
+                    assertTrue("$name item $id: $text", text.isNotEmpty() && text.none { it == '@' } && text.length < 90)
+                }
+                for (n in 1..289) {
+                    val e = Gen2Dex.entry(d, n)!!
+                    dump.append("No. $n: ${e.category} | ${e.abilities} / ${e.hiddenAbility} | ${e.description}\n")
+                    assertTrue("$name page $n", e.description.length > 20 && e.abilities.isNotEmpty())
+                    assertNotNull("$name pic $n", Gen2Dex.frontPixels(d, d.speciesOf(n)))
+                }
+                File(out, "text$name.txt").writeText(dump.toString())
+                val t = tables(sha1)
+                val icons = Gen2Art.icons(rom, t)
+                assertEquals(speciesNamesPolishedCrystal.keys, icons.keys)
+                // The variant forms' minis are 3.2.3's (they'd be one off with its cosmetic form count).
+                val before = Gen2Art.icons(old, tables(TelemetrySampler.POLISHED_CRYSTAL_V3_2_3_SHA1))
+                val forms = icons.keys.filter { it > POLISHED_NUM_SPECIES }
+                val same = forms.count { icons.getValue(it).argb.contentEquals(before.getValue(it).argb) }
+                assertTrue("$name: $same of ${forms.size} forms as in 3.2.3", same > forms.size / 2)
+                for (i in 0..2) {
+                    assertEquals(160 to 144, Gen2Art.townMap(rom, t, i)!!.let { it.width to it.height })
+                    File(out, "map$i$name.png").writeBytes(Gen2Art.townMap(rom, t, i)!!.png())
+                    assertTrue(Gen2Art.player(rom, t, i).argb.count { it != 0 } > 60)
+                }
+                assertTrue(Gen2Art.font(rom, t).size > 1000)
+            }
+        } finally {
+            Gen1Dex.rom = null
+        }
+    }
+
+    private fun tables(sha1: String): Gen2Art.Gen2ArtTables =
+        Gen2Art::class.java.getDeclaredField("POLISHED_CRYSTAL").apply { isAccessible = true }.get(Gen2Art)
+            .let { @Suppress("UNCHECKED_CAST") (it as List<Gen2Art.Gen2ArtTables>) }.first { sha1 in it.sha1s }
 }

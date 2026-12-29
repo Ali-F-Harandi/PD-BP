@@ -209,20 +209,29 @@ const struct pd_gb_config pd_gb_prism = {
     .tileMap = 0xC4A0, .moveMenuType = PD_WRAMX(1, 0xD235), .outSlot = PD_WRAMX(1, 0xD0D4), .menu2D = 0xCFA1, .menuCursor = 0xCFA9,
     .cursorTile = 0xED, .partyMenuAction = PD_WRAMX(1, 0xD141),
 };
+// Polished Crystal: WRAM bank 1 is the same in 3.2.x and 3.3.0; what sits in bank 0 moved, and 3.3.0 renumbered some maps.
+#define PD_GB_POLISHED_COMMON \
+    .gen = 2, .partyCount = PD_WRAMX(1, 0xDCCE), .partyMons = PD_WRAMX(1, 0xDCD6), .numItems = PD_WRAMX(1, 0xD827), \
+    .numKeyItems = PD_WRAMX(1, 0xD800), .numBalls = PD_WRAMX(1, 0xD90B), .tmsHms = PD_WRAMX(1, 0xD7F5),             \
+    .money = PD_WRAMX(1, 0xD7E5), .battleMode = PD_WRAMX(1, 0xD233),                                                \
+    .enemyMon = PD_WRAMX(1, 0xD209), .otPartyCount = PD_WRAMX(1, 0xD283), .otPartyMons = PD_WRAMX(1, 0xD28B),       \
+    .genderRatios = pd_gb_gender_polished, .tmItems = pd_gb_tm_polished,                                            \
+    .speciesCount = POLISHED_NUM_SPECIES, .itemsMax = 75, .ballsMax = 25, .keyItemsMax = 38, .tmBits = true,        \
+    .polished = true, .numMedicine = PD_WRAMX(1, 0xD8BF), .numBerries = PD_WRAMX(1, 0xD93F), .medicineMax = 37,     \
+    .berriesMax = 31,                                                                                               \
+    .dexCaught = PD_WRAMX(1, 0xDE7B), .dexSeen = PD_WRAMX(1, 0xDEAD), .dexCount = POLISHED_NUM_SPECIES,             \
+    .moveMenuType = PD_WRAMX(1, 0xD239), .outSlot = PD_WRAMX(1, 0xD0DA),                                            \
+    .cursorTile = 0xF0, .partyMenuAction = PD_WRAMX(1, 0xD113),                                                     \
+    .mapGroup = PD_WRAMX(1, 0xDCAC), .backupMapGroup = PD_WRAMX(1, 0xDCA7), .playerGender = PD_WRAMX(1, 0xD47A),   
 const struct pd_gb_config pd_gb_polished = {
-    .gen = 2, .partyCount = PD_WRAMX(1, 0xDCCE), .partyMons = PD_WRAMX(1, 0xDCD6), .numItems = PD_WRAMX(1, 0xD827),
-    .numKeyItems = PD_WRAMX(1, 0xD800), .numBalls = PD_WRAMX(1, 0xD90B), .tmsHms = PD_WRAMX(1, 0xD7F5),
-    .money = PD_WRAMX(1, 0xD7E5), .battleMode = PD_WRAMX(1, 0xD233), .battleMon = 0xC4A5,
-    .enemyMon = PD_WRAMX(1, 0xD209), .otPartyCount = PD_WRAMX(1, 0xD283), .otPartyMons = PD_WRAMX(1, 0xD28B),
-    .curOTMon = 0xC4DD, .genderRatios = pd_gb_gender_polished, .tmItems = pd_gb_tm_polished,
-    .speciesCount = POLISHED_NUM_SPECIES, .itemsMax = 75, .ballsMax = 25, .keyItemsMax = 38, .tmBits = true,
-    .polished = true, .numMedicine = PD_WRAMX(1, 0xD8BF), .numBerries = PD_WRAMX(1, 0xD93F), .medicineMax = 37,
-    .berriesMax = 31,
-    .dexCaught = PD_WRAMX(1, 0xDE7B), .dexSeen = PD_WRAMX(1, 0xDEAD), .dexCount = POLISHED_NUM_SPECIES,
-    .tileMap = 0xC1A0, .moveMenuType = PD_WRAMX(1, 0xD239), .outSlot = PD_WRAMX(1, 0xD0DA), .menu2D = 0xCE7C, .menuCursor = 0xCE84,
-    .cursorTile = 0xF0, .partyMenuAction = PD_WRAMX(1, 0xD113),
-    .mapGroup = PD_WRAMX(1, 0xDCAC), .backupMapGroup = PD_WRAMX(1, 0xDCA7), .playerGender = PD_WRAMX(1, 0xD47A),
-    .landmarks = pd_gb_landmarks_polished, .landmarkCount = &pd_gb_landmarks_polished_count,
+    PD_GB_POLISHED_COMMON
+    .battleMon = 0xC4A5, .curOTMon = 0xC4DD, .tileMap = 0xC1A0, .menu2D = 0xCE7C, .menuCursor = 0xCE84, .lz = 1,
+    .landmarks = pd_gb_landmarks_polished, .landmarkCount = &pd_gb_landmarks_polished_count, .world = &pd_gbw_polished,
+};
+const struct pd_gb_config pd_gb_polished_v330 = {
+    PD_GB_POLISHED_COMMON
+    .battleMon = 0xC745, .curOTMon = 0xC77D, .tileMap = 0xC440, .menu2D = 0xCE48, .menuCursor = 0xCE50, .lz = 2,
+    .landmarks = pd_gb_landmarks_polished_v330, .landmarkCount = &pd_gb_landmarks_polished_v330_count, .world = &pd_gbw_polished_v330,
 };
 
 static int be16(const uint8_t* b) {
@@ -722,7 +731,7 @@ void pd_gb_snapshot_read(struct pd_snapshot* s, const struct pd_config* cfg, pd_
     }
 
     // --- Polished Crystal's GUIDE world (pd_gb_world.c): its flags, badges, clock, champion's var and place ---
-    if (cfg->gb == &pd_gb_polished) pd_gbw_read(s, g, read, ctx);
+    if (cfg->gb->world) pd_gbw_read(s, g, read, ctx);
 
     // --- battle ---
     uint8_t mode = 0;
@@ -933,9 +942,10 @@ static bool icon_gen2(const struct pd_game* g, const struct pd_gb_art* a, int sp
     uint8_t tiles[128] = { 0 };
     uint32_t pal[4] = { 0, 0, 0, 0 };
     if (a->minis) {
-        int mini = species > POLISHED_NUM_SPECIES ? POLISHED_NUM_SPECIES + a->cosmeticForms + (species - POLISHED_NUM_SPECIES - 1) : species;
+        // MiniIconPointers has no entry 0, PokemonPalettes does (Gen2Art's icons: one off here was the next species' shape).
+        int mini = species > POLISHED_NUM_SPECIES ? POLISHED_NUM_SPECIES + a->cosmeticForms + (species - POLISHED_NUM_SPECIES - 1) : species - 1;
         const uint8_t* e = rom + a->minis + 7 * mini;
-        if (pd_gb_lz(rom, g->romSize, art_off(e[0], e[1] | e[2] << 8), tiles, 128, polished) < 64) return false;
+        if (pd_gb_lz(rom, g->romSize, art_off(e[0], e[1] | e[2] << 8), tiles, 128, polished ? g->cfg->gb->lz : 0) < 64) return false;
         uint32_t p = a->monPalettes + 8u * (uint32_t) species;
         pal[1] = gbc_rgb(rom, p);
         pal[2] = gbc_rgb(rom, p + 2);
@@ -944,7 +954,7 @@ static bool icon_gen2(const struct pd_game* g, const struct pd_gb_art* a, int sp
     }
     if (a->iconFarPointers) {
         const uint8_t* e = rom + a->iconFarPointers + 3 * (species - 1);
-        if (pd_gb_lz(rom, g->romSize, art_off(e[0], e[1] | e[2] << 8), tiles, 128, false) < 64) return false;
+        if (pd_gb_lz(rom, g->romSize, art_off(e[0], e[1] | e[2] << 8), tiles, 128, 0) < 64) return false;
         uint32_t p = a->iconObjPals + 8u * (rom[a->iconPalIndex + (uint32_t) species - 1] >> 4 & 7);
         for (int i = 1; i < 4; i++) pal[i] = gbc_rgb(rom, p + 2u * (uint32_t) i);
         draw_gen2(tiles, pal, out);
@@ -958,7 +968,7 @@ static bool icon_gen2(const struct pd_game* g, const struct pd_gb_art* a, int sp
             table = a->unownIcons;
             bank = a->unownBank;
         }
-        if (pd_gb_lz(rom, g->romSize, art_off(bank, rom[table] | rom[table + 1] << 8), tiles, 128, false) < 64) return false;
+        if (pd_gb_lz(rom, g->romSize, art_off(bank, rom[table] | rom[table + 1] << 8), tiles, 128, 0) < 64) return false;
         uint32_t p = a->iconPalettes + 8u * (uint32_t) species;
         pal[1] = gbc_rgb(rom, p);
         pal[2] = gbc_rgb(rom, p + 2);
@@ -1017,12 +1027,12 @@ static bool gen2_map(const struct pd_game* g, const struct pd_gb_art* a, int reg
     const uint8_t* rom = g->rom;
     if (!a->townMapGfx || region < 0 || region >= a->townMapCount) return false;
     static uint8_t tiles[0x1000], lz[20 * 18];
-    int size = pd_gb_lz(rom, g->romSize, a->townMapGfx, tiles, sizeof(tiles), g->cfg->gb->polished);
+    int size = pd_gb_lz(rom, g->romSize, a->townMapGfx, tiles, sizeof(tiles), g->cfg->gb->lz);
     if (size <= 0) return false;
     int first = 0;
     const uint8_t* map = rom + a->townMaps[region];
     if (a->townMapsLz) {
-        if (pd_gb_lz(rom, g->romSize, a->townMaps[region], lz, 20 * 17, false) != 20 * 17) return false;
+        if (pd_gb_lz(rom, g->romSize, a->townMaps[region], lz, 20 * 17, 0) != 20 * 17) return false;
         map = lz;
         first = 20;
         for (int i = 0; i < 160 * 8; i++) out[i] = gbc_rgb(rom, a->pokegearPals);
@@ -1074,7 +1084,7 @@ bool pd_gb_art_player(const struct pd_game* g, int gender, uint32_t* out, uint32
         if (gender < 0 || !a->playerSprites[gender]) return false;
         tiles = g->rom + a->playerSprites[gender];
         if (a->playerLz) {
-            if (pd_gb_lz(g->rom, g->romSize, a->playerSprites[gender], buffer, sizeof(buffer), true) < 64) return false;
+            if (pd_gb_lz(g->rom, g->romSize, a->playerSprites[gender], buffer, sizeof(buffer), g->cfg->gb->lz) < 64) return false;
             tiles = buffer;
         }
         for (int i = 0; i < 4; i++) pal[i] = gbc_rgb(g->rom, a->objectPals + 8u * (uint32_t) (a->playerPalFrom + gender) + 2u * (uint32_t) i);

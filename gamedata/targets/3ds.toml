@@ -133,6 +133,8 @@ battleTypeFlags = 'battleTypeFlags'
 gMain = 'gMain'
 saveBlock1Ptr = 'saveBlock1Ptr'
 saveBlock2Ptr = 'saveBlock2Ptr'
+saveCounter = 'saveCounter'
+loadedSave = 'loadedSave'
 mapHeader = 'mapHeader'
 encryptionKeyOff = 'encryptionKeyOff'
 moneyOff = 'moneyOff'
@@ -530,8 +532,8 @@ values = { partyMenu = 0x0203B0A0, pokemonStoragePtr = 0x03005010 }
 
 [config.firered_rev0]
 name = 'FIRERED_REV0'
-parts = ['ram', 'icons', 'dex', 'card', 'fly', 'flight', 'flash', 'tm', 'field', 'battle', 'engine', 'boxes']
-records = { items = 'FIELD_ITEMS_PORTS_BPRE0', flash = 'FLASH_FIRERED_REV0', tm = 'TM_FIRERED_REV0' }
+parts = ['ram', 'icons', 'dex', 'card', 'fly', 'flight', 'flash', 'tm', 'field', 'battle', 'engine', 'boxes', 'tradeevo']
+records = { items = 'FIELD_ITEMS_PORTS_BPRE0', flash = 'FLASH_FIRERED_REV0', tm = 'TM_FIRERED_REV0', tradeevo = 'TRADE_EVO_FIRERED_REV0' }
 set = { trainerCard = 'TRAINER_CARD_FIRERED' }
 values = { pokemonStoragePtr = 0x03005010 }
 
