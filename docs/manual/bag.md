@@ -57,10 +57,10 @@ Pick a TM or HM and the description box also shows your whole party, each Pokém
 
 Under the icons, a line names the best fit and, if its moves are full, which move it should forget for this one. The reasoning is the same as the `LEARN` page in a Pokémon's summary (see [Party and summaries](party.md)).
 
-`BEST` and the forget suggestion follow `BATTLE HINTS` in SETTINGS: with hints off you still see who's `ABLE`, without the recommendation.
+`BEST` and the forget suggestion follow `BATTLE HINTS` in SETTINGS: with hints off you still see who's `ABLE`, without the recommendation. SoulGold 1.2 always shows `ABLE`, `NOT ABLE` and `LEARNED` only.
 
 > [!NOTE]
-> The TM party row works in FireRed, LeafGreen, Ruby, Sapphire and Emerald (the original games), and on the DS in Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2 (every language, not the hacks on them). It works in Wishes of Tomorrow (version 1.3.2) too.
+> The TM party row works in FireRed, LeafGreen, Ruby, Sapphire and Emerald (the original games), and on the DS in Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2 (every language, not the hacks on them). It works in Wishes of Tomorrow (version 1.3.2) and SoulGold too.
 
 ## Teaching a TM or HM
 

@@ -173,6 +173,15 @@ class IosDsLayoutsAndBattleTest {
         assertNotNull(menuPlan.modalRect)
         assertNotNull(menuPlan.arrangement?.touch)
 
+        // The Dowsing Machine, which the player walks with: in the corner meanwhile.
+        val dowsing = computeDsStagePlan(
+            nds = true, upright = false, savedLayout = DsLayout.ONE_SCREEN, followed = true,
+            menuUp = false, wideScene = true, aspect = GameAspect.WIDE,
+            width = 2360, height = 1640, topStripHeight = 0, pipFramePx = 4, touchBeside = true,
+        )
+        assertEquals(DsLayout.ONE_SCREEN, dowsing.chosen)
+        assertTrue(dowsing.pip)
+
         // Unfollowed game in ONE_SCREEN falls back to PICTURE_IN_PICTURE (never strands user without touch screen).
         val unfollowed = computeDsStagePlan(
             nds = true, upright = false, savedLayout = DsLayout.ONE_SCREEN, followed = false,

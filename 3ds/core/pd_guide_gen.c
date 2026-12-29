@@ -16906,6 +16906,25 @@ static const struct pd_guide_page pd_gb_polished_pages[] = {
 };
 const struct pd_guide pd_guide_gb_polished = { pd_gb_polished_pages, 1, NULL, 0, false, 0, 0, .regionOf = NULL };
 
+static const struct pd_guide_entry pd_gb_polished_v330_p0_s0[] = {
+    { "Why did the POKéMON on this route change?", "The game has four times of day on its clock: morning from 5 AM, day from 9 AM, evening from 5 PM and night from 9 PM. Grass and caves have a list for the morning, the day and the night, and the evening uses the night's. HERE shows the list for the time your game's clock says.", "Look at the clock.", PD_HAVE_NONE, { 0, 0, 0 }, NULL, 0 },
+    { "Why are the wild POKéMON here close to my level?", "Some side areas set their wild POKéMON's levels by how many badges you have, among them the coasts off ROUTE 32 to 35, QUIET CAVE, YELLOW FOREST and the ORANGE ISLANDS. HERE already shows the levels for the badges you hold.", "It depends on your badges.", PD_HAVE_NONE, { 0, 0, 0 }, NULL, 0 },
+    { "Why does surfing find higher levels than HERE's slot says?", "While surfing, a wild POKéMON is often one to four levels over its slot's level. HERE's levels for SURFING include that.", NULL, PD_HAVE_NONE, { 0, 0, 0 }, NULL, 0 },
+    { "Why do some trees never have the rare POKéMON?", "Each tree you HEADBUTT is common, rare or almost empty, picked from where the tree stands and your trainer ID. HERE lists both tables; try every tree on a route to find the rare ones.", "It has to do with your trainer ID.", PD_HAVE_NONE, { 0, 0, 0 }, NULL, 0 },
+};
+static const struct pd_guide_entry pd_gb_polished_v330_p0_s1[] = {
+    { "Is the POKéMON LEAGUE harder the second time?", "With all 16 badges, the ELITE FOUR and LANCE use much stronger teams. NEXT BOSS lists them after the Kanto gyms.", "Come back with every badge.", PD_HAVE_NONE, { 0, 0, 0 }, NULL, 0 },
+    { "What does RED give me?", "After the battle in SILVER CAVE, RED hands you the MYSTICTICKET. Show it at the ferry gate in VERMILION CITY for a trip to an island with one more trainer waiting at its top.", "A key item.", PD_HAVE_ITEM, { 542, 0, 0 }, NULL, 0 },
+};
+static const struct pd_guide_section pd_gb_polished_v330_p0[] = {
+    { "WILD POKéMON", NULL, pd_gb_polished_v330_p0_s0, 4, 0 },
+    { "AFTER THE LEAGUE", NULL, pd_gb_polished_v330_p0_s1, 2, 0 },
+};
+static const struct pd_guide_page pd_gb_polished_v330_pages[] = {
+    { "TIPS", pd_gb_polished_v330_p0, 2 },
+};
+const struct pd_guide pd_guide_gb_polished_v330 = { pd_gb_polished_v330_pages, 1, NULL, 0, false, 0, 0, .regionOf = NULL };
+
 const struct pd_area_thing pd_areas_emerald_legacy[] = {
     { 0, PD_AREA_GIFT, 4, 0, 5, 0, "PROFESSOR BIRCHS LAB" },
     { 0, PD_AREA_MON, 1, 0, 1, 0, "PROFESSOR BIRCHS LAB" },

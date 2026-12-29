@@ -240,6 +240,9 @@ class TelemetryStore {
         return sampler.sampleBattleInputFast(InProcessReader)
     }
 
+    /** [TelemetrySampler.dsPanelTakesTaps]. Call on the emu thread. */
+    fun dsPanelTakesTaps(): Boolean = sampler.dsPanelTakesTaps(InProcessReader)
+
     /** A DS double battle's target screen while it's up ([com.pokedaisy.app.companion.data.TargetScreen]), else null. */
     fun targetScreen(): com.pokedaisy.app.companion.data.TargetScreen? = sampler.sampleTargetScreen(InProcessReader)
 

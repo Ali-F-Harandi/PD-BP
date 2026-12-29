@@ -337,13 +337,13 @@ working · — = not attempted.
 | **Pokémon Brown** 6.0.1, 6.1.2 (Game Boy, Koolboyman's) | a 2 MB hack of Red, no source: pret/pokered's `pokered.sym` (its `make red` = retail Red) mapped into it by `scripts/port_gen1.py`, every table then found by its contents | ✅ (`GEN1_BROWN`: Red's RAM, every wram symbol at Red's address; `brown` / `brown_v601`: its own save) | ⚠️ both battlers from a wild battle (`brown_battle`); FIGHT / moves / RUN / the POKéMON switch run through the controller against the running game (`BrownLiveControlsTest`) | ✅ Red's one list of 20 | ✅ its Rijon town map from the ROM, its own places | ✅ its icons for 252 (Red's shapes) | ✅ its own pages, 1-230 and PHANCERO (252), uncompressed pictures | `GameKind.BROWN`. Tables from `scripts/gen_gen1_tables.py brown` / `brown_601`. EXPAND on Red's Game Boy row (ROM_FEATURES' note 95). See below. |
 | **Pokémon Green (Translated)** v1.0 (Game Boy, Japanese Green in LandaR's English translation) | the Japanese cart translated (sha1 `a2fcbaea…`), no source of the translation; pret/pokered's `pokegreen.sym` gives the Japanese RAM | ✅ (`GEN1_GREEN_LANDAR`: 6-byte names, the translation's font as `Gen1Charset.GREEN_EN`; `green_landar`: a new game played headless) | ⚠️ both battlers from a wild battle (`green_landar_battle*`), the Japanese menus read | ✅ Red's one list of 20 | ✅ the cart's Kanto town map | ✅ the cart's icons | ✅ the cart's pages (text on the ten translated ones) | `GameKind.GREEN_JP`, English's tables. See below. |
 | **Pokémon Crystal Legacy** v1.3.1 (Game Boy Color, cRz-Shadows') | a pret/pokecrystal fork, open source: `make pokecrystal.gbc` with rgbds 0.5.2 at tag V1.3.1 is the release BPS over either retail revision byte for byte (sha1 `74a6727e…`, CRC `12e97fb4`) | ✅ (`GEN2_CRYSTAL_LEGACY`) | ⚠️ both battlers, touch controls and the POKéMON switch as Crystal's (`crystal_legacy_battle*`) | ✅ four pockets, ITEMS 84 | ✅ its own POKéGEAR maps, Crystal's places | ✅ its own (an icon a species, eight palettes) | ✅ its own base data and pages (a far pointer each) | `GameKind.CRYSTAL_LEGACY`. See below. |
-| **Pokémon Ambrosia** v3.2.0, v3.2.1, v3.2.2 (Game Boy Color, AndrewC101's) | a pret/pokecrystal fork, open source, released as an IPS over either retail revision (3.2.1 sha1 `44a9b606…`, CRC `04e29c74`; 3.2.0 sha1 `d4bec2e2…`, CRC `2f6b6f15`; 3.2.2 sha1 `2b66e7fa…`, CRC `c2e055dc`); its v3.2.1 tag doesn't build the release byte for byte, but bank 0, WRAM and every table read are the tag's at its .sym addresses; tag v3.2.0 builds its release byte for byte | ✅ (`GEN2_AMBROSIA`: its own 253 species, EGG 0xFE) | ⚠️ both battlers, touch controls and the POKéMON switch on its 2 x 3 party grid (`ambrosia_battle`, `AmbrosiaLiveControlsTest`) | ✅ four pockets (ITEMS 40, BALLS 12, KEY ITEMS 30) | ✅ its own POKéGEAR maps and places (0x70 landmarks, Kanto's from 0x35) | ✅ its followers' sprites (an icon a species, in PartyMenuOBPals' palettes) | ✅ its own base data, pages, EVOLVE and MOVES | `GameKind.AMBROSIA`. See below. |
+| **Pokémon Ambrosia** v3.2.0, v3.2.1, v3.2.2 (Game Boy Color, AndrewC101's) | a pret/pokecrystal fork, open source, released as an IPS over either retail revision (3.2.1 sha1 `44a9b606…`, CRC `04e29c74`; 3.2.0 sha1 `d4bec2e2…`, CRC `2f6b6f15`; 3.2.2 sha1 `2b66e7fa…`, CRC `c2e055dc`, and its replaced release `e53be24c…`, CRC `6d7b6a4c`); its v3.2.1 tag doesn't build the release byte for byte, but bank 0, WRAM and every table read are the tag's at its .sym addresses; tag v3.2.0 builds its release byte for byte | ✅ (`GEN2_AMBROSIA`: its own 253 species, EGG 0xFE) | ⚠️ both battlers, touch controls and the POKéMON switch on its 2 x 3 party grid (`ambrosia_battle`, `AmbrosiaLiveControlsTest`) | ✅ four pockets (ITEMS 40, BALLS 12, KEY ITEMS 30) | ✅ its own POKéGEAR maps and places (0x70 landmarks, Kanto's from 0x35) | ✅ its followers' sprites (an icon a species, in PartyMenuOBPals' palettes) | ✅ its own base data, pages, EVOLVE and MOVES | `GameKind.AMBROSIA`. See below. |
 | **Pokémon Crystal** (Game Boy Color: USA rev 0, USA/Europe rev 1, Australia) | Gen 2 retail carts (sha1 `f4cd194b…` / `f2f52230…` / `a0fc810f…`, = pret/pokecrystal's `crystal` / `crystal11` / `crystal_au` builds) | ✅ (`Gen2Reader`: big-endian 48-byte party_struct, species = Dex number, held item, gender from the DVs; `crystal` / `crystal_rev0` / `crystal_au`: one save in all three) | ⚠️ both battlers (wBattleMon / wEnemyMon, 32-byte battle_struct with its types) from a wild battle (`crystal_battle`); a trainer's party (wOTPartyMons) is read but no trainer battle was captured. Touch controls: the 2D menu's cursor (`readGen2BattleInput`), steered like Yellow's; a move and RUN checked headless | ✅ four pockets (ITEMS, BALLS, KEY ITEMS, the TM / HM quantities) | ✅ landmarks: each map header's landmark by (group, number), the POKéGEAR's Johto and Kanto maps from the ROM (`Gen2Art`) | ✅ its party icons from the ROM (IconPointers, PartyMenuOBPals), the held-item / Mail marks | ✅ 251, national order; SEEN 2 / OWN 2 = the game's own POKéDEX (flag poked on to look) | Runs on mGBA's GB core. Tables from `scripts/gen_gen2_tables.py crystal` (pokecrystal.sym addresses, the three releases checked byte for byte). WRAM bank 1 is read by bank (`wramx`), see below. |
 | **Pokémon Goldene Edition / Silberne Edition** (Game Boy Color, German Gold / Silver) | English Gold / Silver translated (sha1 `9254195d…` / `8ecc58d6…`) | ✅ English Gold's RAM (`gold_de` / `silver_de`: the gold fixture's save, loaded unchanged) | ⚠️ as English (`gold_de_battle*`, `silver_de_battle`), the menus at Kristall's columns | ✅ English's four pockets, their own names (BEUTEL) | ✅ their own landmark names, English's POKéGEAR maps | ✅ English's icons | ✅ 251, each version's own pages, metric | `GEN2_GOLD_DE` / `GEN2_SILVER_DE`. Names from `scripts/gen_gen2_tables.py gold_silver_de` (everything else checked equal to English's). See below. |
 | **Pokémon Kristall** (Game Boy Color, German Crystal) | English Crystal translated (sha1 `accb5842…`) | ✅ English's RAM (`crystal_de`: the crystal fixture's save, loaded unchanged) | ⚠️ as English (`crystal_de_battle*`), its menus at its own columns | ✅ English's four pockets, its own names (BEUTEL) | ✅ its own landmark names, English's POKéGEAR maps | ✅ English's icons | ✅ 251, its own pages, metric | `GEN2_CRYSTAL_DE`. Names from `scripts/gen_gen2_tables.py crystal_de` (everything else checked equal to English's). See below. |
 | **Pokémon Gold / Silver / Crystal in French, Italian and Spanish** (Game Boy Color: Version Or / Version Argent / Version Cristal, Versione Oro / Versione Argento / Versione Cristallo, Edición Oro / Edición Plata / Edición Cristal) | English Gold / Silver / Crystal translated (sha1 `c147c0d8…` / `a4a7e807…` / `c055992b…`, `032608fe…` / `c9eca9d0…` / `6cee05e5…`, `162ea54c…` / `05bd978a…` / `889a06fc…`) | ✅ English's RAM (`gold_fr` ... `crystal_es`: the German fixtures' saves under each cart's name) | ⚠️ as English (`<cart>_battle*`), the menus at each language's columns | ✅ English's four pockets, their own names | ✅ their own landmark names, English's POKéGEAR maps | ✅ English's icons | ✅ 251, their own pages, metric | `GEN2_GOLD_FR` ... `GEN2_CRYSTAL_ES`. Names from `scripts/gen_gen2_tables.py gold_silver_fr` ... `crystal_es` (everything else checked equal to English's). See below. |
 | **Pokémon Gold / Silver** (Game Boy Color, USA/Europe) | Gen 2 retail carts (sha1 `d8b8a360…` / `49b163f7…`, = pret/pokegold's `pokegold` / `pokesilver` builds) | ✅ Crystal's struct at their own RAM (`GEN2_GOLD` / `GEN2_SILVER`; `gold` / `silver`: one save played headless in Gold, loaded in both) | ⚠️ both battlers from wild battles (`gold_battle`, `silver_battle`) and a trainer's six (`gold_trainer`); touch controls and the POKéMON switch on Crystal's menus (`gold_battle_*`) | ✅ Crystal's four pockets, their own item names | ✅ their own 95 landmarks and maps, the POKéGEAR's Johto / Kanto maps (`Gen2Art`), the boy on them | ✅ their party icons from the ROM, Crystal's colours | ✅ 251, each version's own pages | `GameKind.GOLD` / `.SILVER`. Tables from `scripts/gen_gen2_tables.py gold_silver` (species, moves, types and chart checked equal to Crystal's with `--base`). See below. |
-| **Polished Crystal** 3.2.0 - 3.2.3 (normal, faithful, + debug: 16 builds) | Rangi42's open-source Crystal hack (GBC, 2 MB); every official release build, by SHA-1 | ✅ its own 48-byte party_struct (9-bit species + forms, gender bit), `GEN2_POLISHED_CRYSTAL` (`polished_crystal*`: a new game played headless) | ⚠️ both battlers (35-byte battle_struct) from a wild battle (`polished_crystal_battle`) and LYRA's (`polished_crystal_trainer`); touch controls and the POKéMON switch on its menus (`polished_crystal_battle_*`) | ✅ ITEMS / MEDICINE / BALLS / BERRIES, key items (their own ids), TMs a bit each | ✅ its 145 landmarks and 605 maps, Johto / Kanto / Orange Islands town maps (`Gen2Art`) | ✅ its party minis, each species' own colours | ✅ 289 in National order, metric | `GameKind.POLISHED_CRYSTAL`. Tables from `scripts/gen_polished_crystal_tables.py` (the releases' own .sym files). See below. |
+| **Polished Crystal** 3.2.0 - 3.2.3, 3.3.0 (normal, faithful, + debug: 20 builds) | Rangi42's open-source Crystal hack (GBC, 2 MB); every official release build, by SHA-1 | ✅ its own 48-byte party_struct (9-bit species + forms, gender bit), `GEN2_POLISHED_CRYSTAL` (`polished_crystal*`: a new game played headless) | ⚠️ both battlers (35-byte battle_struct) from a wild battle (`polished_crystal_battle`) and LYRA's (`polished_crystal_trainer`); touch controls and the POKéMON switch on its menus (`polished_crystal_battle_*`) | ✅ ITEMS / MEDICINE / BALLS / BERRIES, key items (their own ids), TMs a bit each | ✅ its 145 landmarks and 605 maps, Johto / Kanto / Orange Islands town maps (`Gen2Art`) | ✅ its party minis, each species' own colours | ✅ 289 in National order, metric | `GameKind.POLISHED_CRYSTAL`. Tables from `scripts/gen_polished_crystal_tables.py` (the releases' own .sym files). See below. |
 | **Pokémon Crystal Clear** v2.5.11, v2.6.0 (each Standard Colors and Color Filter) | Crystal-based (GBC, 2 MB), ShockSlayer's open-world hack: pokecrystal grown and rebuilt, no source or symbols (sha1 `a1c4da6b…` / `6fc677bf…` / `84d5c492…` / `534876e4…`) | ✅ Crystal's struct (`crystal_clear` / `crystal_clear_v2_5_11`: one save made headless in v2.6.0, loaded in all four builds) | ⚠️ both battlers and a trainer's team (`crystal_clear_trainer`: MOM's six), wild battles in both versions; touch controls on Crystal's 2D menu (a move and RUN checked headless in both) | ✅ Crystal's four pockets, its own item names | ✅ its own 117 landmarks and 488 maps from the ROM, its POKéGEAR Johto / Kanto maps (`Gen2Art`); no player head (the player is customised) | ✅ its own per-species icons (LZ, each in its colours) | ✅ 251, its dex pages (text packed with a dictionary) | `GEN2_CRYSTAL_CLEAR_V2_6_0` / `_V2_5_11`, `GameKind.CRYSTAL_CLEAR`. Tables from `scripts/gen_gen2_tables.py crystal_clear` (species, moves, types and chart checked equal to Crystal's with `--base`). See below. |
 
 **Pokémon Quetzal Alpha 9 v1** (English / Spanish; `NATIVE_QUETZAL_V1` / `NATIVE_QUETZAL_ES_V1`) is Alpha 9 v0 rebuilt (28 of its
@@ -510,6 +510,12 @@ Its extras (2026-11-16), each from the ROM and headless runs of that save:
   this 1000; without the subsprite change every person was missing from the rebuild. verify_wide.py: map 440/440, battle
   1133/1133. The field lock is a plain byte (0x03000F2C; the FlagSet(0x4005) in ScriptContext_SetupScript is something
   else). Its graphics records are 0x20 bytes (no reflection palette tag), which the far-off people don't read: none drawn.
+  A map cell of elevation 14 (Rustboro's lamps, four more maps) isn't a metatile but a place in a RAM table of the map's own
+  (`PK_WIDE_PAIR_CELLS`, 0x02037F98 in every build: MapGridGetMetatileIdAt, 0x088B0414 in v1.0.6): a metatile and, in bits
+  16-25, one more whose first four tiles go on BG1 with ^ 0x1000, the lamp's light. The game shows that light only inside an
+  OBJ window sprite on each lamp: off by day (WINOUT without BG1), BLDALPHA's blend at night (`underLight`). Read as metatile
+  0 (until 2026-12-28), a few lamps in view failed the field's check and the margins went. verify_wide.py's walk has no lamp:
+  check a change by warping to map 0.3 (21, 20) and walking down, by day and at night (the capture's clock moved on).
 - **WILD ENCOUNTERS**: `WildEncounters.find` gives 0x020398E0; OFF walked 180 steps of Route 101's grass, NORMAL met a
   battle within 20.
 - **PC / FLY** (`FIELD_ITEMS_EPSILON_EMERALD`): through ScriptContext_SetupScript's pool (gScriptCmdTable 0x08A49548) to
@@ -650,6 +656,9 @@ make the same ROM.
   Moved: TypeMatchups 0D:4AB0, MoveDescriptions 0B:4F82, and bank 0 three bytes later from the sound on (PlayMusic 00:3C38, the park
   00:2957). Music (3A:50B5) has five songs more (lastSong 0x73). Every generated table is 3.2.1's; one base stat, a third of the
   followers' table (their pictures moved) and the moves' texts differ, all read live. 3.2.1's save loads in it.
+  Its release was replaced under the same number (sha1 `e53be24c…`, `AMBROSIA_V3_2_2_ALT1_SHA1`; the ROM file is named `(Alt 1)`): 7,211
+  bytes differ, code in banks 0E and 19 moved by 2 and 0x15 bytes and the calls into them; bank 0's sound, every table read and the RAM
+  don't, so it runs on 3.2.2's config. The same save and key presses leave both builds with the same RAM, in the field and in a battle.
 
 **Pokémon Rote Edition / Blaue Edition** (German Red / Blue, Game Boy; `GEN1_RED_DE` / `GEN1_BLUE_DE`, still `GameKind.RED` / `.BLUE`;
 sha1 `87d523fe…` / `20e72dc6…`): English Red's code with German text, as the European Yellows are English Yellow's. Both carts
@@ -991,6 +1000,21 @@ What's its own:
   and the same file put under each build's name; it loads in 3.2.0 - 3.2.2 and faithful 3.2.3 as it is (save version 10 in all).
   Its hROMBank is FF87, not pokecrystal's FF9D, so mgba_dump's `gbfar` / `gbinject` don't run there; `loadstate` broke its
   move list's cursor (as Gold's PACK), so the fixtures were dumped in single live runs (see the `polished_crystal*` READMEs).
+- **3.3.0** (2026-12-28; `GEN2_POLISHED_CRYSTAL_V330`, `POLISHED_CRYSTAL_V3_3_0_SHA1S`) is mapped by both generators' own
+  `<releases dir> 3.3.0` mode, with the tag's source at `$DECOMPS/polishedcrystal-3.3.0/src`. WRAM bank 1 stayed; bank 0 moved
+  (wTilemap C440, wBattleMon C745, wCurOTMon C77D, w2DMenuData CE48, wMenuCursorY CE50, wChannel1 C2F5), the same in its four
+  builds. Names, type chart, growth, variants and the letters are 3.2.x's; its changed types, moves, items and places are
+  overlays (`PolishedCrystalV330.kt`). Some maps were renumbered (ROUTE 29 is 24, 1), so it has its own landmark table and its
+  own guide world (`GuidePolishedCrystalV330Gen.kt`, `PolishedCrystalV330World`). It has 0x39 cosmetic forms, not 0x38. Its
+  rods no longer pick by the clock at the shore, so that tip is left out.
+  - **Its <CTXT> text is coded differently** (`Gen2Dex.polishedPairText`, `polished_pair_text` in C): a Huffman table per last
+    character, whose codes stand for a character, one of 0x7F pairs or an escape (0xFF, then 8 plain bits). The build's address
+    row says so in entry 29, and its entry 25 is HuffmanPairs, not a tree.
+  - **Its LZ changed too** (`Gen2Lz.decompress(v330 = true)`, `pd_gb_lz` variant 2): a near copy's offset is a plain signed byte
+    (3.2.x keeps pokecrystal's, 7 bits counted back), and 0xFC - 0xFE are new: a length byte, then a nybble per byte written.
+  - **It refuses a 3.2.x save** (save version 11): players convert theirs with the author's web patcher. The fixtures' save was
+    converted by hand (the `polished_crystal_3_3_0` README).
+  - EXPAND and the desktop core's field shortcuts stay on 3.2.3's normal build.
 
 **Pokémon Crystal Clear** (Game Boy Color; ShockSlayer's open-world hack of Crystal; `GameKind.CRYSTAL_CLEAR`,
 `GEN2_CRYSTAL_CLEAR_V2_6_0` / `_V2_5_11`): v2.5.11 and v2.6.0, each released as a Standard Colors and a Color Filter build.
@@ -1439,7 +1463,7 @@ fact comes from the game's own data, in our own words; all but FireRed are
 | Quetzal Spanish Alpha 9           | —                                                                | HERE's wild Pokémon only                                             | as English (its trainers' Spanish names: 265 is PETRA) |
 | Quetzal Alpha 9 v1 (EN / ES)      | —                                                                | HERE's wild Pokémon only                                             | as Alpha 9 v0 (its tables at v1's addresses)                           |
 | Quetzal Alpha 0.8.4 (+ Moemon)    | —                                                                | HERE's wild Pokémon only                                             | Hoenn's 8 gyms, Elite Four and champion, NORMAL + HARD (Alpha 9's ids) |
-| Polished Crystal 3.2.x (16 builds) | seven TIPS; WHERE IS generated                                 | each build's map events + the source's map scripts (`gen_polished_crystal_guide.py`) | Johto's 8 gyms, Elite Four, LANCE, Kanto's 8 gyms, the 16-badge League rematch (party 2), RED |
+| Polished Crystal 3.2.x / 3.3.0 (20 builds) | seven TIPS; WHERE IS generated                                 | each build's map events + the source's map scripts (`gen_polished_crystal_guide.py`) | Johto's 8 gyms, Elite Four, LANCE, Kanto's 8 gyms, the 16-badge League rematch (party 2), RED |
 
 Generated WHERE IS (`generatedWhereIs`): every HM, key item and gift Pokémon
 someone hands out, with its area as the hint. The hacks without source get their
@@ -3300,7 +3324,7 @@ only keeps a 256x256 ring of tiles in VRAM (`field_camera.c`), so the rest would
   every real sprite. An object the game has removed is drawn where it was last seen live, facing the way it faced
   (`rememberObjects` / `seenFind`): the game removes one once both its tile and its home are ~2 tiles past its own view
   and spawns it again at its home, so drawn from its template a wandering NPC jumped home the moment it went (zoomed
-  out, in plain sight). It still jumps home when the game spawns it again, as in the game; the memory is per map and
+  out, in plain sight). It still jumps home when the game spawns it again, as in the game (SoulGold's walk home first: `FAR_OBJECTS`); the memory is per map and
   goes with a warp (the map no longer current or beside it) or a reset. A template whose object is still live - the
   map you just crossed from keeps its objects until they leave the view - isn't drawn either (it was a double at home).
   Never on the real frame (the game shows what's there), and only with an NPC palette from the ROM's table - Lazarus's
@@ -3308,7 +3332,7 @@ only keeps a 256x256 ring of tiles in VRAM (`field_camera.c`), so the rest would
   real glows, so those tags are never drawn: its ROM's table has them (GitHub #208: they glowed by day past the frame). A ROM palette is tinted as the game tinted its loaded ones (`measureTint`: palette RAM vs the ROM, per channel,
   darkening only): SoulGold's night, a fade. CFRU's ids are 16-bit (`OBJ_GFX_TABLES`: template byte 3 picks a table,
   0xFF a var; Unbound, Radical Red, Amethyst, Orange Islands, Sword and Shield), expansion's too (`TEMPLATE_KIND` 3:
-  graphicsId at +1, kind at +3; ids past `OBJ_GFX_VAR_FROM` + 16 are overworld Pokémon, not drawn). Unbound's palette
+  graphicsId at +1, kind at +3; ids past `OBJ_GFX_VAR_FROM` + 16 are overworld Pokémon, drawn in SoulGold only: `FAR_OBJECTS`). Unbound's palette
   table runs on past an empty entry (0x1200s after 0x1100s); `romPalette` caches 64 tags. Each hack's SaveBlock1 is its
   own (`SB1_OFFSETS`; Recharged Yellow keeps its flags before its templates: `SB1_FLAGS_AT`); `mgba_dump`'s `wideghosts`
   lists them and the connected maps they come from, `NO PALETTE` where neither source has one.
@@ -3328,6 +3352,14 @@ only keeps a 256x256 ring of tiles in VRAM (`field_camera.c`), so the rest would
 - **Packed sheets** (`pk_wide_packed.inc`, 2026-12-20): Monomyth's graphics records point at one packed sheet, the frame beside
   the pointer as 0xFF00 | frame, in the coder of its party icons (`MonomythIcons.kt`). A far-off object's frame is unpacked
   once and kept (48 of them; one drawn in the last snapshots is never given up, a host may still be drawing it).
+- **Monomyth's own object rules** (2026-12-28; the same code in 1.0, 1.1 and 1.2): it keeps **32** live objects (`MAX_OBJECTS`;
+  read as 16, the rest were drawn a second time from their templates, or not at all past the GBA's screen). Entering a map, its
+  template list in SaveBlock1 gets the neighbours' objects near the border after the map's own, as clones (kind 1, the
+  neighbour's own id at +8), and the length is SaveBlock1's (+0x238, `SB1_TEMPLATE_COUNT`), not the header's. A map's random
+  trainers and items are placeholders in the ROM (graphics 0x182, a hooded figure, and 0x183; a slot number at +0x16): the game
+  fills them from the area's 40 bytes at SaveBlock1+0x292C (the area is the map header's +0x19) and never spawns an empty one,
+  so neither do we; an item's slot is 0xFF once picked up. Its neighbours are drawn with their own three-layer tilesets, as the
+  16-byte games' are (`foreignFor`; the other three-layer hacks' still aren't: nobody has checked their tilesets).
 - **Torn frames**: a lag frame can change palette RAM or OAM while it's drawn (Recharged Yellow's and Rogue's battle-exit
   fade, Seaglass's healthboxes), so the scanline hook keeps a copy of each whenever a line's differs from the last
   (`linePalBuf` / `lineOamBuf`, up to 8 a frame) and every line is drawn with its own (`useLine` sets the registers `R`
@@ -3445,6 +3477,15 @@ Gen II Graphics patches on Red's / Yellow's.
   headless on both games in all five languages: the film's middle rebuilt pixel for pixel but for 2 frames, the titles but for a
   few sprite pixels in 3 to 6% of the frames (likely the 10 sprites a line; the middle is always the game's own picture);
   in German Gold the field, START, OPTION (the main menu's too), a battle's start and the battle byte for byte as before.
+- **Gen 2's Hall of Fame and credits** (`gbEnding`, 2026-12-27, the user's ask): told by what the BG map holds, so every language works.
+  The credits are a pattern four tiles wide (rows 0-3 the Pokémon, 4 and 17 the wavy borders; Gold / Silver's lower border is row 13,
+  with the Pokémon again below it), so the strips go on with it at each line's own scroll (`gbLineScx`), the names' rows in their
+  paper. Rows 0-3 are filled in 20 columns only, the borders in all 32. In the Hall of Fame one picture on an empty map is moved
+  by SCX, and it starts and stops inside the strips: it fades in over 8 frames (from when its colours are set: they come last),
+  and the back picture, which stops at SCX $70 for the ~11 frames the front one takes to load, runs on out of the view. The front
+  picture is on the map with the back one's SCY first, so it only counts at SCY 0. Checked headless on German Crystal from
+  the Hall of Fame to the end, and on English and German Gold (HallOfFame called through a trampoline; Gold's `rst $08` takes the
+  bank in A and the address in HL, not `gbinject`'s inline bytes).
 - **Gen 1's openings and Red / Blue's title** (`gbIntro1Now`, `gbIn1Column`, `gbInRbTitle`, 2026-12-07): told by what the BG map holds
   (the black bars' rows, the logo's tiles; Yellow's scenes only with hLoadedROMBank $3E), so every language works. The bars' rows
   go on from the map (the plain bars' bands stood a pixel or more off them), Yellow's speed lines cross the whole view (OAM's x wraps at
@@ -4956,7 +4997,8 @@ text banks renumbered (species 232, moves 739, items 219, places 272, types 724)
 engine is its own**: `gOverlayTemplate_Battle` runs overlay 14's init, which makes a 0x274-byte manager (0x02255BAC) with
 battle objects (0x414 bytes each) pointing at the parties' (encrypted) records: no BattleSystem / BattleContext. The BATTLE
 tab reads those objects instead (`Gen4ManagedBattle`: HP, item, level, stats, types, stages, moves and PP, ability; the
-player's six from manager +0x60, the foe's from +0x7C, each side in battle order, the one out first - a switch reorders them -
+player's six from manager +0x60, the foe's from +0x7C, a computer partner's from +0x98, a second foe trainer's from +0xB4, each
+group in battle order, the one out first - a switch reorders them -
 and the BattleSetup's type for trainer battles; found by diffing dumps across a Leer, an Agility and a switch). Its touch
 screen's controller (manager +0x238) has an input handler at +0x10 while the battle waits for a tap (`pk_nds_field.cpp`'s
 `managedBattleInput`), and another UI object (manager +0x234) runs the waiting panel's handler at +0x57C: 0x02202445 the
@@ -5506,6 +5548,14 @@ report on 1.7.0 beta 3) the snow stopped at the screen's sides and every row it 
 across them in its edge pixel. Twinleaf, Route 210's fog, Route 216, the X menu and HeartGold's field gave the same wide
 frames byte for byte before and after (`nds_dump` warping with the game's own `Warp` script command, 0xBE: map header,
 x, z). Weather sprites (Route 216's snowflakes, rain) are still drawn only over the screen.
+Black / White and their sequels (2026-12-28, a player's White 2; `nds_dump` on Virbank City's save): their 3D is at the last
+priority (BG0CNT 3) and their weather's sprites at the same one, so only those are weather (`weatherSprite`): a place's name
+sign, a shop's highlight and its item icon, above it, were tiled into the margins every 256 px. Their panels are opaque text
+BGs, so on their field a row covered edge to edge ends with the screen (`panels`; only black goes on), while HeartGold's bar and
+a battle's text box still run on. A door has no fade on the top screen (it zooms in, lit): no process for ~10 frames, then the
+field's own with no map for ~95. `gen5FieldState` keeps that as the field, busy (`gen5SinceMap`); read as a menu screen, EXPAND
+dropped to the 4:3 and the touch screen floated in at every door. The 3D is off meanwhile, so the margins are black until the
+new map shows.
 
 **DS LAYOUT (one screen).** With no second screen, held sideways, `GameViewportView.dsArrange` places the two screens by
 `DsLayouts.arrange` (the game in the top box, `NdsTouchScreenView` in the touch box, edge to edge; behind both the game's own

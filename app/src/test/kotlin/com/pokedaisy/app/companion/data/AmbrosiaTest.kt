@@ -301,4 +301,37 @@ class AmbrosiaTest {
         assertEquals(listOf(EvoLink(4, 5, listOf(EvoReq.Level(16)))), e[4])
         assertEquals(1, GbLearnsets.levelUp(POKEDEX_AMBROSIA_V3_2_2, 10, rom)!!.first().level)
     }
+
+    // v3.2.2's release was replaced under the same number: other bytes, the same tables, RAM and sound places.
+
+    @Test
+    fun `3_2_2 replaced - everything read from the cart is 3_2_2's`() {
+        val f = File(gbc, "Pokemon Ambrosia (v3.2.2) (Alt 1).gbc")
+        assumeTrue("${f.name} not on this machine", f.isFile)
+        val rom = f.readBytes()
+        val old = ambrosia322
+        activeGame = GameKind.AMBROSIA
+        activeGen2 = GEN2_AMBROSIA_V3_2_2
+        val sha1 = java.security.MessageDigest.getInstance("SHA-1").digest(rom).joinToString("") { "%02x".format(it) }
+        assertEquals(TelemetrySampler.AMBROSIA_V3_2_2_ALT1_SHA1, sha1)
+        assertTrue(sha1 in Gen2Art.AMBROSIA_V3_2_2.sha1s)
+        val read = { off: Long, len: Int -> if (off + len <= rom.size) rom.copyOfRange(off.toInt(), (off + len).toInt()) else null }
+        assertTrue(GbField.Ambrosia.codeMatches(read))
+        assertTrue(GbField.Ambrosia.hatchMatches(read))
+        val music = Gen1Music.forSha1(sha1)!!
+        for (at in listOf(music.playMusic, music.spin)) {
+            assertEquals(old.copyOfRange(at, at + 32).toList(), rom.copyOfRange(at, at + 32).toList())
+        }
+        val was = Gen2Art.icons(old, Gen2Art.AMBROSIA_V3_2_2)
+        val icons = Gen2Art.icons(rom, Gen2Art.AMBROSIA_V3_2_2)
+        assertEquals(254, icons.size)
+        for ((id, icon) in icons) assertEquals("icon $id", was.getValue(id).argb.toList(), icon.argb.toList())
+        val t = GEN2_DEX_AMBROSIA_V3_2_2
+        fun texts(cart: ByteArray): List<String?> {
+            Gen1Dex.rom = cart
+            return (1..253).map { Gen2Dex.entry(t, it)?.description } + (1..0xFF).map { Gen2Dex.itemDescription(t, it) }
+        }
+        assertEquals(texts(old), texts(rom))
+        assertEquals(GbLearnsets.evolutions(POKEDEX_AMBROSIA_V3_2_2, old), GbLearnsets.evolutions(POKEDEX_AMBROSIA_V3_2_2, rom))
+    }
 }

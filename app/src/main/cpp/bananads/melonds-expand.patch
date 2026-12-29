@@ -1,7 +1,38 @@
 diff --git a/src/GPU3D.cpp b/src/GPU3D.cpp
 --- a/src/GPU3D.cpp
 +++ b/src/GPU3D.cpp
-@@ -1019,6 +1019,11 @@
+@@ -193,6 +193,8 @@
+     CmdPIPE.Clear();
+ 
+     CmdStallQueue.Clear();
++    CmdStallMore.clear();   // PokeDaisy
++    CmdStallMoreRead = 0;
+ 
+     ZeroDotWLimit = 0xFFFFFF;
+ 
+@@ -567,6 +569,21 @@
+     file->Var32(&TexParam);
+     file->Var32(&TexPalette);
+ 
++    // PokeDaisy: a section of its own, only when there are some, so every other state is melonDS's as it was
++    if (!file->Saving)
++    {
++        CmdStallMore.clear();
++        CmdStallMoreRead = 0;
++    }
++    if (file->Saving ? !CmdStallMore.empty() : file->HasSection("PKGX"))
++    {
++        u32 more = (u32)(CmdStallMore.size() - CmdStallMoreRead);
++        file->Section("PKGX");
++        file->Var32(&more);
++        if (!file->Saving) CmdStallMore.resize(std::min<u32>(more, 0x10000));
++        file->VarArray(CmdStallMore.data() + CmdStallMoreRead, (u32)(CmdStallMore.size() - CmdStallMoreRead) * sizeof(CmdFIFOEntry));
++    }
++
+     RenderFrameIdentical = false;
+     GXFIFODMAMaybe = true;
+     GXIRQSynced = false;
+@@ -1019,6 +1036,11 @@
      return outside;
  }
  
@@ -13,7 +44,7 @@ diff --git a/src/GPU3D.cpp b/src/GPU3D.cpp
  bool ClipCoordsEqual(Vertex* a, Vertex* b)
  {
      return a->Position[0] == b->Position[0] &&
-@@ -1287,6 +1292,10 @@
+@@ -1287,6 +1309,10 @@
          // TODO
      }
  
@@ -24,7 +55,7 @@ diff --git a/src/GPU3D.cpp b/src/GPU3D.cpp
      // clipping
  
      if constexpr (Fast)
-@@ -2121,6 +2130,7 @@
+@@ -2121,6 +2147,7 @@
      Vertex cube[8];
      Vertex face[10];
      int res;
@@ -32,7 +63,7 @@ diff --git a/src/GPU3D.cpp b/src/GPU3D.cpp
  
      AddCycles(254);
      GXStat &= ~(1<<1);
-@@ -2158,6 +2168,7 @@
+@@ -2158,6 +2185,7 @@
          cube[i].Position[3] = ((s64)x*ClipMatrix[3] + (s64)y*ClipMatrix[7] + (s64)z*ClipMatrix[11] + (s64)0x1000*ClipMatrix[15]) >> 12;
      }
  
@@ -40,7 +71,7 @@ diff --git a/src/GPU3D.cpp b/src/GPU3D.cpp
      // front face (-Z)
      face[0] = cube[0]; face[1] = cube[1]; face[2] = cube[2]; face[3] = cube[3];
      res = ClipPolygon<false>(*this, face, 4, 0);
-@@ -2211,6 +2222,14 @@
+@@ -2211,6 +2239,14 @@
          GXStat |= (1<<1);
          return;
      }
@@ -55,7 +86,81 @@ diff --git a/src/GPU3D.cpp b/src/GPU3D.cpp
  }
  
  void GPU3D::PosTest() noexcept
-@@ -3679,6 +3698,10 @@
+@@ -2249,6 +2285,27 @@
+ 
+ 
+ 
++void GPU3D::CmdStallWrite(const CmdFIFOEntry& entry) noexcept
++{
++    if (CmdStallQueue.IsFull()) CmdStallMore.push_back(entry);
++    else                        CmdStallQueue.Write(entry);
++}
++
++GPU3D::CmdFIFOEntry GPU3D::CmdStallRead() noexcept
++{
++    CmdFIFOEntry ret = CmdStallQueue.Read();
++    if (!CmdStallMore.empty())
++    {
++        CmdStallQueue.Write(CmdStallMore[CmdStallMoreRead++]);
++        if (CmdStallMoreRead == CmdStallMore.size())
++        {
++            CmdStallMore.clear();
++            CmdStallMoreRead = 0;
++        }
++    }
++    return ret;
++}
++
+ void GPU3D::CmdFIFOWrite(const CmdFIFOEntry& entry) noexcept
+ {
+     if (CmdFIFO.IsEmpty() && !CmdPIPE.IsFull())
+@@ -2263,7 +2320,7 @@
+             // worst case is if a STMxx opcode causes this, which is why our stall queue
+             // has 64 entries. this is less complicated than trying to make STMxx stall-able.
+ 
+-            CmdStallQueue.Write(entry);
++            CmdStallWrite(entry);   // PokeDaisy
+             NDS.GXFIFOStall();
+             return;
+         }
+@@ -2303,7 +2360,7 @@
+             while (!CmdStallQueue.IsEmpty())
+             {
+                 if (CmdFIFO.IsFull()) break;
+-                CmdFIFOEntry entry = CmdStallQueue.Read();
++                CmdFIFOEntry entry = CmdStallRead();   // PokeDaisy
+                 CmdFIFOWrite(entry);
+             }
+ 
+@@ -2339,7 +2396,7 @@
+     {
+         if (CmdFIFO.IsFull())
+         {
+-            CmdStallQueue.Write(entry);
++            CmdStallWrite(entry);   // PokeDaisy
+             NDS.GXFIFOStall();
+             return;
+         }
+@@ -2421,7 +2478,7 @@
+             while (!CmdStallQueue.IsEmpty())
+             {
+                 if (CmdFIFO.IsFull()) break;
+-                CmdFIFOEntry entry = CmdStallQueue.Read();
++                CmdFIFOEntry entry = CmdStallRead();   // PokeDaisy
+                 CmdFIFOWrite(entry);
+             }
+ 
+@@ -2794,6 +2851,9 @@
+             VertexPipelineCmdDelayed4<Fast>();
+             FlushRequest = 1;
+             FlushAttributes = entry.Param & 0x3;
++            // PokeDaisy: no game ends its frame inside a command: a leftover is from a state made after entries were lost
++            // (CmdStallMore), and would keep every matrix a word off for good
++            ExecParamCount = 0;
+             CycleCount = 325;
+             // probably safe to just reset all pipelines
+             // but needs checked
+@@ -3679,6 +3739,10 @@
  
          if (FlushRequest)
          {
@@ -69,7 +174,29 @@ diff --git a/src/GPU3D.cpp b/src/GPU3D.cpp
 diff --git a/src/GPU3D.h b/src/GPU3D.h
 --- a/src/GPU3D.h
 +++ b/src/GPU3D.h
-@@ -468,6 +468,31 @@
+@@ -20,6 +20,7 @@
+ #define GPU3D_H
+ 
+ #include <array>
++#include <vector>
+ #include <memory>
+ #include <atomic>
+ #include <condition_variable>
+@@ -240,6 +241,13 @@
+     FIFO<CmdFIFOEntry, 4> CmdPIPE {};
+ 
+     FIFO<CmdFIFOEntry, 64> CmdStallQueue {};
++    // PokeDaisy: the entries past CmdStallQueue's 64, only there while it's full. The JIT stops for a full FIFO at the end of
++    // its block, and a game's drawing loop can write more than 64 by then (Black 2's evolution): the ones dropped left half a
++    // command in ExecParams, every matrix after it was a word off, and nothing 3D was drawn again.
++    std::vector<CmdFIFOEntry> CmdStallMore {};
++    size_t CmdStallMoreRead = 0;
++    void CmdStallWrite(const CmdFIFOEntry& entry) noexcept;
++    CmdFIFOEntry CmdStallRead() noexcept;
+ 
+     u32 ZeroDotWLimit = 0xFFFFFF;
+ 
+@@ -468,6 +476,31 @@
      // while RunFast defers them, and whether one of the checks was due
      bool FIFOChecksDeferred = false;
      bool FIFOChecksDue = false;
@@ -625,3 +752,26 @@ diff --git a/src/NDSCart.cpp b/src/NDSCart.cpp
          else
              romparams.SaveMemType = 2; // assume EEPROM 64k (TODO FIXME)
      }
+diff --git a/src/Savestate.h b/src/Savestate.h
+--- a/src/Savestate.h
++++ b/src/Savestate.h
+@@ -52,6 +52,19 @@
+     u32 CurSection;
+ 
+     void Section(const char* magic);
++    // PokeDaisy: whether the state being loaded has this section (Section on one it lacks fails the load). Not FindSection,
++    // which logs an error for a missing one
++    bool HasSection(const char* magic) const
++    {
++        if (Saving) return false;
++        for (u32 offset = 0x10, length = 0; buffer_length >= 16 && offset <= buffer_length - 16; offset += length)
++        {
++            if (memcmp(buffer + offset, magic, 4) == 0) return true;
++            memcpy(&length, buffer + offset + 4, sizeof(length));
++            if (length < 16 || length > buffer_length - offset) break;
++        }
++        return false;
++    }
+ 
+     void Var8(u8* var)
+     {

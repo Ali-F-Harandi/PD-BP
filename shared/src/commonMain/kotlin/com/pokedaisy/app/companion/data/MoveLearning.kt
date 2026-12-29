@@ -18,7 +18,8 @@ data class TmLearner(val index: Int, val fit: TmFit, val advice: MoveAdvice?)
  * The advice is for the original games ([movesAreVanilla]: their TM items are 289..346, their moves' effects known) and
  * the retail DS carts ([Gen4DexTables], their learnsets and machines from the cart, their moves' numbers from its move
  * records: [DsMoveStats]), Radical Red (its own move table, [CfruMoves]) and the pokeemerald-expansion hacks whose machines
- * are located ([ExpansionMachines], [ExpansionAdvice]: Wishes of Tomorrow 1.3.2); the DS hacks and the Game Boy games ([GbLearnsets]) get the list alone ([advises] false).
+ * are known ([ExpansionMachines], [ExpansionAdvice]: Wishes of Tomorrow 1.3.2, SoulGold 1.1.4 and 1.2.1); the DS hacks, the Game Boy games
+ * ([GbLearnsets]) and an expansion hack whose move table isn't located (SoulGold 1.2) get the list alone ([advises] false).
  */
 object MoveLearning {
     /** Upcoming level-up moves listed, at most. */
@@ -33,19 +34,29 @@ object MoveLearning {
 
     /** Whether its options carry a verdict: the original games' moves ([moveStats]), or a retail DS cart's from its own
      * move records ([DsMoveStats]; a hack's are its own). */
-    val advises: Boolean get() = gbaMachines || DsMoveStats.known()
+    val advises: Boolean get() = gbaMachines && !expansionListOnly || DsMoveStats.known()
 
-    /** A GBA game whose TMs and moves' numbers are both read: the original games, a CFRU one ([CfruMoves]) or an
-     * expansion one ([expansion]). */
+    /** A GBA game whose TMs are read: the original games, a CFRU one ([CfruMoves]) or an expansion one ([expansion]). Their
+     * moves' numbers are too, but for [expansionListOnly]. */
     private val gbaMachines: Boolean get() = movesAreVanilla || CfruMoves.known || expansion
 
-    private val expansion: Boolean get() = ExpansionMachines.known && ExpansionAdvice.current != null
+    private val expansion: Boolean get() = ExpansionMachines.known
+
+    /** An expansion game whose TMs are known but not what its moves do: the list, no verdicts. */
+    private val expansionListOnly: Boolean get() = expansion && ExpansionAdvice.current == null
 
     /** No verdict (a DS hack, a Game Boy game, a DS cart whose move stats didn't load): nothing drawn. */
     private fun noAdvice(move: Int) = MoveAdvice(move, Verdict.UNSURE, 0, emptyList(), 0f)
 
-    /** A DS or Game Boy bag's TMs / HMs it can learn, in machine order. */
+    /** A DS, Game Boy or [expansionListOnly] bag's TMs / HMs it can learn, in machine order. */
     private fun dsMachines(t: PokedexTables, g: GuideTables?, mon: MonView, bag: List<ItemView>, known: Collection<Int>): List<LearnOption> {
+        if (expansion) {
+            val teach = DexDetails.teachable(t, g, mon.species).orEmpty().map { it.move }.toSet()
+            return bag.map { it.itemId }.filter(::isTm).distinct().sorted().mapNotNull { item ->
+                val move = tmMove(t, item) ?: return@mapNotNull null
+                if (move !in teach || move in known) null else LearnOption(move, 0, tmLabel(item), noAdvice(move))
+            }
+        }
         val held = bag.mapNotNull { machineLabel(t, it.itemId) }.toSet()
         return DexDetails.teachable(t, g, mon.species).orEmpty()
             .filter { it.label in held && it.move !in known }
@@ -153,8 +164,8 @@ object MoveLearning {
                 .associate { it.item to lookupMove(it.move).name } else emptyMap()
             return if (added.isEmpty()) retail else retail + added
         }
-        // Named even where the advice can't be given.
-        if (ExpansionMachines.known) return ExpansionMachines.moves.mapValues { lookupMove(it.value).name }
+        // Named even where the advice can't be given; not again after a name that already says it (SoulGold's "TM13 Ice Beam").
+        if (expansion) return ExpansionMachines.moves.keys.mapNotNull { item -> ExpansionMachines.moveName(item)?.let { item to it } }.toMap()
         if (!gbaMachines) return emptyMap()
         val moves = DexDetails.tmhmMoves(t) ?: return emptyMap()
         if (CfruMoves.known) return ((VANILLA_ITEM_TM01..VANILLA_ITEM_HM08) + (CFRU_TM51 until CFRU_TM51 + CFRU_TMS - 50)).mapNotNull { item ->
@@ -221,7 +232,7 @@ object MoveLearning {
         moves.filter { it.level >= level && it.move !in known }.distinctBy { it.move }.take(UPCOMING)
 
     private fun learnersKey(t: PokedexTables, g: GuideTables?, party: List<MonView>, itemId: Int): List<Any?> =
-        listOf(t, g, activeGame, itemId, party.map { listOf(it.species, it.level, it.isEgg, it.moves.map { m -> m.id }, it.stats?.stats) })
+        listOf(t, g, activeGame, itemId, advises, party.map { listOf(it.species, it.level, it.isEgg, it.moves.map { m -> m.id }, it.stats?.stats) })
 
     fun cachedLearners(t: PokedexTables, g: GuideTables?, party: List<MonView>, itemId: Int): List<TmLearner>? =
         learnersCache[learnersKey(t, g, party, itemId)]
@@ -239,7 +250,7 @@ object MoveLearning {
                 mon.isEgg -> TmLearner(i, TmFit.NOT_ABLE, null)
                 move in am.moves -> TmLearner(i, TmFit.LEARNED, null)
                 DexDetails.teachable(t, g, mon.species).orEmpty().none { it.move == move } -> TmLearner(i, TmFit.NOT_ABLE, null)
-                else -> TmLearner(i, TmFit.ABLE, MoveAdvisor.advise(am, move, hms))
+                else -> TmLearner(i, TmFit.ABLE, if (expansionListOnly) noAdvice(move) else MoveAdvisor.advise(am, move, hms))
             }
         }.also { if (learnersCache.size > 64) learnersCache.clear(); learnersCache[key] = it }
     }

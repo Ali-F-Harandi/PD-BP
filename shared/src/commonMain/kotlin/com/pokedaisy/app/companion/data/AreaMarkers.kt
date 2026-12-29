@@ -2,7 +2,7 @@ package com.pokedaisy.app.companion.data
 
 /**
  * The item balls and hidden items a map's events hold, read from the ROM ([AreaMapTables.itemBallScript],
- * [AreaMapTables.hiddenFlagBase], [AreaMapTables.hiddenIdWide], [AreaMapTables.groundBalls]). A marker in the wrong
+ * [AreaMapTables.hiddenFlagBase], [AreaMapTables.hiddenIdWide], [AreaMapTables.hiddenPacked], [AreaMapTables.groundBalls]). A marker in the wrong
  * place is worse than none, so anything that doesn't read as one is skipped: a bad pointer or a cell outside the map. A
  * count past the caps ([AreaMap.MAX_OBJECTS], [AreaMap.MAX_BG_EVENTS]) is cut to them, so the events past the cap are not read.
  */
@@ -147,9 +147,16 @@ object AreaMarkers {
             val x = s16(bb, o)
             val y = s16(bb, o + 2)
             if (x !in 0 until info.width || y !in 0 until info.height) continue
-            val item = u16(bb, o + 8)
+            val word = AreaMap.u32(bb, o + 8)
+            val item = (if (t.hiddenPacked) word and 0x7FF else word and 0xFFFF).toInt()
             if (item == 0) continue // a coin pile, not an item
-            val id = if (t.hiddenIdWide) u16(bb, o + 10) else bb[o + 10].toInt() and 0xFF
+            // A packed word always has a quantity: none, and it isn't packed that way after all.
+            if (t.hiddenPacked && (word shr 24) and 0x7F == 0L) continue
+            val id = when {
+                t.hiddenPacked -> ((word shr 11) and 0x1FFF).toInt()
+                t.hiddenIdWide -> u16(bb, o + 10)
+                else -> bb[o + 10].toInt() and 0xFF
+            }
             // The game's pickup code wraps the sum at 16 bits (Emerald-style: ((word >> 16) + base) & 0xFFFF).
             out += Marker(Kind.HIDDEN, x, y, item, if (t.hiddenFlagBase < 0) 0 else (t.hiddenFlagBase + id) and 0xFFFF)
         }

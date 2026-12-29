@@ -265,6 +265,7 @@ with the companion a tap away under it: see [Two screens](linux.md#two-screens).
 | R2 | 2 | Floats the touch screen in, and away again. |
 | L3 | 3 | Opens the quick menu. |
 | R3 | | Steps `ZOOM` on the field and `BATTLE ZOOM` in a battle. |
+| Left stick | | Moves you, as the Circle Pad does. The D-pad stays the game's own D-pad. |
 | Right stick | | Turns the game's camera on the field. |
 
 **The companion and the HUD** are the Android app's, in each game's colours: `HOME`, `PARTY`, `DEX`, `MAP`, `GUIDE`,

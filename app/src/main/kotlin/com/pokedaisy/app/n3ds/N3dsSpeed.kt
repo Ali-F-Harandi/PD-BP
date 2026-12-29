@@ -32,5 +32,8 @@ object N3dsSpeed {
         else -> ff
     }
 
+    /** SPEED ON SCREEN's speed for a frame limit of [percent]: from [uncapped] up it has no number. */
+    fun shown(percent: Int, uncapped: Int): Float = if (percent >= uncapped) Float.POSITIVE_INFINITY else percent / 100f
+
     const val SLOW_PERCENT = 50
 }

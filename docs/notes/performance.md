@@ -36,6 +36,13 @@ resampled by `NDS_FPS` (59.83), not the GBA's. (4) A GBA game whose frames keep 
 windows: Radical Red, 5-9 ms frames with 12-14 ms ones, GitHub #63) goes the DS way until it closes (`slowFrames`, latched -
 flipping back skips / repeats a frame; the `fps=` line says `paced=1 (slow: not waited for)`).
 
+**A screen that keeps going between 120 and 60 Hz made the game race** (2026-12-28, PD-GRA8MD / PD-G9D9EZ, 60 to 78 fps at 1x on 1.7.3-beta.2,
+which had the filter's own fix). Two rates are measured, and the sound's (`RefreshAverage`) kept the old one for 30 ticks after the pacing's
+(`RefreshRateFilter`) had moved: half a frame's sound per frame, a low buffer, and catch-up frames until it was over (`catchup=30`). It starts over at
+once now. And ticks quicker than the rate they read as (a mix that fits neither, with 60 the last that held) aren't a frame's worth: when the
+buffer says ahead, the clock holds the frame (`holdNanos`). `VsyncAudioPacingTest.aScreenThatKeepsChangingItsRateNeverMakesTheGameRace` runs
+the whole loop on such ticks; change the pacing with it.
+
 **The GL thread's ticks are its draws, not the screen's refreshes**: drawing that misses every other refresh on a 120 Hz screen (EXPAND on
 the Retroid Pocket Duo) reads as 60 Hz, and `RefreshRateFilter` follows it there. It must come back as soon as quicker ticks mix in
 (`held`, the last rate that lasted): left at 60 Hz it ran a game frame per tick, up to 100 a second (1.7.3-beta.1).
@@ -77,7 +84,9 @@ companion tab switch held the UI thread 150-850 ms and the pad's presses waited 
 over each button's reach (`reaches`: never one box round several, its empty corners took the HUD's taps), added from the `pokedaisy-touch` thread, the drawn pad's hit test (`touchHits`) into one
 `TouchPressTracker` with the drawn pad's; they let every touch through (`NOT_TOUCHABLE`) while anything is open over the game
 (`PokeDaisyActivity.touchWindowsAllowed`: a HUD panel, the QUICK MENU, the companion window, a tip, the editor...), and the
-drawn pad takes the fingers as before - a new overlay over the game goes on that list. Physical keys still arrive on the UI
+drawn pad takes the fingers as before - a new overlay over the game goes on that list. **A window no button
+wants is kept for the next one that does** (`spares`, 30 s), never removed and added again: 11 new windows a minute, each with
+a graphics surface, came before a realme's system stopped handing any window its buffers back (PD-XSBLWV, 1.7.2). Physical keys still arrive on the UI
 thread (a focused window on its own Looper would change how every key arrives: two-screen focus, BACK, the Thor's focus modes). **Never on Samsung's Android**
 (`TouchInputWindows.supported`, 1.5.0.1's hotfix): after a configuration change it updates every window of the activity,
 sub-windows too, from the UI thread (seen in an S9's framework.jar), which crashed 1.5.0 on rotations on Galaxies; the drawn
@@ -93,6 +102,9 @@ stress` switches the companion's tabs every 2 frames and fails over its memory /
 skips desktop Compose 1.5's own OnPositionedDispatcher NPE, which the app's 1.6.8 doesn't have) - CI runs
 it; after touching anything a tab composes, ask the user before running it yourself. Per-visit work belongs in process-wide caches (slot art,
 backdrops, card renders, state thumbnails), not `remember`, which a tab loses each time it leaves.
+
+**`PixelCopy.request` holds its caller until the GPU has read the picture back, up to Android 13** (a Galaxy A11 stopped responding,
+Crashlytics, 2026-12-27): one that repeats goes on a thread of its own and spaces itself out when slow (`DsShots`, `ShotPace`).
 
 **Weak devices (a Galaxy Tab A, Android 11, Mali-G71, 2026-11-08: tab switches went from 150-1450 ms to 75-150 ms)**: `GbaText`
 is one Text node drawing its three shadow copies from its own layout (`drawBehind` + `drawText`; four Text nodes laid every word out four

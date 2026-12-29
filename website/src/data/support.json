@@ -6164,7 +6164,8 @@
     "Black",
     "White",
     "Black 2",
-    "White 2"
+    "White 2",
+    "SoulGold"
    ],
    "on": {
     "android": {
@@ -6531,7 +6532,8 @@
     "Black 2",
     "White 2",
     "Boundless Black 2",
-    "Light Platinum"
+    "Light Platinum",
+    "SoulGold"
    ],
    "without": [
     "Red / Blue",
@@ -11848,6 +11850,111 @@
    }
   },
   {
+   "id": "text-click",
+   "group": "speed",
+   "label": "TEXT CLICK",
+   "says": "Turn off the click when you go on to the next page of a dialogue.",
+   "systems": [
+    "gb",
+    "gba"
+   ],
+   "manual": "fast-forward.md#game-volume-and-mute-sound",
+   "others": "varies",
+   "games": [
+    "FireRed",
+    "LeafGreen",
+    "Emerald",
+    "Ruby",
+    "Sapphire",
+    "FireRed / Emerald, randomized",
+    "Emerald, MWisBest's RTC + RNG fix",
+    "Red / Blue",
+    "Yellow",
+    "Gold / Silver",
+    "Crystal",
+    "Green (Translated)",
+    "Unbound"
+   ],
+   "on": {
+    "android": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "ios": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-pc": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "linux-handheld": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "windows": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "mac": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "switch": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "3ds": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "vita": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    }
+   }
+  },
+  {
    "id": "rewind",
    "group": "speed",
    "label": "REWIND",
@@ -15314,6 +15421,145 @@
    }
   },
   {
+   "id": "open-game-files",
+   "group": "saves",
+   "label": "OPEN GAME FILES",
+   "says": "A game file opens in PokeDaisy straight from your file manager.",
+   "systems": [
+    "gb",
+    "gba",
+    "ds",
+    "3ds"
+   ],
+   "manual": "linux.md#open-a-game-from-its-folder",
+   "needs": "nothing",
+   "on": {
+    "android": {
+     "gb": {
+      "state": "yes"
+     },
+     "gba": {
+      "state": "yes"
+     },
+     "ds": {
+      "state": "yes"
+     },
+     "3ds": {
+      "state": "yes"
+     }
+    },
+    "ios": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-pc": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "3ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "linux-handheld": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "windows": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "3ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "mac": {
+     "gb": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "gba": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     },
+     "3ds": {
+      "state": "yes",
+      "since": "1.7.3"
+     }
+    },
+    "switch": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     },
+     "ds": {
+      "state": "no"
+     }
+    },
+    "3ds": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    },
+    "vita": {
+     "gb": {
+      "state": "no"
+     },
+     "gba": {
+      "state": "no"
+     }
+    }
+   }
+  },
+  {
    "id": "discord-status",
    "group": "saves",
    "label": "DISCORD STATUS",
@@ -17401,12 +17647,45 @@
    "IRAO",
    "IREO",
    "IRDO",
+   "CPUF",
+   "CPUS",
+   "CPUI",
+   "IPKF",
+   "IPGF",
+   "IRBF",
+   "IRAF",
+   "IREF",
+   "IRDF",
    "IPKD",
    "IPGD",
    "IRBD",
    "IRAD",
    "IRED",
-   "IRDD"
+   "IRDD",
+   "IPKS",
+   "IPGS",
+   "IRBS",
+   "IRAS",
+   "IRES",
+   "IRDS",
+   "IPKI",
+   "IPGI",
+   "IRBI",
+   "IRAI",
+   "IREI",
+   "IRDI",
+   "IPKJ",
+   "IPGJ",
+   "IRBJ",
+   "IRAJ",
+   "IREJ",
+   "IRDJ",
+   "IPKK",
+   "IPGK",
+   "IRBK",
+   "IRAK",
+   "IREK",
+   "IRDK"
   ],
   "hacks": "none",
   "keeps": [

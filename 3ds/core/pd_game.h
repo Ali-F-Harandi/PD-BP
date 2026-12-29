@@ -77,6 +77,7 @@ enum pd_guide_id {
     PD_GUIDE_GB_GOLD,
     PD_GUIDE_GB_SILVER,
     PD_GUIDE_AMETHYST_V143,
+    PD_GUIDE_GB_POLISHED_V330,
 };
 
 // struct Pokemon's party fields (the app's PartyMonLayout): the party-only fields after the
@@ -222,6 +223,8 @@ struct pd_config {
     uint32_t gMain;
     uint32_t saveBlock1Ptr;
     uint32_t saveBlock2Ptr;
+    uint32_t saveCounter; // gSaveCounter where a state load has to bring it up to date (pd_save_note.c), else 0
+    uint32_t loadedSave;  // the record of the save it loaded, where the game keeps one
     uint32_t mapHeader;
     int32_t encryptionKeyOff;  // in SaveBlock2; -1 = no key (Ruby / Sapphire: money and bag counts plain)
     // Ruby / Sapphire: saveBlock1Ptr / saveBlock2Ptr are the blocks themselves, gBattleStruct a fixed block.

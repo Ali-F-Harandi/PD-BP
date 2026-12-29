@@ -1,0 +1,35 @@
+# InnateRules' fields (Innates.kt), checked against it by scripts/gen_gamedata.py.
+# type: long | int | bool | char | string | item_descs | int_range | long_list | int_list | int_set | long_set | int_map |
+# ref (a Kotlin val's name, or a record in gamedata/gen3/records/).
+
+version = 1
+kotlin_class = 'InnateRules'
+kotlin_file = 'Innates.kt'
+
+# The species' three u16 ids in its gSpeciesInfo entry.
+[field.off]
+kotlin = 'Int'
+type = 'int'
+
+# The level each comes in at.
+[field.levels]
+kotlin = 'List<Int>'
+type = 'int_list'
+
+# Flags: off outside the battle facilities, on at any level, off inside the facilities.
+[field.offFlag]
+kotlin = 'Int'
+type = 'int'
+
+[field.allFlag]
+kotlin = 'Int'
+type = 'int'
+
+[field.facilityOffFlag]
+kotlin = 'Int'
+type = 'int'
+
+# The byte that isn't 0 in one kind of facility.
+[field.facilityByte]
+kotlin = 'Long'
+type = 'long'

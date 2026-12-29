@@ -63,7 +63,8 @@ test("a game a device can't read keeps what needs no companion", () => {
   assert.equal(ask(all, 'save-states', 'windows', 'renegade-platinum').state, 'y');
   assert.equal(ask(all, 'battle-buttons', 'windows', 'renegade-platinum').state, 'v'); // most DS hacks keep them
   // The original DS games in the languages the computers read.
-  assert.deepEqual([plays(d('windows'), g('black')), g('black').limit.langs], ['langs', ['en', 'de']]);
+  assert.deepEqual([plays(d('windows'), g('platinum')), g('platinum').limit.langs], ['langs', ['en', 'fr', 'it', 'es']]);
+  assert.deepEqual([plays(d('windows'), g('black')), g('black').limit], ['full', undefined]); // all of them
   // A hack they read for a part of what it has; the handheld core has no PC and no FLY for it.
   assert.equal(plays(d('windows'), g('boundless-black-2')), 'basic');
   assert.deepEqual(['party', 'bag', 'hud', 'pc', 'dex', 'map', 'fly', 'boxes'].map((f) => ask(all, f, 'windows', 'boundless-black-2').state), ['y', 'y', 'y', 'y', 'y', 'y', 'y', 'n']);

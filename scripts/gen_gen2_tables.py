@@ -324,7 +324,7 @@ GAMES = {
         suffix="AmbrosiaV322",
         label="Pokemon Ambrosia v3.2.2",
         decomp="pokeambrosia",   # 3.2.1's: its maps are the same
-        sha1s={"2b66e7fab2d180f823ffc378bc854b1c51830fee": "v3.2.2"},
+        sha1s={"2b66e7fab2d180f823ffc378bc854b1c51830fee": "v3.2.2", "e53be24cc2ec5baa65c560c753f0c85750d9962d": "v3.2.2 (Alt 1)"},
         # Every table here sits where 3.2.1's does but the type chart, and holds 3.2.1's bytes (checked with --base).
         species_names=(0x14, 0x6E5E), name_len=10, species_count=253,
         base_data=(0x14, 0x4EBE), base_size=32,

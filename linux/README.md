@@ -3,10 +3,10 @@
 `pokedaisy-linux` is an SDL2 frontend for the PokeDaisy libretro cores. It links no emulator: it loads the core for
 the ROM from its own folder. It uses `pokedaisy_gba_libretro.so` for `.gba` (armGBA, `libretro/armgba/`),
 `pokedaisy_gbc_libretro.so` for `.gb` / `.gbc` (mGBA, `libretro/`), or `pokedaisy_ds_libretro.so` for `.nds`
-(DSperate, `linux/libretro-ds/`, in the releases; `linux/ds-core/` builds the app's melonDS engine with EXPAND instead,
-on x86_64, for a build of your own), and shows what the core draws. A package can put a second DS core beside it,
-`pokedaisy_ds_melonds_libretro.so` (`package.py --core`): the host's `DS CORE` row then picks between the two, and the
-plain one is the package's default. So the companion,
+(DSperate, `linux/libretro-ds/`), and shows what the core draws. A package can put a second DS core beside it,
+`pokedaisy_ds_melonds_libretro.so` (`package.py --core`): the host's `DS CORE` row then picks between the two. The release packages have
+both (`linux/ds-core/`, the app's melonDS engine with EXPAND): aarch64 starts on the plain one, a new x86_64 setup on melonDS, and an
+x86_64 one from before it was in the package stays on DSperate, since neither core reads the other's save states. So the companion,
 the HUD, the quick menu (PC, FLY, TAKE OFF, FLASH, REPEL, BIKE, WILD ENCOUNTERS), EXPAND, ZOOM and every companion setting are the cores'
 own, the same as on any other frontend, and a change to them reaches this executable with the next core build.
 
@@ -30,7 +30,7 @@ git submodule update --init third_party/mgba third_party/armgba third_party/zlib
 git submodule update --init --recursive third_party/dsperate-lr
 cmake -S libretro -B build/gbc -DCMAKE_BUILD_TYPE=Release && cmake --build build/gbc --target pokedaisy_gbc_libretro
 cmake -S libretro/armgba -B build/gba -DCMAKE_BUILD_TYPE=Release && cmake --build build/gba --target pokedaisy_gba_libretro
-# The releases' DS core (DSperate); on x86_64, linux/ds-core builds the app's melonDS engine with EXPAND instead.
+# The releases' plain DS core (DSperate); linux/ds-core builds their second one, the app's melonDS engine with EXPAND.
 cmake -S linux/libretro-ds -B build/ds -DCMAKE_BUILD_TYPE=Release && cmake --build build/ds --target pokedaisy_ds_libretro
 mkdir -p build/cores
 cp build/gbc/pokedaisy_gbc_libretro.so build/gba/pokedaisy_gba_libretro.so build/ds/pokedaisy_ds_libretro.so build/cores/
@@ -247,8 +247,8 @@ python3 linux/package.py linux/build-arm/pokedaisy-linux /new/package-output --d
 The aarch64 cores target glibc 2.33 (the Brick) and newer; the armGBA one on any aarch64 glibc from 2.17
 (`libretro/armgba/glibc_compat.*`). CI fails an aarch64 core that needs more than 2.33. A melonDS DS core built for
 aarch64 (a package of your own) can't be: glibc 2.34 folded libpthread into libc, so on a firmware with an older one the
-host opens the game on DSperate and says so. The x86_64 program and its cores need glibc 2.35. Both packages' DS core is
-DSperate (`linux/ds-core` is the x86_64 melonDS one, not shipped yet).
+host opens the game on DSperate and says so. The x86_64 program and its cores need glibc 2.35. Both packages' plain
+DS core is DSperate, with `linux/ds-core`'s melonDS beside it.
 
 The package uses firmware-provided SDL2 and C libraries, with no replacement
 system libraries or root operations. The optional launch.sh sets fullscreen
@@ -294,7 +294,8 @@ environment variables (API key, project, bucket, and each service's base URL) po
 
 `screenscraper.c` is the app's `ScreenScraperClient.kt` in C: the requests' addresses and what the answers mean, with no
 network or files of its own; `library.c`'s worker thread makes them one at a time through `curl`, the address (it
-carries both logins) in a config file only the user can read. The player's account is `DATA/screenscraper.txt` (0600),
+carries both logins) in a config file only the user can read. The player's account is `DATA/screenscraper.txt` (0600,
+the password not as typed: `secret_file.c`, DPAPI on Windows, elsewhere a key in `~/.config/pokedaisy/`),
 facts and boxes `DATA/media/`. Every request needs the app's own developer login, a build secret: `screenscraper.cmake`
 takes it from `SCREENSCRAPER_DEV_ID` / `SCREENSCRAPER_DEV_PASSWORD`, else `local.properties`, else the release Mac's
 `build-secrets.properties`; without one there is no SCREENSCRAPER row. A build in a container has to be given the two

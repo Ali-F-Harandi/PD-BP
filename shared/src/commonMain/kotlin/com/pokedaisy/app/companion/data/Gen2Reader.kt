@@ -85,6 +85,8 @@ data class Gen2Config(
     val berriesMax: Int = 0,
     /** A faithful build: its own species types, moves and item names over the normal ones (ActiveTables). */
     val polishedFaithful: Boolean = false,
+    /** Polished Crystal 3.3.0: its changes over 3.2.x's tables (PolishedCrystalV330.kt) and its own guide data. */
+    val polishedV330: Boolean = false,
     /** A European cart's language letter and game code ("BYTD"), for its names ([gameText]); null = English. */
     val language: Char? = null,
     val gameCode: String? = null,
@@ -446,6 +448,23 @@ val GEN2_POLISHED_CRYSTAL = GEN2_CRYSTAL.copy(
 )
 
 val GEN2_POLISHED_CRYSTAL_FAITHFUL = GEN2_POLISHED_CRYSTAL.copy(polishedFaithful = true)
+
+/** 3.3.0 (all four builds, their .sym files): 3.2.x's WRAM bank 1 where the companion reads it; the battle structs, the menus
+ * and the tilemap moved in bank 0, and some maps have another number. */
+val GEN2_POLISHED_CRYSTAL_V330 = GEN2_POLISHED_CRYSTAL.copy(
+    battleMon = 0xC745L,
+    curOTMon = 0xC77DL,
+    menu2D = 0xCE48L,
+    menuCursor = 0xCE50L,
+    tileMap = 0xC440L,
+    landmarks = mapLandmarksPolishedCrystalV330,
+    polishedV330 = true,
+)
+
+/** The config of the Polished Crystal build [sha1] ([TelemetrySampler.POLISHED_CRYSTAL_SHA1S]), its dex tables included. */
+fun polishedCrystalConfigFor(sha1: String): Gen2Config =
+    (if (sha1 in TelemetrySampler.POLISHED_CRYSTAL_V3_3_0_SHA1S) GEN2_POLISHED_CRYSTAL_V330 else GEN2_POLISHED_CRYSTAL)
+        .copy(polishedFaithful = sha1 in TelemetrySampler.POLISHED_CRYSTAL_FAITHFUL_SHA1S, pokedex = polishedCrystalPokedex(sha1))
 
 /**
  * Polished Crystal's species id for the companion: a species' own 9-bit value (its byte, the form byte's bit 5 the 9th

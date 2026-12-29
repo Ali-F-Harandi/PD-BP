@@ -162,6 +162,10 @@ object Gen2Art {
         val ballsDir: String? = null,
         // Crystal's / Gold and Silver's TRAINER CARD (the CARD tab): where its tiles, palettes and words are ([Gen2TrainerCard.path]).
         val card: Gen2TrainerCard.Tables? = null,
+        // Polished Crystal: how many cosmetic forms sit between the species and the variant forms in its per-form tables ([minis]).
+        val cosmeticForms: Int = 0,
+        /** Polished Crystal 3.3.0's LZ ([Gen2Lz]). */
+        val lzV330: Boolean = false,
     )
 
     private fun crystalArt(
@@ -262,11 +266,11 @@ object Gen2Art {
     val AMBROSIA_V3_2_0 = ambrosiaArt(TelemetrySampler.AMBROSIA_V3_2_0_SHA1, followers = 0x79 to 0x43E7)
 
     /** Ambrosia v3.2.2 (no source of its own to hand): every table here is 3.2.1's, the places the cart's own code names. */
-    val AMBROSIA_V3_2_2 = ambrosiaArt(TelemetrySampler.AMBROSIA_V3_2_2_SHA1, followers = 0x79 to 0x43E5)
+    val AMBROSIA_V3_2_2 = ambrosiaArt(TelemetrySampler.AMBROSIA_V3_2_2_SHA1, TelemetrySampler.AMBROSIA_V3_2_2_ALT1_SHA1, followers = 0x79 to 0x43E5)
 
-    private fun ambrosiaArt(sha1: String, followers: Pair<Int, Int>) = Gen2ArtTables(
+    private fun ambrosiaArt(vararg sha1: String, followers: Pair<Int, Int>) = Gen2ArtTables(
         name = "ambrosia",
-        sha1s = setOf(sha1),
+        sha1s = sha1.toSet(),
         font = 0x3E to 0x4200,
         fontPath = AMBROSIA_FONT,
         icons = followers,           // unused: [followerIcons]
@@ -473,10 +477,10 @@ object Gen2Art {
     }
 
     /**
-     * Polished Crystal 3.2.x, each release build (normal, faithful, debug): its addresses from its .sym
-     * ([polishedCrystalAddrs], gen_polished_crystal_tables.py); one family of paths, rebuilt when another build starts.
+     * Polished Crystal, each release build (normal, faithful, debug): its addresses from its .sym
+     * ([polishedCrystalBuilds], gen_polished_crystal_tables.py); one family of paths, rebuilt when another build starts.
      */
-    private val POLISHED_CRYSTAL: List<Gen2ArtTables> = polishedCrystalAddrs.map { (sha1, a) ->
+    private val POLISHED_CRYSTAL: List<Gen2ArtTables> = polishedCrystalBuilds.map { (sha1, a) ->
         fun at(i: Int) = (a[i] shr 16) to (a[i] and 0xFFFF)
         Gen2ArtTables(
             name = "polished_crystal",
@@ -506,6 +510,8 @@ object Gen2Art {
             townMapPal0From = 0x40,
             playerLz = true,
             playerPalFrom = 0,
+            cosmeticForms = a.getOrElse(28) { POLISHED_NUM_COSMETIC_FORMS },
+            lzV330 = a.getOrElse(29) { 0 } == 1,
         )
     }
 
@@ -571,14 +577,14 @@ object Gen2Art {
         val minis = t.minis
         if (minis != null) {
             // Polished Crystal: by the companion's species id (POLISHED: its species' 9-bit value, then the variant forms;
-            // 255 the egg), its mini at the cosmetic index (variant forms after the 0x38 cosmetic ones), in the colours of
+            // 255 the egg), its mini at the cosmetic index (variant forms after the cosmetic ones), in the colours of
             // its PokemonPalettes entry (index + 1): white, its two, black - InitPartyMenuOBPals, without the DV shading.
             val out = HashMap<Int, RomArt.Image>()
             val pals = off(t.monPalettes!!.first, t.monPalettes.second)
             for (id in speciesNamesPolishedCrystal.keys) {
-                val mini = if (id > POLISHED_NUM_SPECIES) POLISHED_NUM_SPECIES + POLISHED_NUM_COSMETIC_FORMS + (id - POLISHED_NUM_SPECIES - 1) else id - 1
+                val mini = if (id > POLISHED_NUM_SPECIES) POLISHED_NUM_SPECIES + t.cosmeticForms + (id - POLISHED_NUM_SPECIES - 1) else id - 1
                 val e = off(minis.first, minis.second) + 7 * mini
-                val tiles = Gen2Lz.decompress(rom, off(u8(rom, e), u16(rom, e + 1)), polished = true)?.takeIf { it.size >= 128 } ?: continue
+                val tiles = Gen2Lz.decompress(rom, off(u8(rom, e), u16(rom, e + 1)), polished = true, v330 = t.lzV330)?.takeIf { it.size >= 128 } ?: continue
                 val p = pals + 8 * id
                 out[id] = draw(tiles, 0, intArrayOf(0, rgb(rom, p), rgb(rom, p + 2), 0xFF000000.toInt()))
             }
@@ -733,7 +739,7 @@ object Gen2Art {
 
     /** Town map [i] (160x144): its tilemap over TownMapGFX, each tile in the palette TownMapPals gives it. */
     fun townMap(rom: ByteArray, t: Gen2ArtTables, i: Int): RomArt.Image? {
-        val tiles = Gen2Lz.decompress(rom, off(t.townMapGfx.first, t.townMapGfx.second), polished = t.minis != null) ?: return null
+        val tiles = Gen2Lz.decompress(rom, off(t.townMapGfx.first, t.townMapGfx.second), polished = t.minis != null, v330 = t.lzV330) ?: return null
         val pals = (0 until t.townMapPalCount).map { palette(rom, t.pokegearPals, it) }
         val palMap = off(t.townMapPalMap.first, t.townMapPalMap.second)
         val img = RomArt.Image(160, 144)
@@ -765,7 +771,7 @@ object Gen2Art {
      * blue (Polished: the Pokégear's red / blue / green). */
     fun player(rom: ByteArray, t: Gen2ArtTables, g: Int): RomArt.Image {
         val (bank, addr) = t.playerSprites[g]
-        val (tiles, base) = if (t.playerLz) (Gen2Lz.decompress(rom, off(bank, addr), polished = true) ?: ByteArray(64)) to 0
+        val (tiles, base) = if (t.playerLz) (Gen2Lz.decompress(rom, off(bank, addr), polished = true, v330 = t.lzV330) ?: ByteArray(64)) to 0
             else rom to off(bank, addr)
         val pal = palette(rom, t.objectPals, t.playerPalFrom + g)
         val img = RomArt.Image(16, 16)

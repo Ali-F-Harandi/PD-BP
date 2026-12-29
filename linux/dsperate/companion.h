@@ -32,11 +32,13 @@ const char* ds_canonical_sha1(const char* sha1);
 // a language port this reader takes (data_gen.h's ports), the digest of the US game it shares its tables and save layout
 // with. Every read after it goes through that cart's own globals.
 const char* ds_open_cart(const char* sha1);
+// The same for the loaded ROM: a dump whose digest isn't listed is known by what it holds (gamedata/nds/contents.toml).
+const char* ds_open_cart(const char* sha1,const std::vector<uint8_t>& rom);
 int ds_egg_icon(DsGame game);
 struct DsMon {
   int species=0, level=0, hp=0, maxHp=0, heldItem=0;
   uint32_t personality=0, experience=0, status=0;
-  // Its own OT (trainer ID | secret ID << 16, block A +0x0C) and the Gen 4 / 5 shiny rule's answer.
+  // Its own OT (trainer ID | secret ID << 16, block A +4, the record's +0x0C) and the Gen 4 / 5 shiny rule's answer.
   uint32_t otId=0;
   bool shiny=false;
   bool egg=false;

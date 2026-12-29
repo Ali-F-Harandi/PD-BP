@@ -1129,10 +1129,12 @@ class Gen4SaveEditor(val file: Gen4SaveFile, val game: Gen4GameData) : MonSaveEd
                 partyBytes(target).copyInto(general, partyOff(from.index))
                 a.copyInto(general, partyOff(target))
                 val aj = l.aprijuice
-                val ajs = Gen4SaveData.APRIJUICE_SIZE
-                val ja = general.copyOfRange(aj + from.index * ajs, aj + from.index * ajs + ajs)
-                general.copyInto(general, aj + from.index * ajs, aj + target * ajs, aj + target * ajs + ajs)
-                ja.copyInto(general, aj + target * ajs)
+                if (aj >= 0) {   // HG / SS only: at -1 this swapped bytes at the save's start, or threw
+                    val ajs = Gen4SaveData.APRIJUICE_SIZE
+                    val ja = general.copyOfRange(aj + from.index * ajs, aj + from.index * ajs + ajs)
+                    general.copyInto(general, aj + from.index * ajs, aj + target * ajs, aj + target * ajs + ajs)
+                    ja.copyInto(general, aj + target * ajs)
+                }
             }
             from is MonRef.Pc && to is MonRef.Party -> {
                 val mon = data.mon(from.at)

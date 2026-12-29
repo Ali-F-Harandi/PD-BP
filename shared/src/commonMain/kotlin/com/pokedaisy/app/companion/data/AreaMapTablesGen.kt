@@ -277,17 +277,17 @@ private fun areaMapTables4(): Map<Long, AreaMapTables> = mapOf(
     // Pokemon Royal Sapphire (v1.7).gba
     0xfde50ad2L to AreaMapTables(0x08308530L, 0x0L, listOf(54, 5, 5, 6, 7, 7, 8, 7, 7, 13, 8, 17, 10, 24, 13, 13, 14, 2, 2, 2, 3, 1, 1, 1, 86, 44, 12, 2, 1, 13, 1, 1, 3, 1), 512, 512, 6, -1, 16, 0x3FF),
     // Pokemon SoulGold (v1.1.4).gba
-    0xba7394a6L to AreaMapTables(0x09587364L, 0x0L, listOf(67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34), 640, 1024, 6, -1, 24, 0x7FF, mapSecWide = true, hiddenFlagBase = 500, hiddenIdWide = true),
+    0xba7394a6L to AreaMapTables(0x09587364L, 0x0L, listOf(67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34), 640, 1024, 7, -1, 24, 0x7FF, mapSecWide = true, itemBallScript = 0x08339705L, hiddenFlagBase = 500, hiddenPacked = true),
     // Pokemon SoulGold (v1.2) (Alt 1).gba
-    0x6abc86cfL to AreaMapTables(0x09592590L, 0x0L, listOf(67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34), 640, 1024, 6, -1, 24, 0x7FF, mapSecWide = true, hiddenFlagBase = 500, hiddenIdWide = true),
+    0x6abc86cfL to AreaMapTables(0x09592590L, 0x0L, listOf(67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34), 640, 1024, 7, -1, 24, 0x7FF, mapSecWide = true, itemBallScript = 0x08339FD2L, hiddenFlagBase = 500, hiddenPacked = true),
     // Pokemon SoulGold (v1.2) (Alt 2).gba
-    0x98d5ca7eL to AreaMapTables(0x095C04C0L, 0x0L, listOf(67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34), 640, 1024, 6, -1, 24, 0x7FF, mapSecWide = true, hiddenFlagBase = 500, hiddenIdWide = true),
+    0x98d5ca7eL to AreaMapTables(0x095C04C0L, 0x0L, listOf(67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34), 640, 1024, 7, -1, 24, 0x7FF, mapSecWide = true, itemBallScript = 0x0833A0CAL, hiddenFlagBase = 500, hiddenPacked = true),
     // Pokemon SoulGold (v1.2).gba
-    0x283238a6L to AreaMapTables(0x09592634L, 0x0L, listOf(67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34), 640, 1024, 6, -1, 24, 0x7FF, mapSecWide = true, hiddenFlagBase = 500, hiddenIdWide = true),
+    0x283238a6L to AreaMapTables(0x09592634L, 0x0L, listOf(67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34), 640, 1024, 7, -1, 24, 0x7FF, mapSecWide = true, itemBallScript = 0x0833A06AL, hiddenFlagBase = 500, hiddenPacked = true),
     // Pokemon SoulGold (v1.2.1) (Alt 1).gba
-    0x5578ebeaL to AreaMapTables(0x095CC3A8L, 0x0L, listOf(67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34), 640, 1024, 6, -1, 24, 0x7FF, mapSecWide = true),
+    0x5578ebeaL to AreaMapTables(0x095CC3A8L, 0x0L, listOf(67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34), 640, 1024, 7, -1, 24, 0x7FF, mapSecWide = true, itemBallScript = 0x0833F0FBL, hiddenFlagBase = 500, hiddenPacked = true),
     // Pokemon SoulGold (v1.2.1).gba
-    0x601664c3L to AreaMapTables(0x095CC3A8L, 0x0L, listOf(67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34), 640, 1024, 6, -1, 24, 0x7FF, mapSecWide = true, hiddenFlagBase = 500, hiddenIdWide = true),
+    0x601664c3L to AreaMapTables(0x095CC3A8L, 0x0L, listOf(67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34), 640, 1024, 7, -1, 24, 0x7FF, mapSecWide = true, itemBallScript = 0x0833F0FBL, hiddenFlagBase = 500, hiddenPacked = true),
     // Pokemon Super Dark Worship (v2.0.3) (English).gba
     0xb173a23eL to AreaMapTables(0x083526A8L, 0x0L, listOf(5, 123, 60, 66, 5, 10, 19, 21, 16, 15, 23, 24, 12, 2, 17, 4, 5, 4, 8, 9, 10, 5, 2, 11, 10, 3, 14, 18, 8, 20, 20, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 4), 640, 640, 7, 26, 16, 0x3FF, hiddenFlagBase = 1000),
     // Pokemon Sword and Shield Ultimate Plus (v1.2.1.2) (Casual Patch).gba

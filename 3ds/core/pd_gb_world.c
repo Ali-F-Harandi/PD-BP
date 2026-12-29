@@ -7,15 +7,17 @@
 #include "pd_games.h"
 
 const struct pd_gbw_world* pd_gbw_for(const struct pd_game* g) {
-    return g && g->cfg && g->cfg->gb == &pd_gb_polished ? &pd_gbw_polished : NULL;
+    return g && g->cfg && g->cfg->gb ? g->cfg->gb->world : NULL;
 }
 
-// The faithful builds' teams where they have their own (Polished Crystal's faithful config is its own text set).
-extern const struct pd_text pd_text_gb_polished_faithful;
-static bool faithful(const struct pd_game* g) { return g->cfg && g->cfg->text == &pd_text_gb_polished_faithful; }
+// The faithful builds' teams where they have their own (Polished Crystal's faithful configs are text sets of their own).
+extern const struct pd_text pd_text_gb_polished_faithful, pd_text_gb_polished_v330_faithful;
+static bool faithful(const struct pd_game* g) {
+    return g->cfg && (g->cfg->text == &pd_text_gb_polished_faithful || g->cfg->text == &pd_text_gb_polished_v330_faithful);
+}
 
 void pd_gbw_read(struct pd_snapshot* s, const struct pd_gb_config* c, pd_read_fn read, void* ctx) {
-    const struct pd_gbw_world* w = &pd_gbw_polished;
+    const struct pd_gbw_world* w = c->world;
     int bytes = w->eventBytes < PD_FLAG_BYTES ? w->eventBytes : PD_FLAG_BYTES;
     if (!read(ctx, w->eventFlags, s->flags, (size_t) bytes)) return;
     for (int i = 0; i < w->bankCount && i < 4; i++) {
@@ -134,16 +136,20 @@ bool pd_gbw_wild_here(const struct pd_game* g, const struct pd_snapshot* s, stru
     int tod = w->times > 1 ? time_of_day(w, s) : 0;
     struct merged m[PD_WILD_MAX * 2];
     int n = 0;
-    // The evening uses the night's list (GetTimeOfDayNotEve).
-    int grassTime = w->eveningIndex && tod == w->eveningIndex ? w->nightIndex : tod;
-    if (map->grass && map->rates[grassTime]) {
-        const struct pd_gbw_slot* r = map->grass + grassTime * w->grassSlots;
+    // In the evening each encounter rolls the day's list, 0x99 in 256, or the night's (GetTimeOfDayNotEve; the app's
+    // PC_EVE_DAY_CHANCE).
+    bool evening = w->eveningIndex && tod == w->eveningIndex;
+    for (int half = 0; map->grass && half < (evening ? 2 : 1); half++) {
+        int time = !evening ? tod : half ? w->nightIndex : w->dayIndex;
+        int share = !evening ? 256 : half ? 256 - 0x99 : 0x99;
+        if (!map->rates[time]) continue;
+        const struct pd_gbw_slot* r = map->grass + time * w->grassSlots;
         for (int i = 0; i < w->grassSlots; i++) {
             int l = level_of(w, r[i].level, held);
-            add(m, &n, r[i].species, l, l, r[i].odds);
+            add(m, &n, r[i].species, l, l, r[i].odds * share / 256);
         }
-        finish(out, 0, m, n);
     }
+    finish(out, 0, m, n);
     n = 0;
     if (map->water && map->waterRate) {
         for (int i = 0; i < (w->gen == 1 ? w->grassSlots : 3); i++) {

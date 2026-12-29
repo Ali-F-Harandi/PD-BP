@@ -121,7 +121,6 @@ private fun gbConfig(sampler: TelemetrySampler, sha1: String): JSONObject? {
         o.put("chars", JSONArray((0..255).map { chars[it]?.toString() ?: "" }))
         if (cfg.polished) {
             o.put("forms", fields(polishedVariantForms))
-            o.put("cosmeticForms", 0x38) // Gen2Art.POLISHED_NUM_COSMETIC_FORMS, private there
         }
     }
     GbField.forGame(activeGame)?.let { f ->
@@ -217,7 +216,7 @@ private fun gbGuideCheck(out: File, id: GuideId) {
         val maps = if (gen1) (0..255).map { 0 to it } else (0..255).flatMap { a -> (0..255).map { a to it } }
         for ((group, num) in maps) {
             val e = w.encounters(group, num, p)
-            val lists = listOf(e.grass, e.water, e.rockSmash, e.oldRod, e.goodRod, e.superRod, e.headbutt, e.headbuttRare)
+            val lists = listOf(e.grass, e.water, e.rockSmash, e.oldRod, e.goodRod, e.superRod, e.headbutt, e.headbuttRare, e.sand)
             if (lists.all { it.isEmpty() }) continue
             check.put(JSONArray(listOf(tod, badges, group, num, JSONArray(lists.map { rows(it) }))))
         }

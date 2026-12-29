@@ -31,3 +31,22 @@ laid out again keeps its surface, so both 3DS cores compare the window's size wi
 (`PresentWindow::CopyToSwapchain`; Azahar RF: `IsResized`) and ask for the window's own size, not `currentExtent` (the last
 shown frame's). Before that a touch screen first laid out tiny stayed a stretched blur until the game was started again
 (PD-CT8U54). A 1 x 1 layout is a window without its surface: never remade for that.
+
+**A buffer a card refuses comes from other memory** (2026-12-28, a Windows report on an RTX 4070 SUPER: the app closed as any 3DS game
+started, "Failed to allocate Stream buffer ... DeviceLocal | HostVisible | HostCoherent"). The video memory the processor can write to is
+a few hundred MB for every program at once without Resizable BAR, and the driver can refuse even 8 KiB of it. Upstream only asked for less
+of the same; `StreamBuffer::CreateBuffers` (both cores' patches) now goes through every type the processor can write at each size before a
+smaller one, and says in the log which refused. Checked with a made-up driver, not on such a card.
+
+**A 3DS game runs out of memory maps, not memory** (2026-12-28). A process has 65,530 of them, each pipeline costs Adreno's driver
+several, and the next allocation past that ends the app wherever it is: the driver, its compiler, Android's own drawing, our shader compiler
+(`MAP_FAILED`). So a crash in a library that has nothing to do with it, 5 to 40 minutes in and with hundreds of MB free, is this one. Pipelines
+built ahead stop at 32,000 maps (`AheadBuilds::MAX_MAPS`, both cores; 49,000 until 1.7.3 beta 3 left too little for the game itself). In play,
+Azahar's core counts them every 300 frames on a worker (`MapWatch`, in the log as "Memory maps: N"), and from 48,000 frees the half of its
+pipelines longest without a draw (`PipelineCache::FreeUnusedPipelines`); they come back from the driver's cache when a draw needs them. Azahar
+RF only has the lower limit: its pipelines are made of parts that others share. How much Adreno gives back for a freed pipeline isn't
+measured yet: the "running out: A -> B" line in a report says it. Both cores interpret a shader there is no memory to compile
+for (`shader_jit.cpp`); RF also compiles some on a thread of its own, where a failed one has to leave the cache and wake whoever waits for it.
+
+**GAME VOLUME on 3DS games**: Azahar cubes its volume slider (`DspInterface::OutputCallback`, both cores), so `n3dsVolume` sends the cube root
+of `GameVolume.gain`, which is an audio taper already. Tapered twice, 45% was all but silent (PD-WF9V5T).

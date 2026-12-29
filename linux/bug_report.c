@@ -526,8 +526,7 @@ static void crash_place(const void *ctx, uintptr_t *pc, uintptr_t *caller) {
     *caller = *(const uintptr_t *)sp;
 #elif defined(__linux__) && defined(__aarch64__)
   *pc = (uintptr_t)u->uc_mcontext.pc;
-  if (*pc < 4096)
-    *caller = (uintptr_t)u->uc_mcontext.regs[30];
+  *caller = (uintptr_t)u->uc_mcontext.regs[30]; // always there, and recompiled code has no other caller to show
 #else
   (void)u;
 #endif
@@ -542,20 +541,17 @@ static void crash_handler(int sig, siginfo_t *info, void *ctx) {
     w(fd, signal_name(sig));
     w(fd, "\naddress: ");
     w_hex(fd, (uintptr_t)(info ? info->si_addr : 0));
-    w(fd, "\n\n== stack (module(+offset) [address])\n");
-    void *frames[64];
-    int n = backtrace(frames, 64);
-    backtrace_symbols_fd(frames, n, fd);
+    // The stack comes last: walking out of a core's recompiled code can fault in here, and what comes after is lost
+    // (a 3DS game's SIGBUS on an arm64 handheld left a note with no place in it at all, PD-ZW6BEZ).
     uintptr_t pc, caller;
     crash_place(ctx, &pc, &caller);
-    w(fd, "pc: ");
+    w(fd, "\npc: ");
     w_hex(fd, pc);
-    w(fd, "\n");
     if (caller) {
-      void *from[1] = {(void *)caller};
-      w(fd, "called from: ");
-      backtrace_symbols_fd(from, 1, fd);
+      w(fd, "\nreturns to: ");
+      w_hex(fd, caller);
     }
+    w(fd, "\n");
     // The code's mappings, so an address in a core's .so is found from its module's base.
     w(fd, "\n== code mappings (/proc/self/maps, executable)\n");
     int maps = open("/proc/self/maps", O_RDONLY);
@@ -577,6 +573,15 @@ static void crash_handler(int sig, siginfo_t *info, void *ctx) {
         }
       close(maps);
     }
+    w(fd, "\n== stack (module(+offset) [address])\n");
+    if (caller) {
+      void *from[1] = {(void *)caller};
+      w(fd, "called from: ");
+      backtrace_symbols_fd(from, 1, fd);
+    }
+    void *frames[64];
+    int n = backtrace(frames, 64);
+    backtrace_symbols_fd(frames, n, fd);
     close(fd);
   }
   poll(NULL, 0, 150); // the log's thread still has the last lines to write

@@ -16,6 +16,7 @@ import okio.Path
  *  - FULL: the same, and its two divisions by that count (`bl __divsi3` after `adds r1, r5, #0`: with and without an
  *    Exp. Share held) are `nop`s ([Found.full]), so each one gets what one Pokémon alone would have. A held Exp. Share still
  *    adds its half, a Lucky Egg its boost, a traded Pokémon its own.
+ *  - MODERN ([modernWrites]): the bits stay the game's own; whoever fought gets all of a win's EXP, the rest half.
  * Eggs are left out (the game never counts one, its sent-out bit is never set). Link battles and the Battle Frontier give no
  * EXP anyway.
  *
@@ -30,8 +31,9 @@ object ExpShare {
         OFF(0, tk("OFF")),
         SPLIT(1, tk("SPLIT")),
         FULL(2, tk("FULL EXP")),
-        /** Gen 6's way (Game Boy carts only so far, [Found.modern]): the ones that fought get all of a win's EXP, the rest half,
-         * shown as one line for the rest of the party instead of one box each. */
+        /** Gen 6's way (Game Boy carts, the GBA games on agbcc's getexp, HeartGold and SoulSilver: [Found.modern]): the ones
+         * that fought get all of a win's EXP, the rest half - on the Game Boy in one line for the rest of the party, elsewhere
+         * in the game's box for each. */
         MODERN(3, tk("MODERN"));
 
         /** What this mode runs as in a game without MODERN ([Found.modern] null): FULL EXP, the nearest. */
@@ -48,7 +50,7 @@ object ExpShare {
      * [mark] is given) that says when that byte is the battle's: the same RAM is the field's and the PC's buffer outside
      * one. A DS game ([ds]) has none of them here: its native side (pk_nds.cpp's expShareTick) writes the battle's masks
      * and patches the battle overlay itself. [modern]: MODERN's writes where the game has them (a Game Boy cart's,
-     * [GbGamePatches]), FULL's `ret` among them; null = no MODERN.
+     * [GbGamePatches], FULL's `ret` among them; a GBA game's, [modernWrites]); empty = a DS game whose native side has it ([dsFind]); null = no MODERN.
      */
     class Found(val sentPokes: Long, val full: List<InstantText.Write>, val width: Int = 2, val ds: Boolean = false, val battle: Long = 0,
                 val modern: List<InstantText.Write>? = null,
@@ -58,6 +60,10 @@ object ExpShare {
 
         /** The same places with MODERN's writes as the ones the patch set puts in (GameOptions' FULL slot). */
         fun asModern(): Found = Found(sentPokes, modern ?: full, width, ds, battle, modern, gameDivides)
+
+        /** Whether [mode] marks the whole party as having fought ([mark]). MODERN on a GBA game doesn't: its getexp pays by the
+         * game's own bits ([modernWrites]); a Game Boy cart's MODERN keeps the real ones itself. */
+        fun marks(mode: Mode) = mode != Mode.OFF && (mode != Mode.MODERN || width == 1)
     }
 
     /**
@@ -71,17 +77,24 @@ object ExpShare {
      * isn't an egg gets a win's EXP, the ones on the foe's who-fought-it list the whole, the rest half, with no division by
      * their count. So FULL's patch has nothing to change there ([Found.gameDivides]: OFF / ON); ON marks the whole party as
      * having fought (the native side's Gen 5 marking, Black 2's BTL_POKEPARAM lists), and all of it get the whole EXP.
+     * MODERN: every Gen 4 cart, whose GetExp is one routine (read on the English and German HeartGold, and in pret's Platinum
+     * and Diamond; the native side finds it by its code, changes nothing where it isn't there, and runs as FULL EXP then). Gen
+     * 5's was never read.
      */
     fun dsFind(code: String, rev: Int, hack: Boolean, boundless: BoundlessBlack2.Build? = null): Found? = when {
         code == BoundlessBlack2.CODE -> if (BoundlessBlack2.gen5QolProven(boundless)) Found(0, emptyList(), ds = true, gameDivides = true) else null
         hack -> null
-        code == "CPUE" && rev == 1 || rev == 0 && code in setOf("IPKE", "IPGE", "IRBO", "IRAO", "IREO", "IRDO") -> Found(0, emptyList(), ds = true)
+        code == "CPUE" && rev == 1 || rev == 0 && code in setOf("IPKE", "IPGE", "IRBO", "IRAO", "IREO", "IRDO") -> gen4Or5(code)
         // Diamond / Pearl (USA rev 5, and Europe's rev 13, the same code): Platinum's routine in their battle overlay
         // (pokediamond's CalcExperienceGain).
-        code in setOf("ADAE", "APAE") && rev in setOf(5, 13) -> Found(0, emptyList(), ds = true)
-        (code to rev) in GEN4_OTHER_CARTS -> Found(0, emptyList(), ds = true)
+        code in setOf("ADAE", "APAE") && rev in setOf(5, 13) -> gen4Or5(code)
+        (code to rev) in GEN4_OTHER_CARTS -> gen4Or5(code)
         else -> null
     }
+
+    /** MODERN is in every Gen 4 cart but the Japanese Diamond / Pearl, whose GetExp another compiler made; not in Gen 5's. */
+    private fun gen4Or5(code: String) =
+        Found(0, emptyList(), ds = true, modern = if (code.startsWith("IR") || code == "ADAJ" || code == "APAJ") null else emptyList())
 
     /** The other Gen 4 carts (2026-11-24): their BtlCmd_CalcExpGain is the US carts' code at their own address
      * (pk_nds_field.cpp's EXP_GEN4_CARTS, found in each one's battle overlay; played on European SoulSilver: OFF / SPLIT /
@@ -147,8 +160,89 @@ object ExpShare {
             val at = c + i + 4
             InstantText.Write(ROM_BASE + at, ByteArray(4) { rom.get(at + it) }, NOP2)
         }
-        return Found(sent, full)
+        return Found(sent, full, modern = modernWrites(rom, c, sites, full))
     }
+
+    /**
+     * MODERN on agbcc's getexp ([c]; [divisions]: the two `adds r0, rN, #0; adds r1, r5, #0; bl __divsi3`, [full]: their
+     * `nop`s), as Gen 6 pays a win: whoever fought all of it, the rest of the party half. The game's bits stay its own
+     * ([Found.marks]) and three places are rewritten in the room they had:
+     *  - the first division (an Exp. Share held: half the EXP over those that fought) starts from the whole EXP instead of
+     *    the half; a holder's own part (gExpShareExp) still comes on top.
+     *  - case 2's "holds an Exp. Share or fought?" becomes "isn't an egg?": the party pointer the level check after it works
+     *    out, GetMonData's MON_DATA_IS_EGG, and an egg goes the level-100 Pokémon's way (its bit shifted out, the next one's
+     *    turn). An empty slot has no HP and gets nothing, as a fainted one.
+     *  - the amount, `if (sentInPokes & 1) damage = exp; else damage = 0`, becomes `if (!(sentInPokes & 1)) exp = max(exp / 2, 1)`.
+     * Each Pokémon keeps its own "gained N EXP. Points!". The same in FireRed / LeafGreen, Emerald and Ruby / Sapphire but for
+     * registers and pools, which are read from the code there; null where any of it reads another way.
+     */
+    private fun modernWrites(rom: LittleEndianReader, c: Int, divisions: List<Int>, full: List<InstantText.Write>): List<InstantText.Write>? {
+        if (c + MODERN_BODY > rom.limit()) return null
+        fun op(o: Int) = rom.getShort(c + o).toInt() and 0xFFFF
+        /** Where the conditional branch / the `b` at [o] goes. */
+        fun cond(o: Int) = o + 4 + 2 * (op(o) and 0xFF).toByte()
+        fun jump(o: Int) = o + 4 + 2 * (((op(o) and 0x7FF) xor 0x400) - 0x400)
+        fun bcond(cc: Int, at: Int, to: Int): Int? = ((to - at - 4) / 2).takeIf { it in -128..127 }?.let { 0xD000 or (cc shl 8) or (it and 0xFF) }
+        fun b(at: Int, to: Int) = 0xE000 or ((to - at - 4) / 2 and 0x7FF)
+        /** [ops] from [o] on, 4 bytes at most a write (pk_cheats_patch refuses more). */
+        fun write(o: Int, ops: List<Int>) = ops.chunked(2).mapIndexed { i, two ->
+            val at = c + o + 4 * i
+            InstantText.Write(ROM_BASE + at, ByteArray(2 * two.size) { rom.get(at + it) }, ByteArray(2 * two.size) { (two[it / 2] shr (8 * (it % 2))).toByte() })
+        }
+
+        // `lsrs r1, r0, #16; cmp r6, #0; beq; lsrs r4, r0, #17; adds r0, r4, #0`: r1 = the whole EXP, r4 = half of it.
+        val d = divisions[0]
+        if (op(d - 8) != 0x0C01 || op(d - 6) != 0x2E00 || op(d - 4) and 0xFF00 != 0xD000 || op(d - 2) != 0x0C44 || op(d) != 0x1C20) return null
+
+        // `cmp r4, #25; beq pays; ... movs r2, #1; ands r2, r0; cmp r2, #0; bne pays; lsrs r0, r0, #1; strb r0, [r1] ... b`.
+        val q = (d until MODERN_BODY - 0x80 step 2).firstOrNull { op(it) == 0x2C19 && op(it + 2) and 0xFF00 == 0xD000 } ?: return null
+        val t = (q + 4..q + 14 step 2).firstOrNull { op(it) == 0x2201 && op(it + 2) == 0x4002 && op(it + 4) == 0x2A00 && op(it + 6) and 0xFF00 == 0xD100 &&
+            op(it + 8) == 0x0840 && op(it + 10) == 0x7008 } ?: return null
+        val pays = cond(q + 2)
+        val end = (t + 12..t + 18 step 2).firstOrNull { op(it) and 0xF800 == 0xE000 }?.plus(2) ?: return null
+        if (cond(t + 6) != pays || pays < end || pays > end + 0x20) return null
+        // `&gPlayerParty[expGetterMonId]; movs r1, #MON_DATA_LEVEL; bl GetMonData; cmp r0, #100; bne`, then a level 100's way.
+        val pointer = ArrayList<Int>()
+        var o = pays
+        while (op(o) != 0x2138) {
+            val w = op(o)
+            if (pointer.size == 8 || w and 0xF000 == 0xA000 || w and 0xF000 == 0xB000 || w >= 0xC000) return null
+            pointer += if (w and 0xF800 != 0x4800) w else {
+                val words = ((((c + o + 4) and 3.inv()) + (w and 0xFF) * 4) - ((c + q + 2 * pointer.size + 4) and 3.inv())) / 4
+                if (words > 0xFF) return null
+                (w and 0xFF00) or words
+            }
+            o += 2
+        }
+        val getMonData = blTarget(rom, c + o + 2) ?: return null
+        if (op(o + 6) != 0x2864 || op(o + 8) and 0xFF00 != 0xD100) return null
+        val skips = o + 10
+        val call = q + 2 * pointer.size + 2
+        val far = getMonData - (c + call + 4)
+        val egg = pointer + listOf(0x2100 or MON_DATA_IS_EGG, 0xF000 or (far shr 12 and 0x7FF), 0xF800 or (far shr 1 and 0x7FF), 0x2800,
+            bcond(NE, call + 6, skips) ?: return null, b(call + 8, pays))
+        if (q + 2 * egg.size > end) return null
+
+        // `ldrb r0, [r0]; movs r3, #1; ands r3, r0; cmp r3, #0; beq other; ldr r1, =damage; mov rA, exp; ldrh r0, [rA]; str r0, [r1];
+        // mov rD, r1; b on` ... `other: ldr r0, =damage; str r3, [r0]; mov rD, r0; on:`.
+        val p = (skips until MODERN_BODY - 0x40 step 2).firstOrNull { op(it) == 0x7800 && op(it + 2) == 0x2301 && op(it + 4) == 0x4003 && op(it + 6) == 0x2B00 } ?: return null
+        val other = cond(p + 8)
+        val a = op(p + 12) and 7
+        if (op(p + 8) and 0xFF00 != 0xD000 || op(p + 10) and 0xFF00 != 0x4900 || op(p + 12) and 0xFFC0 != 0x4640 || a !in 2..3 ||
+            op(p + 14) != (0x8800 or (a shl 3)) || op(p + 16) != 0x6008 || op(p + 18) and 0xFF78 != 0x4608 ||
+            op(p + 20) and 0xF800 != 0xE000 || other !in p + 22..MODERN_BODY - 6 || jump(p + 20) != other + 6 ||
+            op(other) and 0xFF00 != 0x4800 || op(other + 2) != 0x6003 || op(other + 4) != op(p + 18) - 8 ||
+            literal(rom, c + other) != literal(rom, c + p + 10)) return null
+        val amount = listOf(0x7801, op(p + 12), op(p + 14), 0x0849, bcond(CS, p + 8, other) ?: return null, 0x0840,
+            bcond(NE, p + 12, other) ?: return null, 0x2001, b(p + 16, other))
+        return write(d, listOf(0x1C08, op(d + 2), 0x46C0, 0x46C0)) + full[1] + write(q, egg) + write(p, amount) +
+            write(other, listOf(op(other) or 0x100, 0x6008, op(p + 18)))
+    }
+
+    private const val MODERN_BODY = 0x400
+    private const val MON_DATA_IS_EGG = 0x2D
+    private const val NE = 1
+    private const val CS = 2
 
     /**
      * Where Cmd_getexp starts in [rom] (a ROM offset), only if the game runs it: its address is entry 0x23 (getexp) of a

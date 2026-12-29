@@ -188,7 +188,13 @@ games = [
 builds = ["ds-melonds", "ds-dsperate"]
 carts = [
     "CPUE", "IPKE", "IPGE", "IRBO", "IRAO", "IREO", "IRDO", # English Platinum to White 2
-    "IPKD", "IPGD", "IRBD", "IRAD", "IRED", "IRDD", # German HeartGold to White 2
+    "CPUF", "CPUS", "CPUI", # French, Spanish and Italian Platinum (nobody has run the German one there)
+    "IPKF", "IPGF", "IRBF", "IRAF", "IREF", "IRDF", # HeartGold to White 2 in French,
+    "IPKD", "IPGD", "IRBD", "IRAD", "IRED", "IRDD", # German,
+    "IPKS", "IPGS", "IRBS", "IRAS", "IRES", "IRDS", # Spanish,
+    "IPKI", "IPGI", "IRBI", "IRAI", "IREI", "IRDI", # Italian,
+    "IPKJ", "IPGJ", "IRBJ", "IRAJ", "IREJ", "IRDJ", # Japanese
+    "IPKK", "IPGK", "IRBK", "IRAK", "IREK", "IRDK", # and Korean
 ]
 hacks = "none"
 # What most hacks keep all the same: it goes by the cart's header and only reads the game.

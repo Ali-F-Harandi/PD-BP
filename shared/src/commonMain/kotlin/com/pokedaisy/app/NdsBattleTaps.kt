@@ -51,9 +51,18 @@ class NdsBattleTaps(private val touch: (down: Boolean, x: Int, y: Int) -> Unit) 
 
     /** The running game's panels ([layoutFor]); set before its battles. */
     @Volatile var layout: Layout = GEN4
+
+    /** Whether the battle's own panel (the commands, the moves, a target) takes a tap yet, asked on the emu thread. Origin
+     * HeartGold reports a panel up to 40 frames before it does and drops a tap made meanwhile, so the pick needed a second. */
+    @Volatile var takesTaps: () -> Boolean = { true }
+    private var readyState = 0
+
     private sealed class Step {
         /** The stylus at ([x], [y]) for [frames] frames, then lifted for [gap]. */
         class Tap(val x: Int, val y: Int, val frames: Int = TAP_FRAMES, val gap: Int = GAP_FRAMES) : Step()
+        /** Waits (at most [READY_FRAMES]) until the battle panel takes a tap ([takesTaps]). The pick is dropped if that panel
+         * goes meanwhile: a second quick tap on a move would press FIGHT for a double's other Pokémon. */
+        data object Ready : Step()
         /** Waits (at most [timeout] frames) for the battle to report [state] for [settle] frames in a row (Black / White's
          * move panel says so for 3 frames between its two slides, which take no touch). */
         class WaitFor(val state: Int, val settle: Int = SETTLE_FRAMES, val timeout: Int = WAIT_FRAMES) : Step()
@@ -82,7 +91,7 @@ class NdsBattleTaps(private val touch: (down: Boolean, x: Int, y: Int) -> Unit) 
     }
 
     /** 0 FIGHT (the move panel opens), 1 BAG, 2 POKéMON, 3 RUN. */
-    fun selectAction(index: Int) = layout.actions.getOrNull(index)?.let { queue(listOf(Step.Tap(it.first, it.second))) }
+    fun selectAction(index: Int) = layout.actions.getOrNull(index)?.let { queue(listOf(Step.Ready, Step.Tap(it.first, it.second))) }
 
     /** FIGHT and move [index] (0-3: the panel's 2 x 2, left to right then down), or just the move with the panel up. */
     fun selectMove(index: Int) {
@@ -90,8 +99,8 @@ class NdsBattleTaps(private val touch: (down: Boolean, x: Int, y: Int) -> Unit) 
         val move = l.moves.getOrNull(index) ?: return
         val pick = Step.Tap(move.first, move.second)
         queue(
-            if (state == BATTLE_INPUT_MOVE_SELECT) listOf(pick)
-            else listOf(Step.Tap(l.actions[0].first, l.actions[0].second), Step.WaitFor(BATTLE_INPUT_MOVE_SELECT), pick),
+            if (state == BATTLE_INPUT_MOVE_SELECT) listOf(Step.Ready, pick)
+            else listOf(Step.Ready, Step.Tap(l.actions[0].first, l.actions[0].second), Step.WaitFor(BATTLE_INPUT_MOVE_SELECT), Step.Ready, pick),
         )
     }
 
@@ -102,7 +111,7 @@ class NdsBattleTaps(private val touch: (down: Boolean, x: Int, y: Int) -> Unit) 
         val t = layout.targets?.getOrNull(box) ?: return
         val tap = Step.Tap(t.first, t.second)
         val wait = TARGET_SETTLE - stateFrames
-        queue(if (wait > 0) listOf(Step.Wait(wait), tap) else listOf(tap), screen = BATTLE_INPUT_TARGET_SELECT)
+        queue(if (wait > 0) listOf(Step.Wait(wait), Step.Ready, tap) else listOf(Step.Ready, tap), screen = BATTLE_INPUT_TARGET_SELECT)
     }
 
     /**
@@ -119,7 +128,7 @@ class NdsBattleTaps(private val touch: (down: Boolean, x: Int, y: Int) -> Unit) 
         val pick = listOf(Step.Tap(slot.first, slot.second), Step.Wait(SHIFT_FRAMES), Step.Tap(shift.first, shift.second))
         val again = listOf(Step.Wait(SWITCH_CHECK_FRAMES), Step.IfStill(BATTLE_INPUT_PARTY_OPEN, pick))
         val open = if (state == BATTLE_INPUT_PARTY_OPEN) emptyList()
-            else listOf(Step.Tap(l.actions[2].first, l.actions[2].second))
+            else listOf(Step.Ready, Step.Tap(l.actions[2].first, l.actions[2].second))
         queue(open + Step.WaitFor(BATTLE_INPUT_PARTY_OPEN, settle = l.partySettle) + pick + again, party = true)
     }
 
@@ -140,7 +149,7 @@ class NdsBattleTaps(private val touch: (down: Boolean, x: Int, y: Int) -> Unit) 
                     Step.Tap(slot.first, slot.second), Step.Wait(BAG_SCREEN_FRAMES))
             }
         }
-        queue(listOf(Step.Tap(l.actions[1].first, l.actions[1].second), Step.WaitFor(BATTLE_INPUT_BAG_OPEN, settle = l.partySettle)) +
+        queue(listOf(Step.Ready, Step.Tap(l.actions[1].first, l.actions[1].second), Step.WaitFor(BATTLE_INPUT_BAG_OPEN, settle = l.partySettle)) +
             pick + Step.Tap(bag.use.first, bag.use.second))
     }
 
@@ -150,8 +159,8 @@ class NdsBattleTaps(private val touch: (down: Boolean, x: Int, y: Int) -> Unit) 
     fun back() {
         val l = layout
         when (val seen = state) {
-            BATTLE_INPUT_MOVE_SELECT -> l.cancel.let { queue(listOf(Step.Tap(it.first, it.second))) }
-            BATTLE_INPUT_TARGET_SELECT -> if (l.targets != null) queue(listOf(Step.Tap(l.cancel.first, l.cancel.second)), screen = seen)
+            BATTLE_INPUT_MOVE_SELECT -> l.cancel.let { queue(listOf(Step.Ready, Step.Tap(it.first, it.second))) }
+            BATTLE_INPUT_TARGET_SELECT -> if (l.targets != null) queue(listOf(Step.Ready, Step.Tap(l.cancel.first, l.cancel.second)), screen = seen)
             BATTLE_INPUT_BAG_OPEN, BATTLE_INPUT_PARTY_OPEN -> l.screenBack?.let {
                 val tap = Step.IfStill(seen, listOf(Step.Tap(it.first, it.second)))
                 val wait = l.partySettle - stateFrames
@@ -204,6 +213,12 @@ class NdsBattleTaps(private val touch: (down: Boolean, x: Int, y: Int) -> Unit) 
         synchronized(lock) {
             if (stateFrames < Int.MAX_VALUE) stateFrames++
             if (held) return
+            // Ready already: the tap goes down this frame, as it does in a game that never waits.
+            if (steps.firstOrNull() == Step.Ready) {
+                if (frames == 0) readyState = state
+                if (state != readyState) { steps.clear(); frames = 0 }
+                else if (takesTaps() || ++frames >= READY_FRAMES) next()
+            }
             val step = steps.firstOrNull() ?: return
             when (step) {
                 is Step.Tap -> {
@@ -219,6 +234,7 @@ class NdsBattleTaps(private val touch: (down: Boolean, x: Int, y: Int) -> Unit) 
                     } else if (state != step.state) { phase = 0; frames = 0 }
                     else if (++frames >= step.settle) next()
                 }
+                Step.Ready -> {}
                 is Step.Wait -> if (++frames >= step.frames) next()
                 is Step.IfStill -> {
                     next()
@@ -304,6 +320,7 @@ class NdsBattleTaps(private val touch: (down: Boolean, x: Int, y: Int) -> Unit) 
          * HeartGold: 7 frames after FIGHT, a tap then or 4 / 12 frames later all used the move). A few frames' margin. */
         private const val SETTLE_FRAMES = 4
         private const val WAIT_FRAMES = 120
+        private const val READY_FRAMES = 120
         /** The party screen's fade (above): frames reported up before its panels take a touch, with a margin. */
         private const val PARTY_SETTLE = 60
         /** A panel's page (SHIFT) takes a touch 10 frames after the panel's (headless); a little more. */

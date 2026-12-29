@@ -42,6 +42,7 @@
 #include "pd_area_map.h"
 #include "pd_mon_art.h"
 #include "pd_ride.h"
+#include "pd_save_note.h"
 #include "pd_text_look.h"
 #include "pd_player_look.h"
 #ifndef PD_ARMGBA
@@ -5975,6 +5976,8 @@ static bool unserialize_keeping_saves(const void *d, size_t n) {
     if (gbas[i])
       memcpy(keep + i * one, gbas[i]->savedata.storage, one);
   const bool ok = mgba_retro_unserialize(d, n);
+  if (ok && haveGame && !gbaTogether && gbas[0]) // before the save goes back: it's told from the state's own
+    pd_save_note_refresh(game.cfg, gbas[0]->iwram, gbas[0]->savedata.storage, keep, one);
   for (int i = 0; i < MAX_PLAYERS; i++)
     if (gbas[i])
       memcpy(gbas[i]->savedata.storage, keep + i * one, one);

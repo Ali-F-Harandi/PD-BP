@@ -78,6 +78,8 @@ data class SpeciesInfoDex(
     val levelUpOff: Int = -1,
     val teachableOff: Int = -1,
     val evolutionsOff: Int = -1,
+    /** Abilities every one of the species has beside its slot's (SoulGold); null = the game has none. */
+    val innates: InnateRules? = null,
 ) {
     /** The egg move list's pointer, between the teachable list's and the evolutions' (struct SpeciesInfo); -1 = this build has none. */
     val eggOff: Int get() = if (teachableOff >= 0 && evolutionsOff - teachableOff >= 8) teachableOff + 4 else -1
@@ -1740,6 +1742,10 @@ val POKEDEX_SOULGOLD_V1_2_1 = POKEDEX_SOULGOLD_V1_2.copy(
     speciesInfo = 0x087DD964L,
     abilityNames = 0x08F1B3D8L,
     regionalOrder = 0x08F1A588L,
+    // v1.2.1's own: the older builds' switches and levels aren't checked, so they show none.
+    expansion = POKEDEX_SOULGOLD_V1_2.expansion!!.copy(innates = InnateRules(
+        off = 0x20, levels = listOf(75, 85, 95), offFlag = 0x93D, allFlag = 0xA0F, facilityOffFlag = 0x1031, facilityByte = 0x020023D3L,
+    )),
 )
 
 /**
@@ -1980,6 +1986,8 @@ data class DexEntry(
     /** [abilities]' ids, in the same order, and [hiddenAbility]'s (0 = none), for [abilitiesShown]. */
     val abilityIds: List<Int> = emptyList(),
     val hiddenAbilityId: Int = 0,
+    /** SoulGold's fixed abilities beside those ([InnateRules]); empty in every other game. */
+    val innates: List<Innate> = emptyList(),
 ) {
     val types: List<String> get() = monTypes(type1, type2, type3)
 
@@ -2355,6 +2363,7 @@ object PokedexSource {
         val sized = a.heightDm != b.heightDm || a.weightHg != b.weightHg
         fun key(e: DexEntry) = if (!sized) e.copy(species = 0) else e.copy(
             species = 0, heightDm = 0, weightHg = 0, abilities = emptyList(), hiddenAbility = null, abilityIds = emptyList(), hiddenAbilityId = 0,
+            innates = emptyList(),
         )
         return key(a) == key(b)
     }
@@ -2584,6 +2593,9 @@ object PokedexSource {
             hiddenAbility = ids[2].takeIf { it != 0 }?.let { ability(t, it) },
             abilityIds = ids.take(2).filter { it != 0 }.distinct(),
             hiddenAbilityId = ids[2],
+            innates = x.innates?.let { r ->
+                r.levels.mapIndexedNotNull { i, level -> u16le(info, r.off + i * 2).takeIf { it != 0 }?.let { Innate(it, ability(t, it), level) } }
+            }.orEmpty(),
             catchRate = b(x.catchRateOff),
             genderRatio = b(x.genderOff),
             eggGroups = listOf(b(x.eggGroupsOff), b(x.eggGroupsOff + 1)).distinct().mapNotNull { EGG_GROUP_NAMES.getOrNull(it) },

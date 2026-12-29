@@ -22,7 +22,8 @@ data class MonStats(
     val stats: List<Int>,
     /** What [ivs] / [evs] are: Gen 3's IVs and EVs, or a Game Boy game's DVs and stat experience. */
     val kind: StatKind = StatKind.GBA,
-    /** Gen 3's aptitude bit (the IV word's top bit): 0 = the species' first ability, 1 = its second; null = not read. */
+    /** Gen 3's aptitude bit (the IV word's top bit): 0 = the species' first ability, 1 = its second; null = not read. SoulGold's
+     * slot has a 2 as well, the hidden one ([PartyMonLayout.abilitySlotAt]). */
     val abilityNum: Int? = null,
 )
 
@@ -72,13 +73,21 @@ fun polishedNature(personality: Int): Int = (personality and 0x1F).takeIf { it <
 /**
  * Whether [MonStats.abilityNum] names the ability in this game: only where the engine is the original games' (one bit,
  * two abilities a species, nothing else). Games with hidden abilities keep them elsewhere (CFRU's own bit, the expansion's
- * two-bit slot), so there the bit alone would name the wrong one: no row rather than a guess.
+ * two-bit slot), so there the bit alone would name the wrong one: no row rather than a guess. SoulGold's slot is read
+ * ([PartyMonLayout.abilitySlotAt]).
  */
 fun abilitySlotReadable(tables: PokedexTables, game: GameKind = activeGame): Boolean =
-    (game == GameKind.FIRERED || game == GameKind.EMERALD) && tables.hiddenAbilityOff < 0 && tables.expansion == null
+    game == GameKind.SOULGOLD ||
+        (game == GameKind.FIRERED || game == GameKind.EMERALD) && tables.hiddenAbilityOff < 0 && tables.expansion == null
 
 /** The species' ability for [slot] (the game's rule: slot 1 with no second ability is the first). */
 fun abilityForSlot(abilities: List<String>, slot: Int): String? = abilitySlotIndex(abilities, slot)?.let(abilities::get)
+
+/** [slot]'s ability of this species, as drawn and by id: slot 2 is the hidden one, and an empty slot the first (GetAbilityBySpecies). */
+fun DexEntry.abilityIn(slot: Int): Pair<String, Int>? {
+    if (slot == 2) hiddenAbilityShown()?.let { return it to hiddenAbilityId }
+    return abilitySlotIndex(abilities, if (slot == 1) 1 else 0)?.let { abilitiesShown()[it] to abilityIds.getOrElse(it) { 0 } }
+}
 
 /** Where in [abilities] [abilityForSlot]'s ability is, for its id beside it ([DexEntry.abilityIds]); null = none. */
 fun abilitySlotIndex(abilities: List<String>, slot: Int): Int? {

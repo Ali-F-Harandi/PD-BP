@@ -2,6 +2,7 @@
 // frames between its setup being handed over and the parties being copied. Arguments: Platinum's, HeartGold's and Black
 // 2's *_shiny_window/mainram.bin.
 #include "shiny_odds.h"
+#include "../../dsperate/companion.h"
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -46,6 +47,12 @@ void check(const char* path, const DsShinyTarget& t) {
   const uint8_t* after = ram.data() + at;
   const int now = ds_shiny_value(after);
   assert(now >= 0 && now < 8);
+  // And the companion reads what the game draws: SHINY ALERT looks at DsMon::shiny (it never fired while the OT ID was read
+  // from another word).
+  const DsGame game = t.gen5 ? DsGame::Black2 : t.systemPtr == 0x021C07DC ? DsGame::Platinum : DsGame::Johto;
+  DsMon plain, made;
+  assert(ds_decode_mon(before.data(), size, plain, game) && !plain.shiny);
+  assert(ds_decode_mon(after, size, made, game) && made.shiny);
   uint32_t oldP, newP;
   std::memcpy(&oldP, before.data(), 4);
   std::memcpy(&newP, after, 4);

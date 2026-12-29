@@ -218,18 +218,33 @@ gBattleMoves - shared by FR/LG/R/S/E, `movesAreVanilla` = FIRERED / EMERALD kind
 `MoveLearning` gathers a mon's next 4 level-up moves + bag TMs (`options`) and a TM's party fit (`learners`), on IO, cached for
 the UI to start from. UI: the summary's LEARN button (`CanLearnSection`, moves left with a FORGET tag on the pick's victim) and
 the ITEMS bar's `TmLearnersRow` (`ItemsScreen(itemExtra = ...)`); verdicts follow BATTLE HINTS, facts don't.
-An expansion hack gets it with `machineItems` in its `[pokedex]` (gTMHMItemMoveIds; Wishes 1.3.2 is the only one so far): `ExpansionAdvice`
+An expansion hack gets it with `machineItems` in its `[pokedex]` (gTMHMItemMoveIds; Wishes 1.3.2), or by its item names (SoulGold, below): `ExpansionAdvice`
 names each effect number by a vote of the original games' moves, and a move it can't name gets no verdict. Read its whole list
 (`WishesLearnTest` writes `app/build/wishes_learn.txt`) before turning on another game: that's how recoil read from the shared argument
 byte was caught. The type numbers there aren't the old games' (9 is Steel, not ???). Other hacks need their
 own move stats (their generators read gBattleMoves already) and TM item -> move mapping; phase 3 (the game's "forget a move?"
-prompt) needs per-game addresses.
+prompt) needs per-game addresses. **SoulGold** (2026-12-25, `ExpansionMachines.byName`): an expansion teachable list is
+bare move ids, so which bag TM is which move comes from the item table's names, checked against the ROM's {item, move} list (v1.2.1:
+0x0875B194). Traps there: "TM Hidden Power" has no number, "Will-o-Wisp" another case than the move, "TM Case" is no machine. Another
+expansion hack goes in `byName` once its names pass the same check. Its verdicts are `ExpansionAdvice`'s in v1.1.4 and v1.2.1; v1.2's move table
+isn't mapped (`movesInfoBase` 0), so it has the list without them (`expansionListOnly`).
 
 **IVs / EVs (summary STATS, battle INFO STATS)**: `decodePartyMon` reads them from the BoxPokemon itself
 into `Mon.stats` (`MonStats.kt`): EVs substruct, Misc +4's IV word (plaintext CFRU boxes: +0x38 / +0x48),
 nature = PID % 25 XOR expansion's `hiddenNatureModifier` (+0x12 bits 3-7, 0 elsewhere: Mints), stats from the
 party fields. Checked on every fixture by recomputing the stored stats from the ROM's base stats (equal, or
-1 below where EVs came after the last level-up); SoulGold's 96-byte struct didn't add up, so it gets none.
+1 below where EVs came after the last level-up); SoulGold's 96-byte struct
+"didn't add up" until 2026-12-25 because the IV word and the Mint byte were read at vanilla's places: v1.2.1's IV word is 8 bytes sooner
+(`plainIvs`) and the nature modifier is by the language byte (+0x14). Every capture of its builds matches now (`SoulGoldSummaryTest`), its EXP bar
+on the ROM's growth rates. The ability slot isn't in its IV word but above move 4
+(`abilitySlotAt` / `abilitySlotBit`: v1.2.1's +0x33 bits 5-6, read off GetBoxMonData's field 56; the older builds' bits 4-5, off v1.1.4's trained
+party, whose slots are 0 and 1: a 2 there is unseen). 2 = the hidden ability; the species' three come from its own FORM's page (`DexEntry.abilityIn`).
+`abilitySlotReadable` stays false for every other expansion game until its slot is read too.
+**SoulGold's innates** (`Innates.kt`, v1.2.1 only: `SpeciesInfoDex.innates`, null everywhere else): three more u16 abilities at gSpeciesInfo +0x20, all
+working beside the slot's, from Lv75 / 85 / 95 (0x087DD8FC). Flag 0x93D (Artifact of Order) turns them off, 0xA0F (Chaos) all on; a battle facility
+ignores both and has its own off flag, 0x1031. `Innates.mode` is set by `buildSnapshotView`; the facility check leaves out the game's last case (two
+map checks between battles). Matchups and verdicts don't count innates (on purpose, 2026-12-25). BATTLE FOCUS doesn't show them.
+The C hosts still read none (`pd_party_layout_soulgold`, `hasStats` false): they need the same two offsets.
 The DS games (2026-11-14) read theirs in `decodeGen4PartyMon` (every Gen 4 / 5 game): block B +0x10's IV word (Gen 3's order),
 block A +0x10's EVs, the party fields' stats; nature = personality % 25 in Gen 4, Gen 5's own byte at block B +0x19 (it can
 differ). `DsStatsTest`: Black 2 / White 2 fixtures against the carts' personal records (KYUREM's forms by hand), Platinum /

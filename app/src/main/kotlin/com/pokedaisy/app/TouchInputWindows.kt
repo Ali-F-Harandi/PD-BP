@@ -87,6 +87,9 @@ class TouchInputWindows(private val anchor: View, private val tracker: TouchPres
 
     // [thread] only from here down.
     private val pads = ArrayList<Pad>()
+    /** Windows no button wants just now, letting every touch through: the next button to need one takes it ([place]). */
+    private val spares = ArrayList<Pad>()
+    private val dropSpares = Runnable { spares.forEach(::remove); spares.clear() }
     private var token: IBinder? = null
     private var model: TouchHitModel? = null
     private var on = false
@@ -195,7 +198,7 @@ class TouchInputWindows(private val anchor: View, private val tracker: TouchPres
         if (released) return
         sync(null, false)
         val done = java.util.concurrent.CountDownLatch(1)
-        handler.post { done.countDown() }
+        handler.post { removeAll(); done.countDown() }
         runCatching { done.await(DROP_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS) }
     }
 
@@ -255,7 +258,10 @@ class TouchInputWindows(private val anchor: View, private val tracker: TouchPres
      * every window added hands the system new binders, and remaking them all whenever a reach moved (a DS battle's strip,
      * every few frames) passed Android 15's limit, which ends the app (a bug report, 1.7.1-beta.4: Black 2 on a Xiaomi closed
      * twice mid-battle, "EXCESSIVE BINDER OBJECTS: Too many Binders sent to SYSTEM"). A window with a finger in it stays put
-     * until the finger lifts ([matchPads], [stale]). [moved]: the controls themselves moved, or their windows turned on / off.
+     * until the finger lifts ([matchPads], [stale]). One no button wants (the HUD or a menu over the controls) waits
+     * [SPARE_MS] for the next that does: removed and added again each time, a session went through 11 a minute, each with a
+     * graphics surface of its own, and a realme's system stopped handing buffers back to any of the app's windows after
+     * some hundreds (PD-XSBLWV, 1.7.2: the picture and the touch stood still, twice). [moved]: the controls themselves moved, or their windows turned on / off.
      */
     private fun place(moved: Boolean = false) {
         val token = token ?: return
@@ -265,7 +271,14 @@ class TouchInputWindows(private val anchor: View, private val tracker: TouchPres
         for ((i, pad) in had.withIndex()) {
             val to = match.to[i]
             when {
-                to == MATCH_REMOVE -> { runCatching { wm.removeViewImmediate(pad) }; pads -= pad }
+                to == MATCH_REMOVE -> {
+                    pads -= pad
+                    pad.n = 0
+                    spares += pad
+                    runCatching { wm.updateViewLayout(pad, params(pad.rect, token, atX, atY, on = false)) }
+                    handler.removeCallbacks(dropSpares)
+                    handler.postDelayed(dropSpares, SPARE_MS)
+                }
                 to >= 0 && pad.rect != rects[to] -> {
                     pad.rect.set(rects[to])
                     runCatching { wm.updateViewLayout(pad, params(pad.rect, token, atX, atY, on)) }
@@ -273,8 +286,19 @@ class TouchInputWindows(private val anchor: View, private val tracker: TouchPres
                 moved -> runCatching { wm.updateViewLayout(pad, params(pad.rect, token, atX, atY, on)) }
             }
         }
-        for (r in match.add) add(Pad(context, Rect(rects[r])), token, atX, atY, on)
+        for (r in match.add) if (!reuse(rects[r], token)) add(Pad(context, Rect(rects[r])), token, atX, atY, on)
     }
+
+    /** A spare window put at [rect]; false when there's none, or the system won't move it (it's removed then). */
+    private fun reuse(rect: Rect, token: IBinder): Boolean {
+        val pad = spares.removeLastOrNull() ?: return false
+        pad.rect.set(rect)
+        val moved = runCatching { wm.updateViewLayout(pad, params(pad.rect, token, atX, atY, on)) }.isSuccess
+        if (moved) pads += pad else remove(pad)
+        return moved
+    }
+
+    private fun remove(pad: Pad) { runCatching { wm.removeViewImmediate(pad) } }
 
     private fun add(pad: Pad, token: IBinder, x: Int, y: Int, on: Boolean) {
         runCatching { wm.addView(pad, params(pad.rect, token, x, y, on)) }
@@ -283,7 +307,9 @@ class TouchInputWindows(private val anchor: View, private val tracker: TouchPres
     }
 
     private fun removeAll() {
-        for (pad in pads) runCatching { wm.removeViewImmediate(pad) }
+        handler.removeCallbacks(dropSpares)
+        dropSpares.run()
+        pads.forEach(::remove)
         pads.clear()
         tracker.update(TouchPressTracker.SOURCE_WINDOWS, TouchHits.NONE)
     }
@@ -346,6 +372,9 @@ class TouchInputWindows(private val anchor: View, private val tracker: TouchPres
             for (i in have.indices) if (to[i] == MATCH_REMOVE) to[i] = left.removeFirstOrNull() ?: break
             return Match(to, left.toList(), waiting)
         }
+
+        /** How long a window nothing wants waits for a button to need one. */
+        const val SPARE_MS = 30_000L
 
         /** How long [dropAndWait] waits for the windows to go. */
         const val DROP_WAIT_MS = 500L

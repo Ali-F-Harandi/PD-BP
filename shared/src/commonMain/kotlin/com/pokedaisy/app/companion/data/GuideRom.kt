@@ -373,6 +373,19 @@ fun readSaveProgress(c: MemoryReader, cfg: NativeConfig, t: GuideTables): SavePr
     )
 }
 
+/** One var alone, as [readSaveProgress] and [SaveProgress.variable] give it: a pointer and 2 bytes, for between samples. */
+fun readSaveVariable(c: MemoryReader, cfg: NativeConfig, t: GuideTables, id: Int): Int? = runCatching {
+    val sb1 = saveBlock1(c, cfg)
+    if (sb1 !in 0x02000000L until 0x04000000L) return@runCatching null
+    val bank = t.varBanks.firstOrNull { id - it.firstId in 0 until it.count }
+    val off = when {
+        bank != null -> bank.sb1Off + (id - bank.firstId) * 2
+        id - 0x4000 in 0 until t.varCount -> t.sb1VarsOff + (id - 0x4000) * 2
+        else -> return@runCatching null
+    }
+    u16le(c.readCoreMemory(sb1 + off, 2), 0)
+}.getOrNull()
+
 /** One wild slot group: a species, its level range and its share of that method's encounters. */
 data class EncounterSlot(val species: Int, val minLevel: Int, val maxLevel: Int, val percent: Int)
 
@@ -1156,11 +1169,11 @@ val GUIDE_TABLES_TMT2 = GuideTables(
 /** SoulGold v1.1.4: gTrainers[EASY][NORMAL][HARD][1164] at 0x0849606C - NORMAL 0x084A4CDC (0x34-byte records
  * like Heart and Soul's; 19 = Falkner), HARD 0x084B394C (used when SaveBlock2+0x16 bit 3 is set and the
  * record has a party). 0x28-byte TrainerMons (level +0x1C). gWildMonHeaders 0x094158D8 (15 refs, 139
- * headers of 84 bytes; set 0 the default). Flags 0x1898 (0x2AA bytes), vars 0x1C10 (not right after the flags: the
- * fixtures' VAR_STARTER_SPECIES 0x4051 = 155 sits at +0x1CB2). */
+ * headers of 84 bytes; set 0 the default). Flags 0x1898 (0x2AA bytes), vars right after, 0x1B42 (the
+ * ROM header's own number, and what its VarGet adds; v1.2.1's VarSet run headless writes there). */
 val GUIDE_TABLES_SOULGOLD = GuideTables(
     trainers = 0x084A4CDCL, learnsets = 0, wildHeaders = 0x094158D8L,
-    sb1FlagsOff = 0x1898, sb1VarsOff = 0x1C10, flagBytes = 0x2AA,
+    sb1FlagsOff = 0x1898, sb1VarsOff = 0x1B42, flagBytes = 0x2AA,
     probeTrainer = 19, probeName = "Falkner", guide = GuideId.SOULGOLD,
     trainerStride = 0x34, trainerNameOff = 0x1F, trainerNameLen = 11, trainerSizeOff = 0x2B, trainerPartyOff = 8,
     trainerMon = TrainerMonLayout(stride = 0x28, movesOff = 0x0C, speciesOff = 0x14, itemOff = 0x16, levelOff = 0x1C),

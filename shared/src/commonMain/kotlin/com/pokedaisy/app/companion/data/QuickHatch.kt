@@ -41,12 +41,19 @@ const val HEART_AND_SOUL_DAYCARE_STEP_COUNTER = 0x386C
  * by giveegg, its cycles 0 and the counter at 254, one step on Route 1 gave "Huh?" and IS_EGG 0 after the scene. */
 const val FIRERED_REIGNITED_DAYCARE_STEP_COUNTER = 0x31D0
 
+/** SoulGold v1.2.1: SaveBlock1's daycare at 0x3000 (two 0x88-byte DaycareMons, offspringPersonality at 0x3110), its u32 stepCounter
+ * hatching past 127 (P_EGG_CYCLE_LENGTH GEN_8), so [STEP_COUNTER_U32_NEXT_STEP] is past it too. Read off its
+ * TryProduceOrHatchEgg (0x081183DC), which asks GetMonData for 55 (IS_EGG), 4 and 40 (FRIENDSHIP) of each 96-byte party
+ * record. The older builds' code wasn't at hand to check. */
+const val SOULGOLD_DAYCARE_STEP_COUNTER = 0x3114
+
 /** Where the running ROM keeps the daycare's step counter in SaveBlock1, or null where HATCH isn't offered: retail
  * Emerald in every language (they share English's save layout; Kaizo and the randomized builds too), retail FireRed /
  * LeafGreen and Ruby / Sapphire but the Japanese carts (Ruby / Sapphire run as EMERALD under their own codes, LeafGreen as
  * FIRERED), not the hacks and rebuilds whose SaveBlock1 may have moved ([hack]: Legacy, Recharged, the FireRed hacks).
  * [inPlace]: a FireRed / Ruby / Sapphire hack edited in place that keeps retail's save ([QUICK_HATCH_HACKS]). */
-fun quickHatchCounterOff(kind: GameKind?, gameCode: String, hack: Boolean, inPlace: Boolean = false, heartAndSoul: Boolean = false, reignited: Boolean = false): Int? = when {
+fun quickHatchCounterOff(kind: GameKind?, gameCode: String, hack: Boolean, inPlace: Boolean = false, heartAndSoul: Boolean = false, reignited: Boolean = false, soulGold: Boolean = false): Int? = when {
+    kind == GameKind.SOULGOLD -> SOULGOLD_DAYCARE_STEP_COUNTER.takeIf { soulGold && gameCode == "BPEE" }
     reignited -> FIRERED_REIGNITED_DAYCARE_STEP_COUNTER.takeIf { kind == GameKind.FIRERED && gameCode == "BPRE" }
     kind == GameKind.HEART_AND_SOUL -> HEART_AND_SOUL_DAYCARE_STEP_COUNTER.takeIf { heartAndSoul && gameCode == "BPEE" }
     kind == GameKind.FIRERED ->
@@ -77,6 +84,7 @@ fun runningQuickHatchCounterOff(kind: GameKind?, gameCode: String?): Int? {
         // English Heart and Soul v2.0.6's own config: not the German build or Hasep (their save blocks weren't checked).
         heartAndSoul = activeUnmarkedNativeConfig === NATIVE_HEART_AND_SOUL,
         reignited = activeUnmarkedNativeConfig === NATIVE_FIRERED_REIGNITED,
+        soulGold = activeUnmarkedNativeConfig === NATIVE_SOULGOLD_V1_2_1,
     )
 }
 
@@ -247,13 +255,11 @@ enum class HatchResult {
     FAILED,
 }
 
-private const val MON_SIZE = 100
 private const val MON_DATA_PERSONALITY = 0
 private const val MON_DATA_SANITY_IS_BAD_EGG = 4
-private const val MON_DATA_FRIENDSHIP = 32
 /** One below the 255 TryProduceOrHatchEgg checks for: the next step reaches it. */
 private const val STEP_COUNTER_NEXT_STEP = 254
-/** The same for a u32 counter that hatches past 255 ([FieldItemFns.daycareCounterU32]). */
+/** The same for a u32 counter that hatches past 255, or sooner ([FieldItemFns.daycareCounterU32]). */
 private const val STEP_COUNTER_U32_NEXT_STEP = 255
 private const val EWRAM_FIRST = 0x02000000L
 private const val EWRAM_LAST = 0x0203FFFFL
@@ -272,15 +278,15 @@ fun hatchSoon(
     if (busy || g.call(fns.fieldControlsLocked) != 0L) return HatchResult.NOT_NOW
     val count = g.read(p.partyCount, 1)[0].toInt() and 0xFF
     if (slot !in 0 until count.coerceAtMost(6)) return HatchResult.MOVED
-    val mon = (p.party + slot * MON_SIZE).toInt()
+    val mon = (p.party + slot * p.monStride).toInt()
     if (g.call(p.getMonData, mon, MON_DATA_PERSONALITY) and 0xFFFFFFFFL != personality) return HatchResult.MOVED
     if (g.call(p.getMonData, mon, p.isEggField) == 0L) return HatchResult.NOT_EGG
     if (g.call(p.getMonData, mon, MON_DATA_SANITY_IS_BAD_EGG) != 0L) return HatchResult.NOT_EGG
-    val friendship = MON_DATA_FRIENDSHIP + p.monFieldShift
+    val friendship = p.friendshipField
     // TryProduceOrHatchEgg hatches the first Egg at 0 cycles in party order: one ahead of this one would hatch instead,
     // and this one wait another 255 steps. Refused before anything is written.
     for (i in 0 until slot) {
-        val ahead = (p.party + i * MON_SIZE).toInt()
+        val ahead = (p.party + i * p.monStride).toInt()
         if (g.call(p.getMonData, ahead, p.isEggField) == 0L) continue
         if (g.call(p.getMonData, ahead, MON_DATA_SANITY_IS_BAD_EGG) != 0L) continue
         if (g.call(p.getMonData, ahead, friendship) == 0L) return HatchResult.EGG_AHEAD

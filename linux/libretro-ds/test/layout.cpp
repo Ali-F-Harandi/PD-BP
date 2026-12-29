@@ -65,6 +65,15 @@ int main(){
   s.tick(PK_NDS_FIELD_TOUCH_BATTLE_MENU,false,false,true);s.tick(PK_NDS_FIELD_TOUCH_BATTLE_MENU,false,false,true);assert(s.touch);
   s.tick(PK_NDS_FIELD_MENU|PK_NDS_FIELD_TOUCH,false,false,true);s.tick(PK_NDS_FIELD_MENU|PK_NDS_FIELD_TOUCH,false,false,true);
   auto modal=ds_arrange(DS_ONE,s,true);assert(modal.modal && modal.useField && !modal.floating);
+  // The Dowsing Machine: ONE SCREEN has the touch screen in the corner while it's on, and the game alone after.
+  s.reset();
+  for(int i=0;i<2;i++)s.tick(field|PK_NDS_FIELD_TOUCH_BESIDE,false,false,true);
+  auto dowsing=ds_arrange(DS_ONE,s,true),corner=ds_arrange(DS_PIP,DsScenePolicy{},true);
+  assert(s.beside&&!dowsing.floating&&dowsing.top.w==512&&dowsing.touch.x==corner.touch.x&&dowsing.touch.w==corner.touch.w);
+  assert(ds_arrange_one_screen(dowsing,s,field|PK_NDS_FIELD_TOUCH_BESIDE,false,true,false).touch.w==corner.touch.w);
+  assert(ds_arrange(DS_SIDE,s,true).touch.w==256&&ds_arrange(DS_ONE,s,true,true).floating);
+  for(int i=0;i<6;i++)s.tick(field,false,false,true);
+  assert(!s.beside&&ds_arrange(DS_ONE,s,true).touch.w==0);
   s.reset();auto fallback=ds_arrange(DS_ONE,s,false);assert(fallback.touch.w>0&&!fallback.floating);
   auto manual=ds_arrange(DS_ONE,s,true,true);assert(manual.floating);
   auto side=ds_arrange(DS_SIDE,s,true);auto stacked=ds_arrange(DS_STACKED,s,true);

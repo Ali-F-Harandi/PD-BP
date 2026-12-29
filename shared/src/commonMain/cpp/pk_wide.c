@@ -80,13 +80,15 @@ static const int32_t FAMILIES[][PK_WIDE_CONFIG_SIZE - PK_WIDE_ADDRS] = {
     // FireRed's map (its tilesets, attributes and sized border) with expansion's objects (Recharged Yellow).
     [PK_WIDE_FAMILY_FR_EX] = { 640, 0x14, 4, 29, 3, 1, 0, 0x439, 4, 0x23, 0, 0, 0, 7, 3, 0, 64 },
     // Monomyth: Emerald's map and objects; its struct Main keeps inBattle 0x17 bytes before callback1 (PK_WIDE_GMAIN is
-    // callback1 there), its sFieldCameraOffset is four s16, it has 80 sprites (its snow and rain sit past 64); its SaveBlock1
-    // is its own (PK_WIDE_SB1_OFFSETS / _FLAGS_AT).
-    [PK_WIDE_FAMILY_MM] = { 512, 0x10, 2, 12, 0xF, 0, 0, -0x17, 4, 4, 0, 0, 0, 6, 2, 1, 80 },
+    // callback1 there), its sFieldCameraOffset is four s16, it has 80 sprites (its snow and rain sit past 64) and 32 live
+    // objects; its SaveBlock1 is its own (PK_WIDE_SB1_OFFSETS / _FLAGS_AT), with the templates' count and the areas' slots.
+    [PK_WIDE_FAMILY_MM] = { 512, 0x10, 2, 12, 0xF, 0, 0, -0x17, 4, 4, 0, 0, 0, 6, 2, 1, 80, 32, 0x238, 0x292C },
     // Epsilon Emerald: EX (Emerald's map and tilesets, expansion's objects) whose tilesets keep FireRed's u32 attributes (the
     // layer type in bits 29-30), still at the Emerald tileset's +0x10: the u16 reading scored 830 of 1000 on its field, this 1000.
     // Its struct Subsprite is 6 bytes (s16 x, y; a tile offset byte; shape / size / priority in a byte: buildPieces).
-    [PK_WIDE_FAMILY_EX32] = { 512, 0x10, 4, 29, 3, 0, 0, 0x439, 6, 0x23, 0, 0, 0, 6, 3, 0, 64 },
+    // Its map cells of elevation 14 are two metatiles in one (PK_WIDE_PAIR_CELLS, the same address in every build): Rustboro's
+    // street lamps. Read as metatile 0, a few of them in view made the field fail its check (margins gone, or EXPAND MENUS').
+    [PK_WIDE_FAMILY_EX32] = { 512, 0x10, 4, 29, 3, 0, 0, 0x439, 6, 0x23, 0, 0, 0, 6, 3, 0, 64, 0, 0, 0, 0x02037F98 },
     // pokeemerald-expansion's FireRed build (Generation 3 Evolved): EX with 80 sprites and two kinds of layout
     // (LAYOUT_VERSIONED 2, layoutKind): Emerald's as above, FireRed's with FireRed's tilesets and a sized border.
     [PK_WIDE_FAMILY_EX80] = { 512, 0x10, 2, 12, 0xF, 1, 0, 0x439, 4, 0x23, 0, 0, 0, 6, 3, 0, 80 },
@@ -236,11 +238,19 @@ struct Ghost {
     bool hflip;
     int prio;            // OAM priority, from its elevation
     uint32_t palTag;
+    uint32_t palData;    // its colours in the ROM where they're its species' own (farMon), else 0: palTag's from the table
 };
 #define MAX_GHOSTS 256
 
 /** The most sprites a game has ([PK_WIDE_MAX_SPRITES]: 64, Monomyth 80). */
 #define SPRITES_CAP 128
+
+/** The most live objects a game has ([PK_WIDE_MAX_OBJECTS]: 16, Monomyth 32). */
+#define OBJECTS_CAP 32
+static int maxObjects(void) {
+    int n = C[PK_WIDE_MAX_OBJECTS];
+    return n <= 0 ? 16 : n < OBJECTS_CAP ? n : OBJECTS_CAP;
+}
 
 struct Snap {
     bool ok;
@@ -258,7 +268,8 @@ struct Snap {
     uint16_t vmap[MAX_MAP_DATA];
     uint8_t sprites[SPRITES_CAP * 0x44];   // gSprites' first PK_WIDE_MAX_SPRITES entries
     uint8_t order[SPRITES_CAP];
-    uint8_t objects[16 * 0x24];
+    uint8_t objects[OBJECTS_CAP * 0x24];   // gObjectEvents' first maxObjects()
+    bool fresh[OBJECTS_CAP];           // just spawned, past the frame, its tiles not copied yet (markFresh)
     int coordX, coordY;
     struct Ghost ghosts[MAX_GHOSTS];   // the map's objects the game hasn't spawned (far off), front first
     int nghosts;
@@ -318,6 +329,10 @@ static uint32_t ghostInfo(uint32_t sb1, int gfx) {
     return 0;
 }
 
+#include "pk_wide_packed.inc"
+
+#define MAX_TRAIL 24   // a wanderer's way home (Seen.trail), in tiles
+
 /** Where an object was last seen live: the game removes one once both its tile and its home are ~2 tiles past its own
  * view, and spawns it again at its home (the template) once that comes back into view. Zoomed out, that's on screen:
  * drawn from its template, a wandering NPC jumped home the moment it was removed. So it's drawn where it was, facing
@@ -327,6 +342,9 @@ struct Seen {
     int group, num, localId;
     int x, y, dir;
     bool used;
+    int ntrail;                          // FarObjects: the tiles from its home to here, home first (0: not known)
+    int16_t trail[MAX_TRAIL][2];
+    uint32_t at;                         // the snapshot (packedClock) it was last live in
 };
 #define MAX_SEEN 64
 static struct Seen seenObjects[MAX_SEEN];
@@ -338,9 +356,83 @@ static const struct Seen* seenFind(int group, int num, int localId) {
     return NULL;
 }
 
+/** What a SoulGold build adds to the far-off objects, by its OBJ_GFX_INFO (a build's own, so a kit's copy of one finds it
+ * too).
+ * Overworld Pokémon: a graphicsId of 0x4000 + species has no entry in the graphics table. Its record is in gSpeciesInfo's
+ * `overworldData` (`mons`: species 0's; 0 = not known, not drawn), its palette 0x50 on from it (the shiny one follows; the
+ * pair 0x2C before it is the menu icon's), and its loaded palette's tag is the graphicsId.
+ * Walking home: SoulGold has so many wanderers that they were forever snapping home as the game spawned them again, so an
+ * object it has removed walks back the way it came. */
+struct FarObjects { uint32_t info, mons, stride; };
+static const struct FarObjects FAR_OBJECTS[] = {
+    { 0x084FDF3C, 0, 0 },                // v1.1.4: 0x118-byte species, their overworldData not checked
+    { 0x084FF56C, 0x087D5D90, 0x120 },   // v1.2
+    { 0x084FF4D4, 0x087D5CF8, 0x120 },   // v1.2, second build
+    { 0x084FF660, 0x087D5E84, 0x120 },   // v1.2, third build
+    { 0x085070EC, 0x087DDA24, 0x120 },   // v1.2.1, both builds
+};
+#define FAR_STEP 16   // a wandering NPC's step
+
+static const struct FarObjects* farObjects(void) {
+    for (unsigned i = 0; i < sizeof(FAR_OBJECTS) / sizeof(*FAR_OBJECTS); i++)
+        if (FAR_OBJECTS[i].info == (uint32_t) C[PK_WIDE_OBJ_GFX_INFO]) return &FAR_OBJECTS[i];
+    return NULL;
+}
+
+/** An overworld Pokémon's ObjectEventGraphicsInfo (a plain one: no shiny or female bit), 0 = none. Checked against what every
+ * record has - its tags, a palette - so a build whose table isn't there draws nothing. */
+static uint32_t farMon(const struct FarObjects* far, int gfx) {
+    if (!far || !far->mons || gfx >> 13 != 2 || !(gfx & 0x1FFF)) return 0;
+    uint32_t info = far->mons + far->stride * (uint32_t) (gfx & 0x1FFF);
+    return r32(info) == 0x1124FFFF && mem(r32(info + 0x50), 32) ? info : 0;
+}
+
+/** The sheet frame (and its flip) an object's animation `anim` shows `t` frames in; false where the list isn't one. */
+static bool farFrame(uint32_t info, int anim, int t, int* frame, bool* flip) {
+    uint32_t cmds = r32(r32(info + 0x18) + 4 * (uint32_t) anim);
+    int total = 0;
+    for (int pass = 0; pass < 2; pass++) {   // the list's length, then the command t falls in
+        if (pass && total <= 0) return false;
+        int left = pass ? t % total : 0;
+        for (uint32_t k = 0; k < 8; k++) {
+            int value = s16(cmds + 4 * k), how = (int) r16(cmds + 4 * k + 2), dur = how & 63;
+            if (value < 0) break;            // ANIMCMD_END, _JUMP, _LOOP
+            if (pass && left < dur) {
+                *frame = value;
+                *flip = how & 0x40;
+                return true;
+            }
+            if (pass) left -= dur;
+            else total += dur;
+        }
+    }
+    return false;
+}
+
+/** A live object's way from its home (hx, hy), without the loops; unknown after a jump, till it's home again. */
+static void rememberTrail(struct Seen* e, int hx, int hy) {
+    e->at = packedClock;
+    int n = e->ntrail;
+    if (e->x == hx && e->y == hy) n = 0;
+    else if (!n) return;
+    for (int i = 0; i < n; i++)
+        if (e->trail[i][0] == e->x && e->trail[i][1] == e->y) {
+            e->ntrail = i + 1;
+            return;
+        }
+    if (n && (n == MAX_TRAIL || abs(e->x - e->trail[n - 1][0]) + abs(e->y - e->trail[n - 1][1]) != 1)) {
+        e->ntrail = 0;
+        return;
+    }
+    e->trail[n][0] = (int16_t) e->x;
+    e->trail[n][1] = (int16_t) e->y;
+    e->ntrail = n + 1;
+}
+
 /** Each live object's tile and facing, in its map's coordinates (the current map, or one beside it whose VMap position
  * is known); entries for maps no longer around are dropped. */
 static void rememberObjects(const struct Snap* s) {
+    bool far = farObjects() != NULL;
     for (int i = 0; i < MAX_SEEN; i++) {
         struct Seen* e = &seenObjects[i];
         if (!e->used || (e->group == s->group && e->num == s->num)) continue;
@@ -348,7 +440,7 @@ static void rememberObjects(const struct Snap* s) {
         for (int c = 0; c < s->nconn && !near; c++) near = s->conn[c].group == e->group && s->conn[c].num == e->num;
         if (!near) e->used = false;
     }
-    for (int k = 0; k < 16; k++) {
+    for (int k = 0, live = maxObjects(); k < live; k++) {
         const uint8_t* oe = s->objects + 0x24 * k;
         int localId = oe[8], num = oe[9], group = oe[10];
         if (!(oe[0] & 1) || localId == 0xFF) continue;   // not active, or the player
@@ -367,6 +459,7 @@ static void rememberObjects(const struct Snap* s) {
         for (int i = 0; i < MAX_SEEN && !e; i++)
             if (!seenObjects[i].used) e = &seenObjects[i];
         if (!e) continue;
+        if (!e->used) e->ntrail = 0;
         e->group = group;
         e->num = num;
         e->localId = localId;
@@ -374,35 +467,92 @@ static void rememberObjects(const struct Snap* s) {
         e->y = (int16_t) (oe[0x12] | oe[0x13] << 8) - oy;
         e->dir = oe[0x18] & 0xF;                         // facingDirection
         e->used = true;
+        if (far)                                         // initialCoords
+            rememberTrail(e, (int16_t) (oe[0xC] | oe[0xD] << 8) - ox, (int16_t) (oe[0xE] | oe[0xF] << 8) - oy);
     }
 }
 
-#include "pk_wide_packed.inc"
+/** Monomyth: whether a template is one its game wouldn't show. A map's random trainers and items are placeholders in the ROM
+ * (graphics 0x182, a hooded figure, and 0x183; their slot at +0x16); entering, the game puts the area's own in their place in
+ * SaveBlock1 (the kind at +0x0B: 2 a trainer, 3 an item) and leaves the rest as they are, never spawning those. An item's slot
+ * turns 0xFF once it's picked up. 0x180 and 0xBB, two characters, are in one area at a time (its number at +0x2928, bits 1-8). */
+static bool slotHidden(uint32_t sb1, uint32_t look, int gfx, uint32_t hdr) {
+    if (!C[PK_WIDE_SB1_AREA_SLOTS]) return false;
+    if (gfx == 0x182 || gfx == 0x183) return true;
+    uint32_t area = r8(hdr + 0x19), slot = r16(look + 0x16);
+    if (gfx == 0x180 || gfx == 0xBB) return area < 43 && area != (r16(sb1 + 0x2928) >> 1 & 0xFF);
+    return r8(look + 0xB) == 3 && area < 40 && slot - 1 < 16 &&
+           r8(sb1 + (uint32_t) C[PK_WIDE_SB1_AREA_SLOTS] + 40 * area + 0x14 + slot) == 0xFF;
+}
 
-/** One object template (at `t`, its x / y relative to a map whose (0, 0) is VMap cell (ox, oy)) as a ghost, unless
- * it's hidden by its flag: its sprite where SpawnObjectEvent would put it - the frame of the movement type's first
- * facing, the bottom of the box on the tile's bottom, centred on it. */
-static void addGhost(struct Snap* s, uint32_t sb1, uint32_t t, int ox, int oy, int mw, int mh, const struct Seen* seen) {
+/** One object template (at `t`, its x / y relative to a map whose (0, 0) is VMap cell (ox, oy); `hdr` its map's header) as a
+ * ghost, looking as the one at `look` has it (`t` itself, or the current map's clone of it), unless it's hidden by its flag:
+ * its sprite where SpawnObjectEvent would put it - the frame of the movement type's first facing, the bottom of the box on the
+ * tile's bottom, centred on it. */
+static void addGhost(struct Snap* s, uint32_t sb1, uint32_t t, uint32_t look, uint32_t hdr, int ox, int oy, int mw, int mh, const struct Seen* seen) {
     if (s->nghosts >= MAX_GHOSTS) return;
     int flag = (int) r16(t + 0x14);
     if (flag && flagSet(sb1, flag)) return;   // hidden (picked up, beaten, moved on)
     // graphicsId: a u8 at +1 (CFRU: its table at +3); a u16 at +1 with the kind at +3 (expansion), at +2 with the kind
     // at +1 (Rogue).
     int kind = C[PK_WIDE_TEMPLATE_KIND];
-    int gfx = kind == 1 ? (int) r16(t + 2) : (int) (r8(t + 1) | (kind == 3 ? r8(t + 2) << 8 : C[PK_WIDE_OBJ_GFX_TABLES] ? r8(t + 3) << 8 : 0));
-    uint32_t info = ghostInfo(sb1, gfx);
+    int gfx = kind == 1 ? (int) r16(look + 2) : (int) (r8(look + 1) | (kind == 3 ? r8(look + 2) << 8 : C[PK_WIDE_OBJ_GFX_TABLES] ? r8(look + 3) << 8 : 0));
+    if (slotHidden(sb1, look, gfx, hdr)) return;
+    const struct FarObjects* far = farObjects();
+    if (far && gfx >= C[PK_WIDE_OBJ_GFX_VAR_FROM] && gfx < C[PK_WIDE_OBJ_GFX_VAR_FROM] + 16) {   // a var may name a Pokémon
+        int v = varGet(sb1, 0x4010 + gfx - C[PK_WIDE_OBJ_GFX_VAR_FROM]);
+        if (v >> 13 == 2) gfx = v;
+    }
+    uint32_t mon = farMon(far, gfx), info = mon ? mon : ghostInfo(sb1, gfx);
     int w = s16(info + 8), h = s16(info + 0xA);
     if (!info || w <= 0 || h <= 0 || w > 64 || h > 64 || (w & 7) || (h & 7)) return;
     bool inanimate = r8(info + 0xC) & 0x40;
     uint32_t images = r32(info + 0x1C);
-    int dir = seen ? seen->dir : C[PK_WIDE_OBJ_FACING] ? (int) r8((uint32_t) C[PK_WIDE_OBJ_FACING] + r8(t + 9)) : 1;   // 1 S 2 N 3 W 4 E
+    // Walking home (FarObjects): along its trail, then as the game will spawn it.
+    int homeX = s16(t + 4), homeY = s16(t + 6), walkX = 0, walkY = 0, walked = -1;
+    struct Seen way;
+    if (far && seen && seen->ntrail && seen->trail[0][0] == homeX && seen->trail[0][1] == homeY) {
+        uint32_t gone = packedClock - seen->at, step = gone / FAR_STEP;
+        if (step >= (uint32_t) seen->ntrail - 1) {
+            seen = NULL;
+        } else {
+            const int16_t* from = seen->trail[seen->ntrail - 1 - (int) step];
+            const int16_t* to = from - 2;
+            way = *seen;
+            way.x = from[0];
+            way.y = from[1];
+            way.dir = to[1] > from[1] ? 1 : to[1] < from[1] ? 2 : to[0] < from[0] ? 3 : 4;
+            walked = (int) gone;
+            walkX = (to[0] - from[0]) * (int) (gone % FAR_STEP) * 16 / FAR_STEP;
+            walkY = (to[1] - from[1]) * (int) (gone % FAR_STEP) * 16 / FAR_STEP;
+            seen = &way;
+        }
+    }
+    int dir = seen ? seen->dir : C[PK_WIDE_OBJ_FACING] ? (int) r8((uint32_t) C[PK_WIDE_OBJ_FACING] + r8(look + 9)) : 1;   // 1 S 2 N 3 W 4 E
     if (dir < 1 || dir > 4) dir = 1;
     int frame = inanimate ? 0 : dir == 2 ? 1 : dir == 3 || dir == 4 ? 2 : 0;   // the walking sheet's standing frames
     uint32_t bytes = (uint32_t) (w * h / 2);
-    uint32_t img = r32(images + 8 * (uint32_t) frame);
     bool hflip = frame == 2 && dir == 4;
+    int stand = frame;                                   // what a sheet with no walking frames keeps showing
+    bool standFlip = hflip;
+    if (far && !inanimate) {   // its own animations': the standing one, or the walking one on its way
+        if (farFrame(info, dir - 1, 0, &stand, &standFlip)) {
+            frame = stand;
+            hflip = standFlip;
+        }
+        if (walked >= 0) farFrame(info, 4 + dir - 1, walked, &frame, &hflip);
+    }
+    uint32_t img = r32(images + 8 * (uint32_t) frame);
     const uint8_t* unpacked = NULL;
     uint32_t which = r16(images + 8 * (uint32_t) frame + 4);
+    if (far && r16(images + 6) == 1) {   // relativeFrames: one entry, its frames in a row (the next entries are others')
+        img = r32(images) + bytes * (uint32_t) frame;
+        which = r16(images + 4);
+    } else if (walked >= 0 && (which != bytes || !mem(img, bytes))) {   // a sheet that only stands
+        hflip = standFlip;
+        img = r32(images + 8 * (uint32_t) stand);
+        which = r16(images + 8 * (uint32_t) stand + 4);
+    }
     if (which >> 8 == 0xFF) {   // Monomyth's: one packed sheet, the frame beside the pointer (no raw frame is that large)
         unpacked = packedPixels(img, (int) (which & 0xFF), (int) bytes);
         if (!unpacked && frame) {
@@ -416,19 +566,44 @@ static void addGhost(struct Snap* s, uint32_t sb1, uint32_t t, int ox, int oy, i
         if (r16(images + 4) != bytes || !mem(img, bytes)) return;
     }
     // Only inside its own map (mw x mh): objects parked off it are a script's (Too Many Types 2's moving trucks at y -1).
-    int x = seen ? seen->x : s16(t + 4), y = seen ? seen->y : s16(t + 6);
+    int x = seen ? seen->x : homeX, y = seen ? seen->y : homeY;
     if (x < 0 || y < 0 || x >= mw || y >= mh) return;
     struct Ghost* g = &s->ghosts[s->nghosts++];
     int cellX = x + ox, cellY = y + oy;
-    g->x = cellX * 16 + 8 - w / 2;
-    g->y = cellY * 16 + 16 - h;
+    g->x = cellX * 16 + 8 - w / 2 + walkX;
+    g->y = cellY * 16 + 16 - h + walkY;
     g->w = w;
     g->h = h;
     g->pixels = img;
     g->unpacked = unpacked;
     g->hflip = hflip;
     g->prio = C[PK_WIDE_ELEVATION_PRIO] ? (int) (r8((uint32_t) C[PK_WIDE_ELEVATION_PRIO] + (r8(t + 8) & 15)) & 3) : 2;
-    g->palTag = r16(info + 2);
+    g->palTag = mon ? (uint32_t) gfx : r16(info + 2);
+    g->palData = mon ? r32(info + 0x50) : 0;
+}
+
+/** Which object sprites still show whatever had their tiles before. The camera spawns an object after the frame's
+ * AnimateSprites, so its own picture is only copied a frame later: past the screen's edge, where the game never shows it,
+ * people flashed up as someone else as they came near. Until then they're drawn as if not spawned. One on the frame is
+ * left as the game has it. */
+static void markFresh(struct Snap* s) {
+    const struct Snap* was = prev >= 0 && &snaps[prev] != s && snaps[prev].ok ? &snaps[prev] : NULL;
+    int at = C[PK_WIDE_SPRITE_ID_OFF];
+    for (int k = 0, live = maxObjects(); k < live; k++) {
+        const uint8_t* oe = s->objects + 0x24 * k;
+        s->fresh[k] = false;
+        if (!was || at < 0 || at >= 0x24 || !(oe[0] & 1) || oe[8] == 0xFF || oe[at] >= C[PK_WIDE_MAX_SPRITES]) continue;
+        const uint8_t* old = was->objects + 0x24 * k;
+        bool same = (old[0] & 1) && !memcmp(old + 8, oe + 8, 3) && old[at] == oe[at];   // localId, mapNum, mapGroup
+        if (same && !was->fresh[k]) continue;
+        const uint8_t* sp = s->sprites + 0x44 * oe[at];
+        uint32_t fl = le16(sp + 0x3E);
+        if (!(fl & 1) || !(fl & 0x400)) continue;   // animBeginning: AnimateSprites hasn't been round to it
+        int cvx = (signed char) sp[0x28], cvy = (signed char) sp[0x29];
+        int x = (int16_t) le16(sp + 0x20) + (int16_t) le16(sp + 0x24) + (fl & 2 ? s->coordX : 0);
+        int y = (int16_t) le16(sp + 0x22) + (int16_t) le16(sp + 0x26) + (fl & 2 ? s->coordY : 0);
+        s->fresh[k] = x - cvx <= 0 || x + cvx >= PK_WIDE_W || y - cvy <= 0 || y + cvy >= PK_WIDE_H;
+    }
 }
 
 /** The objects the game hasn't spawned: the current map's templates (SaveBlock1 keeps them, positions as the game
@@ -440,6 +615,11 @@ static void takeGhosts(struct Snap* s, uint32_t sb1, uint32_t hdr) {
     uint32_t events = r32(hdr + 4);
     int count = events ? (int) r8(events) : 0;
     if (count > 64) count = 64;
+    bool merged = C[PK_WIDE_SB1_TEMPLATE_COUNT] != 0;   // Monomyth: the neighbours' clones follow the map's own, up to 80
+    if (merged) {
+        count = (int) r8(sb1 + (uint32_t) C[PK_WIDE_SB1_TEMPLATE_COUNT]);
+        if (count > 80) count = 80;
+    }
     int mapGroup = s->group, mapNum = s->num;
     uint32_t base = sb1 + (uint32_t) C[PK_WIDE_SB1_TEMPLATES];
     rememberObjects(s);
@@ -449,11 +629,11 @@ static void takeGhosts(struct Snap* s, uint32_t sb1, uint32_t hdr) {
         int localId = (int) r8(t);
         if (r8(t + (uint32_t) C[PK_WIDE_TEMPLATE_KIND]) != 0) continue;   // a clone of a connected map's object: spawned when near, else that map's own
         bool live = false;
-        for (int k = 0; k < 16 && !live; k++) {
+        for (int k = 0; k < maxObjects() && !live; k++) {
             const uint8_t* oe = s->objects + 0x24 * k;
-            live = (oe[0] & 1) && oe[8] == localId && oe[9] == mapNum && oe[10] == mapGroup;
+            live = (oe[0] & 1) && !s->fresh[k] && oe[8] == localId && oe[9] == mapNum && oe[10] == mapGroup;
         }
-        if (!live) addGhost(s, sb1, t, MAP_OFFSET, MAP_OFFSET, s->width, s->height, seenFind(mapGroup, mapNum, localId));
+        if (!live) addGhost(s, sb1, t, t, hdr, MAP_OFFSET, MAP_OFFSET, s->width, s->height, seenFind(mapGroup, mapNum, localId));
     }
     for (int c = 0; c < s->nconn; c++) {
         const struct Conn* k = &s->conn[c];
@@ -465,16 +645,19 @@ static void takeGhosts(struct Snap* s, uint32_t sb1, uint32_t hdr) {
             if (r8(t + (uint32_t) C[PK_WIDE_TEMPLATE_KIND]) != 0) continue;
             int localId = (int) r8(t);
             bool cloned = false;   // the current map has a clone of it (shown, or a ghost of its own)
+            uint32_t look = t;
             for (int m = 0; m < count && !cloned; m++) {
                 uint32_t ct = base + 0x18 * (uint32_t) m;
                 cloned = r8(ct + (uint32_t) C[PK_WIDE_TEMPLATE_KIND]) == 1 && (int) r8(ct + 8) == localId && (int) r16(ct + 0xC) == k->num && (int) r16(ct + 0xE) == k->group;
+                if (cloned) look = ct;
             }
-            // Still live from when that map was the current one (you just crossed over): the game draws it.
-            for (int m = 0; m < 16 && !cloned; m++) {
+            if (merged) cloned = false;   // Monomyth's clones are spawned by distance too: a ghost until then, looking as they do
+            // Live as a clone, or still live from when that map was the current one (you just crossed over): the game draws it.
+            for (int m = 0; m < maxObjects() && !cloned; m++) {
                 const uint8_t* oe = s->objects + 0x24 * m;
-                cloned = (oe[0] & 1) && oe[8] == localId && oe[9] == k->num && oe[10] == k->group;
+                cloned = (oe[0] & 1) && !s->fresh[m] && oe[8] == localId && oe[9] == k->num && oe[10] == k->group;
             }
-            if (!cloned) addGhost(s, sb1, t, k->ox, k->oy, k->w, k->h, seenFind(k->group, k->num, localId));
+            if (!cloned) addGhost(s, sb1, t, look, k->header, k->ox, k->oy, k->w, k->h, seenFind(k->group, k->num, localId));
         }
     }
     // Front first, as the sprites' order has it: the lower on the map, the nearer.
@@ -521,6 +704,9 @@ static void readConnections(struct Snap* s, uint32_t hdr, int w, int h, int mx, 
         if (dir < 1 || dir > 4) continue;       // DIVE / EMERGE aren't beside the map
         if (off < -MAX_MAP_DATA || off > MAX_MAP_DATA) continue;
         int group = (int) r8(c + 8), num = (int) r8(c + 9);
+        // Monomyth's map lookup: once the story has changed two maps (a bit of SaveBlock1), others stand in for them.
+        if (C[PK_WIDE_SB1_TEMPLATE_COUNT] && group == 0x1F && (num == 0x1D || num == 0x1E) && (r8(r32((uint32_t) C[PK_WIDE_SAVE_BLOCK1_PTR]) + 0x19DB) & 2))
+            num = num == 0x1D ? 0x2A : 0x29;
         if (degree > 1) {   // not the current map again, nor one already here
             bool known = group == s->group && num == s->num;
             for (int k = 0; k < s->nconn && !known; k++) known = s->conn[k].group == group && s->conn[k].num == num;
@@ -613,11 +799,12 @@ static void take(struct Snap* s) {
     memset(s->order, 0xFF, sizeof(s->order));
     if ((p = mem((uint32_t) C[PK_WIDE_SPRITES], nspr * 0x44))) memcpy(s->sprites, p, nspr * 0x44);
     if ((p = mem((uint32_t) C[PK_WIDE_SPRITE_ORDER], nspr))) memcpy(s->order, p, nspr);
-    for (int k = 0; k < 16; k++)
+    for (int k = 0; k < maxObjects(); k++)
         if ((p = objectMem((uint32_t) C[PK_WIDE_OBJECT_EVENTS], k, grownWide))) memcpy(s->objects + 0x24 * k, p, 0x24);
     s->coordX = s16((uint32_t) C[PK_WIDE_COORD_OFFSET]);
     s->coordY = s16((uint32_t) C[PK_WIDE_COORD_OFFSET_Y]);
     bool ok = !badRead;
+    markFresh(s);
     takeGhosts(s, sb1, hdr);
     s->ok = ok;   // the ghosts are extras: a bad read among them doesn't sink the map
 }
@@ -668,7 +855,34 @@ static void probeLayers(void) {
     badRead = bad;
 }
 
+// PK_WIDE_PAIR_CELLS: a cell of two metatiles is PAIR_CELL + its place in the game's table (that game's own ids are 10 bits).
+#define PAIR_CELL 0x400
+#define PAIR_CELLS 0x400
+
+/** A map cell's metatile id as [metatileIn] takes it. */
+static int cellId(uint32_t cell) {
+    uint32_t mask = (uint32_t) C[PK_WIDE_METATILE_MASK];
+    if (C[PK_WIDE_PAIR_CELLS] && cell >> 12 == 14) return (int) (PAIR_CELL + (cell & 0x3FF));
+    return (int) (cell & mask);
+}
+
+static const uint16_t* metatileIn(struct Tilesets* t, int mid, int bg);
+
+/** A cell of two metatiles, as the game's DrawMetatileAt draws it: the first as ever, then the second's lower tiles alone on BG1,
+ * one palette bit flipped (their ids there are the ROM's ^ 0x1000). The table is each map's own, so nothing is kept of it. */
+static const uint16_t* pairIn(struct Tilesets* t, int mid, int bg) {
+    uint32_t pair = r32((uint32_t) C[PK_WIDE_PAIR_CELLS] + 4 * (uint32_t) (mid - PAIR_CELL));
+    int over = (int) (pair >> 16 & 0x3FF);
+    if (bg != 1 || !over) return metatileIn(t, (int) (pair & 0x3FF), bg);
+    uint32_t ts = over < split ? t->primary : t->secondary;
+    uint32_t tiles = r32(ts + 0xC) + (uint32_t) C[PK_WIDE_METATILE_SIZE] * (uint32_t) (over < split ? over : over - split);
+    uint16_t* e = t->mt[mid][0];
+    for (int k = 0; k < 4; k++) e[k] = (uint16_t) (r16(tiles + 2 * (uint32_t) k) ^ 0x1000);
+    return e;
+}
+
 static const uint16_t* metatileIn(struct Tilesets* t, int mid, int bg) {
+    if (C[PK_WIDE_PAIR_CELLS] && mid >= PAIR_CELL && mid < PAIR_CELL + PAIR_CELLS) return pairIn(t, mid, bg);
     uint16_t (*mtTiles)[3][4] = t->mt;
     uint8_t* mtDone = t->done;
     if (mid > NUM_METATILES_TOTAL) mid = 0;     // DrawMetatileAt's own clamp
@@ -739,7 +953,7 @@ struct Foreign {
     uint16_t pal[16 * 16];
     uint32_t used;                   // last frame used (the least recent is replaced)
 };
-#define FOREIGN_SLOTS 4
+#define FOREIGN_SLOTS 6   // Monomyth's wild area has six neighbouring tilesets around one map
 static struct Foreign foreign[FOREIGN_SLOTS];
 
 /** Draws with the snapshot's primary split from now on (the caches were filled for the other one: emptied). */
@@ -801,7 +1015,9 @@ static void loadTiles(uint32_t ts, uint8_t* tiles, int first) {
 /** The connected map's tilesets: NULL when they're the current map's (VRAM has them), else a cached Foreign. */
 static struct Foreign* foreignFor(const struct Snap* s, const struct Conn* k) {
     if (k->secondary == s->secondary && k->primary == s->primary) return NULL;
-    if (C[PK_WIDE_PRIMARY_OVERRIDE] || C[PK_WIDE_METATILE_SIZE] != 16) return NULL;   // hacks' own layouts: as the game
+    if (C[PK_WIDE_PRIMARY_OVERRIDE]) return NULL;   // hacks' own layouts: as the game
+    // Three-layer metatiles: Monomyth's tilesets are proven (its CRCs' rows only), the other hacks' stay as the game has them.
+    if (C[PK_WIDE_METATILE_SIZE] != 16 && !C[PK_WIDE_SB1_TEMPLATE_COUNT]) return NULL;
     struct Foreign* f = NULL;
     for (int i = 0; i < FOREIGN_SLOTS; i++)
         if (foreign[i].t.primary == k->primary && foreign[i].t.secondary == k->secondary && foreign[i].ownPrimary == (k->primary != s->primary)) f = &foreign[i];
@@ -878,7 +1094,7 @@ static int blockIn(const struct Snap* s, int x, int y, int* conn, bool real) {
     }
     // MAPGRID_UNDEFINED is the whole cell, collision and elevation bits clear: the game compares the u16 as it is, so a
     // map's own metatile 0x3FF (Unbound's treetop corners, 0x33FF) is drawn, not the border (its water, past the edges).
-    if (b != mask) return (int) (b & mask);
+    if (b != mask) return cellId(b);
     *conn = -1;
     return borderAt(s, s->border, s->bw, s->bh, x, y, MAP_OFFSET, MAP_OFFSET);
 }
@@ -1443,9 +1659,45 @@ static struct Foreign* connForeign[MAX_CONNS];   // this frame's: each connectio
 
 /** One map pixel: its colour (BGR555; the backdrop's when nothing's there), the priority of the BG it's
  * from (4 = backdrop) and that BG (5 = backdrop: BLDCNT's bit numbering). */
+/** Whether a cell's BG1 is a second metatile's (PK_WIDE_PAIR_CELLS): a lamp's light. The game lays an OBJ window sprite on each,
+ * and only inside those is the light drawn as it should be: gone by day (WINOUT leaves BG1 out there), thinned at night. */
+static bool lightCell(int mid) {
+    return C[PK_WIDE_PAIR_CELLS] && mid >= PAIR_CELL && mid < PAIR_CELL + PAIR_CELLS &&
+           (r32((uint32_t) C[PK_WIDE_PAIR_CELLS] + 4 * (uint32_t) (mid - PAIR_CELL)) >> 16 & 0x3FF);
+}
+
+/** What the light looks like now: 0 off, else BLDALPHA (the cache's key has it too). */
+static uint32_t lightNow(void) {
+    if (!C[PK_WIDE_PAIR_CELLS]) return 0;
+    return (io(0) & 0x8000) && (io(0x4A) & 0x200) && (io(0x50) & 0xC2) == 0x42 ? 0x10000u | (uint32_t) io(0x52) : 0;
+}
+
+/** [below], a map pixel at (mx, my), under the light's tile entry [e]. */
+static uint16_t underLight(uint16_t below, uint16_t e, const struct Foreign* f, int mx, int my) {
+    uint32_t light = lightNow();
+    int tile = e & 0x3FF, pal = e >> 12, px = e & 0x400 ? 7 - (mx & 7) : mx & 7, py = e & 0x800 ? 7 - (my & 7) : my & 7;
+    uint32_t at = (uint32_t) (tile * 32 + py * 4 + px / 2);
+    uint8_t v;
+    if (!light) return below;
+    if (f && (f->ownPrimary || tile >= C[PK_WIDE_PRIMARY_METATILES])) v = f->tiles[at];
+    else if (bgChar[1] + at < 0x10000) v = ((const uint8_t*) G->video.vram)[bgChar[1] + at];
+    else return below;
+    int ci = px & 1 ? v >> 4 : v & 15;
+    if (!ci) return below;
+    uint16_t c = f && (f->ownPrimary || pal >= C[PK_WIDE_PRIMARY_PALS]) ? f->pal[pal * 16 + ci] : P[pal * 16 + ci];
+    unsigned eva = light & 0x1F, evb = light >> 8 & 0x1F, out = 0;
+    if (eva > 16) eva = 16;
+    if (evb > 16) evb = 16;
+    for (int k = 0; k < 15; k += 5) {
+        unsigned n = ((c >> k & 31) * eva + (below >> k & 31) * evb) >> 4;
+        out |= (n > 31 ? 31 : n) << k;
+    }
+    return (uint16_t) out;
+}
+
 // The 64 pixels of one 8x8 map tile share its metatile, connection and BG entries: found once per tile in a draw
 // (foreignFrame counts the draws), not once per pixel.
-static struct { uint32_t epoch; int tx, ty, enabled; bool real, ok; const struct Snap* snap; struct Foreign* f; uint16_t e[3]; } tc;
+static struct { uint32_t epoch; int tx, ty, enabled; bool real, ok; const struct Snap* snap; struct Foreign* f; uint16_t e[3]; bool light; uint16_t lightE; } tc;
 
 static void loadTile(const struct Snap* s, int mx, int my, int enabled, bool real) {
     int tx = mx >> 3, ty = my >> 3;
@@ -1457,19 +1709,24 @@ static void loadTile(const struct Snap* s, int mx, int my, int enabled, bool rea
     // On the real screen a connected map's strip is drawn as the game draws it: with the current map's tilesets.
     struct Foreign* f = !real && conn >= 0 && conn < MAX_CONNS ? connForeign[conn] : NULL;
     int q = ((my >> 3) & 1) * 2 + ((mx >> 3) & 1);
+    tc.light = (enabled & 2) && lightCell(mid);
+    tc.lightE = 0;
     for (int i = 0; i < 3; i++) {
         int b = order3[i];
         tc.e[i] = 0;
         if (!(enabled & (1 << b))) continue;
         if (f) syncSplit(s);
         tc.e[i] = f ? metatileIn(&f->t, mid, b)[q] : metatile(s, mid, b)[q];
+        if (tc.light && b == 1) {
+            tc.lightE = tc.e[i];
+            tc.e[i] = 0;
+        }
     }
     tc.epoch = foreignFrame; tc.snap = s; tc.tx = tx; tc.ty = ty; tc.enabled = enabled; tc.real = real; tc.f = f; tc.ok = true;
 }
 
-static uint16_t mapPixel(const struct Snap* s, int mx, int my, int enabled, int* prio, int* layer, bool real) {
+static uint16_t tilePixel(int mx, int my, int enabled, int* prio, int* layer) {
     const uint8_t* vram = (const uint8_t*) G->video.vram;
-    loadTile(s, mx, my, enabled, real);
     struct Foreign* f = tc.f;
     int nt = C[PK_WIDE_PRIMARY_METATILES], np = C[PK_WIDE_PRIMARY_PALS];
     for (int i = 0; i < 3; i++) {
@@ -1498,6 +1755,12 @@ static uint16_t mapPixel(const struct Snap* s, int mx, int my, int enabled, int*
     *prio = 4;
     *layer = 5;
     return P[0];
+}
+
+static uint16_t mapPixel(const struct Snap* s, int mx, int my, int enabled, int* prio, int* layer, bool real) {
+    loadTile(s, mx, my, enabled, real);
+    uint16_t c = tilePixel(mx, my, enabled, prio, layer);
+    return tc.light ? underLight(c, tc.lightE, tc.f, mx, my) : c;
 }
 
 /** Up to 8 map pixels of one tile row at once ([mx, mx + n) on map row my, all in one 8x8 tile): the same answers as n
@@ -1550,6 +1813,7 @@ static void mapTileRow(const struct Snap* s, int mx, int my, int n, int enabled,
             outLayer[k] = 5;
             out[k] = P[0];
         }
+        if (tc.light) out[k] = underLight(out[k], tc.lightE, f, mx + k, my);
     }
 }
 
@@ -1567,11 +1831,17 @@ static void mapSpan(const struct Snap* s, int mx, int my, int n, int enabled, ui
     const uint16_t* pals[3];
     bool flip[3];
     int count = 0, bgs[3];
+    bool light = (enabled & 2) && lightCell(mid);
+    uint16_t lightE = 0;
     for (int i = 0; i < 3; i++) {
         int b = order3[i];
         if (!(enabled & (1 << b))) continue;
         if (f) syncSplit(s);
         uint16_t e = f ? metatileIn(&f->t, mid, b)[q] : metatile(s, mid, b)[q];
+        if (light && b == 1) {
+            lightE = e;
+            continue;
+        }
         int py = my & 7;
         if (e & 0x800) py = 7 - py;
         int tile = e & 0x3FF, pal = e >> 12;
@@ -1604,6 +1874,7 @@ static void mapSpan(const struct Snap* s, int mx, int my, int n, int enabled, ui
             prios[k] = 4;
             layers[k] = 5;
         }
+        if (light) out[k] = underLight(out[k], lightE, f, mx + k, my);
     }
 }
 
@@ -1652,11 +1923,13 @@ static void hardwareWrap(struct Piece* p) {
 static int buildPieces(const struct Snap* s, struct Piece* out) {
     int nspr = C[PK_WIDE_MAX_SPRITES];
     bool offscreen[SPRITES_CAP] = { false };   // sprites the game hid only for being off screen
-    for (int i = 0; i < 16; i++) {
+    bool fresh[SPRITES_CAP] = { false };       // another's picture so far (markFresh): takeGhosts has these
+    for (int i = 0, live = maxObjects(); i < live; i++) {
         const uint8_t* oe = s->objects + 0x24 * i;
         uint32_t flags = (uint32_t) oe[0] | (uint32_t) oe[1] << 8;
         int id = C[PK_WIDE_SPRITE_ID_OFF] >= 0 && C[PK_WIDE_SPRITE_ID_OFF] < 0x24 ? oe[C[PK_WIDE_SPRITE_ID_OFF]] : 0xFF;
         if ((flags & 1) && (flags & (1 << 14)) && !(flags & (1 << 13)) && id < nspr) offscreen[id] = true;
+        if (s->fresh[i] && id < nspr) fresh[id] = true;
     }
     int n = 0;
     for (int k = 0; k < nspr && n < PIECES_MAX; k++) {
@@ -1665,6 +1938,7 @@ static int buildPieces(const struct Snap* s, struct Piece* out) {
         const uint8_t* sp = s->sprites + 0x44 * id;
         uint32_t fl = le16(sp + 0x3E);
         if (!(fl & 1) || ((fl & 4) && !offscreen[id])) continue;   // !inUse, or invisible for its own reasons
+        if (fresh[id]) continue;
         uint32_t a0 = le16(sp), a1 = le16(sp + 2), a2 = le16(sp + 4);
         int rot = (a0 >> 8) & 3;                                    // 2: hidden
         if (rot == 2) continue;
@@ -1867,8 +2141,11 @@ static void measureTint(const struct Snap* snap) {
     tint[0] = tint[1] = tint[2] = 256;
     const uint8_t* tags = C[PK_WIDE_SPRITE_PAL_TAGS] ? mem((uint32_t) C[PK_WIDE_SPRITE_PAL_TAGS], 32) : NULL;
     int32_t rom[3] = { 0 }, ram[3] = { 0 };
+    bool far = farObjects() != NULL;
     for (int slot = 0; tags && slot < 16; slot++) {
-        uint32_t tag = le16(tags + 2 * slot), data = tag == 0xFFFF ? 0 : romPalette(tag);
+        uint32_t tag = le16(tags + 2 * slot);
+        if (far && (tag == 0x8001 || tag == 0x8002)) continue;   // a lamp's light, never darkened: beside one, everyone far off shone
+        uint32_t data = tag == 0xFFFF ? 0 : romPalette(tag);
         const uint8_t* p = data ? mem(data, 32) : NULL;
         for (int i = 1; p && i < 16; i++) {
             uint16_t a = (uint16_t) le16(p + 2 * i), b = G->video.palette[256 + slot * 16 + i];
@@ -1899,14 +2176,15 @@ static void measureTint(const struct Snap* snap) {
 
 /** A ghost's colour: the OBJ palette slot its tag is loaded in (the game's fades and tints with it), else the
  * palette from the ROM's table, tinted as the loaded ones are ([measureTint]); false if neither has it. */
-static bool ghostPalette(uint32_t tag, uint32_t alpha, uint32_t pal[16]) {
+static bool ghostPalette(const struct Ghost* g, uint32_t alpha, uint32_t pal[16]) {
+    uint32_t tag = g->palTag;
     const uint8_t* tags = C[PK_WIDE_SPRITE_PAL_TAGS] ? mem((uint32_t) C[PK_WIDE_SPRITE_PAL_TAGS], 32) : NULL;
     for (int slot = 0; tags && slot < 16; slot++) {
         if (le16(tags + 2 * slot) != tag) continue;
         for (int i = 0; i < 16; i++) pal[i] = color(G->video.palette[256 + slot * 16 + i], alpha);
         return true;
     }
-    uint32_t data = romPalette(tag);
+    uint32_t data = g->palData ? g->palData : romPalette(tag);
     const uint8_t* p = data ? mem(data, 32) : NULL;
     if (!p) return false;
     for (int i = 0; i < 16; i++) {
@@ -2024,8 +2302,8 @@ static void drawGhosts(const struct Snap* s, int cx, int cy, int x0, int y0, int
         // Only an NPC's own palette: the lights and the like are the game's to show, as it does. Expansion's lamp lights
         // (0x8001 / 0x8002) can be in the ROM's table all the same: Lazarus's glowed past the screen's edges by day, cut off
         // at the frame and gone inside it (GitHub #208).
-        if (!px4 || g->palTag == 0x8001 || g->palTag == 0x8002 || !romPalette(g->palTag) ||
-            !ghostPalette(g->palTag, alpha, pal)) continue;
+        if (!px4 || g->palTag == 0x8001 || g->palTag == 0x8002 || (!g->palData && !romPalette(g->palTag)) ||
+            !ghostPalette(g, alpha, pal)) continue;
         for (int yy = 0; yy < g->h; yy++) {
             int Y = gy + yy, J = Y - y0;
             if (Y < y0 || Y >= y1) continue;
@@ -3005,9 +3283,9 @@ int pk_field_configure(uint32_t crc) {
     return F.locked != 0;
 }
 
-/** The player's object event (localId 0xFF among the 16): its index, or -1. */
+/** The player's object event (localId 0xFF among the live ones: 16, Monomyth's 32): its index, or -1. */
 static int playerObject(void) {
-    for (int k = 0; F.objects && k < 16; k++) {
+    for (int k = 0, n = F.family == PK_WIDE_FAMILY_MM ? 32 : 16; F.objects && k < n; k++) {
         const uint8_t* oe = objectMem(F.objects, k, grownField);
         if (oe && (oe[0] & 1) && oe[8] == 0xFF) return k;
     }
@@ -3266,6 +3544,7 @@ static int followBehaviorAt(int x, int y) {
     uint32_t mask = F.mtMask ? F.mtMask : 0x3FF;
     uint32_t cell = r16(r32(F.vmap + 8) + 2 * (uint32_t) (x + w * y));
     if (cell == mask || (cell & mask) == mask) return -1;
+    if (F.family == PK_WIDE_FAMILY_EX32 && cell >> 12 == 14) return -1;   // PK_WIDE_PAIR_CELLS: a lamp, never ice or water
     int mid = (int) (cell & mask);
     uint32_t layout = r32(F.mapHeader);
     uint32_t ts = r32(layout + (mid < F.primary ? 0x10 : 0x14));
@@ -5245,7 +5524,7 @@ static void cacheDraw(const struct Snap* s, const uint32_t* frame, uint32_t* out
     uint32_t key = 2166136261u;
 #define MIX(n) (key = (key ^ (uint32_t) (n)) * 16777619u)
     MIX(s->group); MIX(s->num); MIX(s->primary); MIX(s->secondary); MIX(s->width); MIX(s->height); MIX(s->vw); MIX(s->vh);
-    MIX(s->split); MIX(enabled); MIX(alpha); MIX(tintShown); MIX(tintR); MIX(tintG); MIX(tintB);
+    MIX(s->split); MIX(enabled); MIX(alpha); MIX(lightNow()); MIX(tintShown); MIX(tintR); MIX(tintG); MIX(tintB);
     for (int b = 1; b <= 3; b++) { MIX(bgChar[b]); MIX(bgPrio[b]); MIX(order3[b - 1]); }
 #undef MIX
     if (key != ringKey || memcmp(ringPal, P, sizeof(ringPal))) {

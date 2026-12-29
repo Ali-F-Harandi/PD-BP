@@ -69,7 +69,7 @@ import com.pokedaisy.app.companion.data.isN3ds
 import com.pokedaisy.app.companion.data.GENDER_SYMBOL_FEMALE
 import com.pokedaisy.app.companion.data.GENDER_SYMBOL_MALE
 import com.pokedaisy.app.companion.data.MonStats
-import com.pokedaisy.app.companion.data.abilitySlotIndex
+import com.pokedaisy.app.companion.data.abilityIn
 import com.pokedaisy.app.companion.data.abilitySlotReadable
 import com.pokedaisy.app.companion.data.MonView
 import com.pokedaisy.app.companion.data.MoveView
@@ -89,7 +89,7 @@ import com.pokedaisy.app.companion.ui.theme.AppColors
  * Takes the whole party plus an index (not one [MonView]) so it keeps
  * following live telemetry while open. STATS (when the read has IVs, i.e.
  * the native paths) swaps the moves for [MonStatsSection], and stays swapped
- * while cycling through the party. LEARN ([learn], the original games for now)
+ * while cycling through the party. LEARN ([learn], where `MoveLearning.available`)
  * puts the moves on the left and [CanLearnSection] on the right: a picked option
  * tags the move it would replace FORGET. TAKE ([itemUse], FieldItems.kt) shows when the Pokémon
  * holds an item the game lets it give up: it asks first, then says what happened. The party (or a
@@ -329,8 +329,8 @@ fun MonDetailScreen(
                             if (showStats && stats != null) {
                                 if (cells != null) HeadedBlock(tr("STATS"), small, side, minBody = u * SUMMARY_STATS_MIN) { headed ->
                                     MonStatsSection(stats, m, Modifier.fillMaxWidth().weight(1f).headedBody(headed, u), ability = individualAbility(mon, stats, dexTables)
-                                        .let { a -> a?.let { it.first to rememberAbilityDescription(it.second, dexTables) } })
-                                } else MonStatsSection(stats, m, side, ability = individualAbility(mon, stats, dexTables).let { a -> a?.let { it.first to rememberAbilityDescription(it.second, dexTables) } })
+                                        .let { a -> a?.let { it.first to rememberAbilityDescription(it.second, dexTables) } }, innates = rememberInnates(mon, dexTables))
+                                } else MonStatsSection(stats, m, side, ability = individualAbility(mon, stats, dexTables).let { a -> a?.let { it.first to rememberAbilityDescription(it.second, dexTables) } }, innates = rememberInnates(mon, dexTables))
                             } else MovesSection(
                                 mon, m, small, side, onMoveClick = { openMove = it },
                                 // Not an egg's: the game's summary doesn't move those either.
@@ -663,8 +663,8 @@ internal fun NavButton(
     ) { PixelIcon(icon, buttonContent, Modifier.size(size * 26 / 60)) }
 }
 
-/** [mon]'s own ability, its name as drawn and its id: Gen 3's aptitude bit picks one of its species' two, read from the
- * dex tables off the UI thread. */
+/** [mon]'s own ability, its name as drawn and its id: Gen 3's aptitude bit picks one of its species' two (SoulGold's slot
+ * one of three), read from the dex tables off the UI thread. */
 @Composable
 private fun individualAbility(mon: MonView, stats: MonStats, tables: PokedexTables?): Pair<String, Int>? {
     if (tables == null || mon.isEgg) return null
@@ -672,16 +672,41 @@ private fun individualAbility(mon: MonView, stats: MonStats, tables: PokedexTabl
     // slot elsewhere: say nothing rather than guess.
     val slot = stats.abilityNum ?: return null
     if (!abilitySlotReadable(tables)) return null
+    // Its own form's page: a regional form has other abilities than its number's.
+    fun of(entry: com.pokedaisy.app.companion.data.DexEntry?) =
+        entry?.takeIf { tables.expansion == null || it.species == mon.species }?.abilityIn(slot)
     return rememberLoaded(
         // The language too: a Chinese screen's name for it (DexEntry.abilitiesShown).
         tables, mon.species, slot, com.pokedaisy.app.companion.i18n.L10n.language,
-        cached = { null },
+        cached = { PokedexSource.nationalNow(tables, mon.species)?.let { of(PokedexSource.cachedEntry(tables, it, mon.species)) } },
         load = {
             val national = PokedexSource.nationalOf(tables, mon.species)
-            val entry = if (national > 0) PokedexSource.entry(tables, national) else null
-            entry?.let { e -> abilitySlotIndex(e.abilities, slot)?.let { e.abilitiesShown()[it] to e.abilityIds.getOrElse(it) { 0 } } }
+            if (national > 0) of(PokedexSource.entry(tables, national, mon.species)) else null
         },
     )
+}
+
+/** [mon]'s innates with what each does, as its level and the game's switches have them ([com.pokedaisy.app.companion.data.Innates]);
+ * empty (and nothing read) in a game that has none. */
+@Composable
+internal fun rememberInnates(mon: MonView, tables: PokedexTables?): List<InnateLine> {
+    if (tables?.expansion?.innates == null || mon.isEgg) return emptyList()
+    val found = rememberLoaded(
+        "innates", tables, mon.species,
+        cached = {
+            PokedexSource.nationalNow(tables, mon.species)?.let { PokedexSource.cachedEntry(tables, it, mon.species) }
+                ?.takeIf { it.species == mon.species }?.innates
+        },
+        load = {
+            val national = PokedexSource.nationalOf(tables, mon.species)
+            (if (national > 0) PokedexSource.entry(tables, national, mon.species) else null)?.takeIf { it.species == mon.species }?.innates
+        },
+    ).orEmpty()
+    val texts = rememberLoaded(
+        "innate texts", tables, found, cached = { null }, load = { found.map { PokedexSource.abilityDescription(tables, it.id) } },
+    )
+    val mode = com.pokedaisy.app.companion.data.Innates.mode
+    return found.mapIndexed { i, it -> innateLine(it, mon.level, mode).copy(about = texts?.getOrNull(i)) }
 }
 
 /** [mon]'s Pokédex number as the DEX tab counts it ("147"); null for an egg, or where the game's dex isn't known. */

@@ -71,10 +71,10 @@ typedef struct PkNdsFieldGame {
     uint32_t movesFn;
     // The learn prompts run with the touch controller's input handler at 0, so neither the panel's function nor the handler
     // says the touch screen is wanted. offBattleStage is a u32 in the manager that reads learnListStage while the forget-a-move
-    // list is up; offPanelPrompt is a u32 in the panel object that is non-zero while a YES / NO question waits.
+    // list is up; touchMenuPtr is the static pointer to the touch menu's work, which knows a YES / NO (offMenuKind).
     int offBattleStage;
     uint32_t learnListStage;
-    int offPanelPrompt;
+    uint32_t touchMenuPtr;
     // Black 2's battle engine as a Gen 4 game's child process (Platinum Reforged): the template that child starts from and,
     // while it runs, the static pointer to the engine's proc system (offCurrentProc, offProcWork, offClient, ... as in Gen 5).
     // battleTemplate stays the game's own engine, which its link and Battle Frontier battles still use. 0 = no such engine.
@@ -88,6 +88,16 @@ typedef struct PkNdsFieldGame {
     uint32_t mapPicture;
     // Where it keeps the pointer to its running story's state (the scene in bits 8-11 of its first word); 0: not such a game.
     uint32_t session;
+    // battleManagerPtr's engine: panel handlers that run with the touch controller's handler still set while the touch screen
+    // asks for nothing. Read as a prompt, one put the touch screen over the companion after every move. 0 = none. Quiet only
+    // under panelInputFn: after a faint the party waits under a handler of its own with the last quiet panel still set.
+    uint32_t quietPanelFns[3];
+    uint32_t panelInputFn;
+    // In touchMenuPtr's work: the panel it shows (a byte, menuAsks for a YES / NO) and the byte set while that panel takes a
+    // tap. Both are needed: the kind outlives its panel, and the ready byte stays set after a battle was fled.
+    int offMenuKind;
+    int offMenuReady;
+    int menuAsks;
 } PkNdsFieldGame;
 
 // pk_wide.h's PK_FIELD_* bits, which the engine already reads, plus two the DS sets:
@@ -129,6 +139,9 @@ typedef struct PkNdsFieldGame {
 /** HeartGold / SoulSilver: something on the overworld holds the touch screen: the X menu's task (itself or under what
  * it called), or a script's screen (a YES / NO, a menu, a Mart's list, the bank's pad). (262144 is GameField.WINDOW's.) */
 #define PK_NDS_FIELD_OVERWORLD_TOUCH 1048576
+/** The touch screen has something to look at while the player walks (the Dowsing Machine; HeartGold / SoulSilver, Black / White
+ * and their sequels): ONE SCREEN keeps it in the corner meanwhile, not over the dimmed game as PK_NDS_FIELD_TOUCH does. */
+#define PK_NDS_FIELD_TOUCH_BESIDE 2097152
 
 #ifdef __cplusplus
 }
@@ -199,8 +212,9 @@ int pk_nds_boundless_black2(const uint8_t* rom, uint32_t romLen);
 int pk_nds_battle_command(const PkNdsFieldGame* game, uint32_t (*read32)(uint32_t addr));
 
 /**
- * EXP SHARE on the DS (the Gen 4 / Gen 5 carts with a table), after every frame: [mode] 0 off / 1 SPLIT / 2 FULL EXP, [mask] the
- * party slots that aren't eggs, [patched] legacy flag (FULL's recognized patch signature is restored whenever [mode] != 2,
+ * EXP SHARE on the DS (the Gen 4 / Gen 5 carts with a table), after every frame: [mode] 0 off / 1 SPLIT / 2 FULL EXP /
+ * 3 MODERN (Gen 4; where its code isn't found it runs as FULL EXP), [mask] the
+ * party slots that aren't eggs, [patched] legacy flag (FULL's recognized patch signature is restored whenever [mode] is neither 2 nor 3,
  * including on a fresh core after loading a state saved with FULL EXP). Writes the battle's masks and puts FULL's patch
  * in or back ([write16] must also drop any compiled copy of the code). Returns whether the patch is in.
  */
@@ -257,7 +271,7 @@ bool pk_nds_task_queue_tick(uint32_t (*read32)(uint32_t), void (*write16)(uint32
 
 /** What the code-patch helpers above are set to, and what they hold now, for one running game: every DS core keeps one. */
 typedef struct PkNdsHelpers {
-    int expShare;            /* EXP SHARE: 0 off, 1 SPLIT, 2 FULL EXP */
+    int expShare;            /* EXP SHARE: 0 off, 1 SPLIT, 2 FULL EXP, 3 MODERN */
     uint32_t expMask;        /* the party slots that aren't eggs */
     bool expPatched;         /* FULL EXP's patch is ours (pk_nds_exp_share_tick's answer) */
     int levelCap;            /* LEVEL CAP: 1..99, 0 = none */

@@ -49,6 +49,10 @@ On a Chromebook with an Intel or AMD processor, every DS game stayed on a white 
 
 If PokeDaisy says `INCOMPLETE DS ROM` when you start it, the file is smaller than the game it holds: part of the game was cut off when it was copied or patched, and the game stops on a black screen once it needs that part. Get a complete copy of your game. A trimmed copy, cut to the end of the game's own data, plays fine and doesn't get this warning.
 
+## START doesn't open the menu in a DS game
+
+The DS games open their menu with `X`. `START` only does it in the games whose own options have a button setting for that. If `X` does nothing on a computer, a Linux handheld or the Switch, look at `HOTKEYS` in PokeDaisy's own menu: a button used there never reaches the game.
+
 ## A 3DS game stops and says the graphics driver stopped it
 
 Sometimes your device's graphics driver gives up partway through a 3DS game. Before version 1.7.1 the whole app closed when that happened. Now the game stops and PokeDaisy says so, and you can open the game again from the library.

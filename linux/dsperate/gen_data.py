@@ -263,33 +263,50 @@ for suffix, source, count in (
     assert len(ids) == count
     out.insert(-1, f'inline constexpr int tmMoves{suffix}[] = {{'+', '.join(ids)+'};')
 # The language ports this reader takes beside the US carts: each one's digest, the US game whose tables and save layout it
-# shares, and the globals that moved (NdsPortsGen.kt's rows = gamedata/nds/ports.toml; Gen4Reader.kt's German Johto pair).
-# Named one by one: only carts somebody has run with this reader.
+# shares, its code and revision, and the globals that moved. Every one the app has: NdsPortsGen.kt's rows (gamedata/nds/ports.toml),
+# and the German and French carts from before them, in Gen4Reader.kt and Gen5Reader.kt.
 ports_src = (data / 'NdsPortsGen.kt').read_text()
-port_base = {'HEARTGOLD': 'heartGoldSha1', 'SOULSILVER': 'soulSilverSha1', 'BLACK': 'blackSha1', 'WHITE': 'whiteSha1',
+gen5_reader = (data / 'Gen5Reader.kt').read_text()
+port_base = {'PLATINUM': 'sha1', 'HEARTGOLD': 'heartGoldSha1', 'SOULSILVER': 'soulSilverSha1', 'BLACK': 'blackSha1', 'WHITE': 'whiteSha1',
              'BLACK2': 'black2Sha1', 'WHITE2': 'white2Sha1', 'DIAMOND': 'diamondSha1', 'PEARL': 'pearlSha1'}
-johto_de = re.search(r'val GEN4_HEARTGOLD_DE = gen4HeartGoldFamily\(([^)]*)\)', reader)[1]
-assert johto_de == re.search(r'val GEN4_SOULSILVER_DE = gen4HeartGoldFamily\(([^)]*)\)', reader)[1]
+def titled(title):
+    return re.search(r'"([a-f0-9]{40})" to "Pokémon '+title+'"', identity)[1]
 port_rows = []
-for code, kind, title in (('IPKD', 'HEARTGOLD', 'Goldene Edition HeartGold'), ('IPGD', 'SOULSILVER', 'Silberne Edition SoulSilver')):
-    digest = re.search(r'"([a-f0-9]{40})" to "Pokémon '+title+'"', identity)[1]
-    port_rows.append((digest, kind, code, number(johto_de, 'saveDataPtr'), number(johto_de, 'fieldSystemPtr')))
-for code in ('IRBD', 'IRAD', 'IRED', 'IRDD'):
-    kind, digest, save, system = re.search(r'NdsPort\("'+code+r'", 0, GameKind\.(\w+), "[^"]*", "([a-f0-9]{40})", '
-                                           r'saveData = (0x[0-9A-Fa-f]+), system = (0x[0-9A-Fa-f]+)', ports_src).groups()
-    port_rows.append((digest, kind, code, int(save, 0), int(system, 0)))
-# Every Diamond / Pearl port (Android runs them as PLATINUM; Pearl's codes are APA and the language's letter). Japanese
-# Pearl has two builds under one code: the digest tells them apart.
-diamond_rows = re.findall(r'NdsPort\("(\w{4})", \d+, GameKind\.PLATINUM, "[^"]*", "([a-f0-9]{40})", '
-                          r'saveData = (0x[0-9A-Fa-f]+), system = (0x[0-9A-Fa-f]+),[^\n]*diamondPearl = true', ports_src)
-assert len(diamond_rows) == ports_src.count('diamondPearl = true')
-for code, digest, save, system in diamond_rows:
-    port_rows.append((digest, 'PEARL' if code.startswith('APA') else 'DIAMOND', code, int(save, 0), int(system, 0)))
+for code, kind, title, config in (('IPKD', 'HEARTGOLD', 'Goldene Edition HeartGold', 'GEN4_HEARTGOLD_DE'),
+                                  ('IPGD', 'SOULSILVER', 'Silberne Edition SoulSilver', 'GEN4_SOULSILVER_DE'),
+                                  ('IPKF', 'HEARTGOLD', 'Version Or HeartGold', 'GEN4_HEARTGOLD_FR'),
+                                  ('IPGF', 'SOULSILVER', 'Version Argent SoulSilver', 'GEN4_SOULSILVER_FR'),
+                                  ('CPUF', 'PLATINUM', 'Version Platine', 'GEN4_PLATINUM_FR')):
+    row = re.search(r'val '+config+r' = \w+(?:\.copy)?\((.*?)\n?\)\n', reader, re.S)[1]
+    port_rows.append((titled(title), kind, code, 0, number(row, 'saveDataPtr'), number(row, 'fieldSystemPtr')))
+for code, kind, title in (('IRBF', 'BLACK', 'Version Noire'), ('IRAF', 'WHITE', 'Version Blanche')):
+    row = re.search(r'val GEN5_'+kind+r'_FR = \w+\.copy\((.*?)\n\)', gen5_reader, re.S)[1]
+    port_rows.append((titled(title), kind, code, 0, number(row, 'saveControlPtr'), number(row, 'gameSystemPtr')))
+# Diamond and Pearl's are PLATINUM to the app (Pearl's codes are APA and the language's letter). Japanese Pearl has two builds
+# under one code: the digest tells them apart. Not Platinum's other CPUE carts (ds_canonical_sha1 has them), a hack's code, nor
+# German Platinum, which nobody has run with this reader (its cart isn't in the ROM folder).
+port_re = re.compile(r'NdsPort\("(\w{4})", (\d+), GameKind\.(\w+), "[^"]*", "([a-f0-9]{40})", '
+                     r'saveData = (0x[0-9A-Fa-f]+), system = (0x[0-9A-Fa-f]+)([^\n]*)')
+rows = port_re.findall(ports_src)
+assert len(rows) == ports_src.count(' NdsPort("')
+for code, rev, kind, digest, save, system, rest in rows:
+    if 'diamondPearl = true' in rest:
+        kind = 'PEARL' if code.startswith('APA') else 'DIAMOND'
+    elif code in ('CPUE', 'CPUZ', 'CPUD'):
+        continue
+    port_rows.append((digest, kind, code, int(rev), int(save, 0), int(system, 0)))
 # saveData: Gen 4's SaveData pointer, Gen 5's save control; system: Gen 4's FieldSystem pointer, Gen 5's GameSystem.
-out.insert(-1, 'struct Port { const char* sha1; const char* base; const char* code; uint32_t saveData, system; };')
+out.insert(-1, 'struct Port { const char* sha1; const char* base; const char* code; int rev; uint32_t saveData, system; };')
 out.insert(-1, 'inline constexpr Port ports[] = {'+', '.join(
-    '{"%s", %s, "%s", 0x%08x, 0x%08x}' % (digest, port_base[kind], code, save, system)
-    for digest, kind, code, save, system in port_rows)+'};')
+    '{"%s", %s, "%s", %d, 0x%08x, 0x%08x}' % (digest, port_base[kind], code, rev, save, system)
+    for digest, kind, code, rev, save, system in port_rows)+'};')
+# Every listed cart by what it holds, for its other dumps (scripts/gen_nds_contents.py).
+contents = re.findall(r'code = "(\w{4})"\nrev = (\d+)\nused = (0x[0-9a-f]+)\ncrc32 = (0x[0-9a-f]+)\nsha1 = "([a-f0-9]{40})"',
+                      (root / 'gamedata/nds/contents.toml').read_text())
+missing = {row[0] for row in port_rows} - {row[4] for row in contents}
+out.insert(-1, 'struct Content { const char* code; int rev; uint32_t used, crc32; const char* sha1; };')
+out.insert(-1, 'inline constexpr Content contents[] = {'+', '.join(
+    '{"%s", %s, %s, %s, "%s"}' % row for row in contents)+'};')
 generated = '\n'.join(out)+'\n'
 # --output: the libretro DS core's build writes it there; no flag: the Linux host's checked-in data_gen.h; --check: that
 # file matches (the Linux host's ds-generated-data test).
@@ -303,3 +320,5 @@ if args.check:
 else:
     dest.write_text(generated)
 print('PASS DS data matches Kotlin source declarations')
+# Last, so a new port's digest is in data_gen.h for gen_nds_contents.py to look for.
+assert not missing, f'Run python3 scripts/gen_nds_contents.py, then this again: no contents for {missing}'

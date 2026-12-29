@@ -539,6 +539,11 @@ int pd_area_markers(const struct pd_game* g, const struct pd_area_tables* t, int
             int item = le16(o + 8);
             if (!item) continue;
             int id = t->hiddenIdWide ? le16(o + 10) : o[10];
+            if (t->hiddenPacked) {
+                uint32_t word = le32(o + 8);
+                item = (int) (word & 0x7FF), id = (int) (word >> 11 & 0x1FFF);
+                if (!item || !(word >> 24 & 0x7F)) continue; // no quantity: not packed that way after all
+            }
             // The game's pickup code wraps the sum at 16 bits.
             out[count++] = (struct pd_area_marker) { true, x, y, item, t->hiddenFlagBase < 0 ? 0 : (t->hiddenFlagBase + id) & 0xFFFF };
         }

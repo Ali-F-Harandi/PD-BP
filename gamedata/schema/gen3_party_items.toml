@@ -124,3 +124,8 @@ default = 0
 kotlin = 'Int?'
 type = 'int'
 default = 'none'
+
+[field.friendshipFieldOverride]
+kotlin = 'Int?'
+type = 'int'
+default = 'none'

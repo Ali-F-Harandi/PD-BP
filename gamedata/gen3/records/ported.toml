@@ -1759,8 +1759,8 @@ mapGroups = 0x08B45148
 # SoulGold v1.1.4: gTrainers[EASY][NORMAL][HARD][1164] at 0x0849606C - NORMAL 0x084A4CDC (0x34-byte records
 # like Heart and Soul's; 19 = Falkner), HARD 0x084B394C (used when SaveBlock2+0x16 bit 3 is set and the
 # record has a party). 0x28-byte TrainerMons (level +0x1C). gWildMonHeaders 0x094158D8 (15 refs, 139
-# headers of 84 bytes; set 0 the default). Flags 0x1898 (0x2AA bytes), vars 0x1C10 (not right after the flags: the
-# fixtures' VAR_STARTER_SPECIES 0x4051 = 155 sits at +0x1CB2).
+# headers of 84 bytes; set 0 the default). Flags 0x1898 (0x2AA bytes), vars right after, 0x1B42 (the
+# ROM header's own number, and what its VarGet adds; v1.2.1's VarSet run headless writes there).
 #
 # From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
 [record.GUIDE_TABLES_SOULGOLD]
@@ -1770,7 +1770,7 @@ trainers = 0x084A4CDC
 learnsets = 0
 wildHeaders = 0x094158D8
 sb1FlagsOff = 0x1898
-sb1VarsOff = 0x1C10
+sb1VarsOff = 0x1B42
 flagBytes = 0x2AA
 probeTrainer = 19
 probeName = 'Falkner'
@@ -4039,6 +4039,27 @@ kotlin = false
 speciesInfo = 0x087DD964
 abilityNames = 0x08F1B3D8
 regionalOrder = 0x08F1A588
+
+[record.POKEDEX_SOULGOLD_V1_2_1.expansion]
+stride = 0x120
+abilitiesOff = 0x18
+categoryOff = 0x26
+natDexOff = 0x42
+descriptionOff = 0x50
+frontPicOff = 0x5C
+paletteOff = 0x64
+levelUpOff = 0xA8
+teachableOff = 0xAC
+evolutionsOff = 0xB4
+
+# v1.2.1's own: the older builds' switches and levels aren't checked, so they show none.
+[record.POKEDEX_SOULGOLD_V1_2_1.expansion.innates]
+off = 0x20
+levels = [75, 85, 95]
+offFlag = 0x93D
+allFlag = 0xA0F
+facilityOffFlag = 0x1031
+facilityByte = 0x020023D3
 
 # From shared/src/commonMain/kotlin/com/pokedaisy/app/companion/data/GuideRom.kt.
 [record.GUIDE_TABLES_SOULGOLD_V1_2_1]

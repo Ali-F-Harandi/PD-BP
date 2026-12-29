@@ -46,6 +46,7 @@ void DsScenePolicy::tick(int bits,bool topBlank,bool bottom,bool floatBattle){
     const bool nextApp=(bits&PK_NDS_FIELD_MENU)&&!(bits&PK_NDS_FIELD_BATTLE);
     settle(touch,want,touchFrames);
     if(touch){fadeSeen=false;fadeFrames=0;if(fades)fadeOpened=true;}
+    settle(beside,(bits&PK_NDS_FIELD_TOUCH_BESIDE)!=0,besideFrames);
     settle(menu,dualScreenApp,menuFrames);settle(app,nextApp,appFrames);
     settle(wide,bits&(PK_NDS_FIELD_SCREEN|PK_NDS_FIELD_BATTLE),wideFrames);
   }
@@ -59,7 +60,7 @@ void DsScenePolicy::tick(int bits,bool topBlank,bool bottom,bool floatBattle){
 }
 DsArrangement ds_arrange(int mode,const DsScenePolicy& s,bool followed,bool manual){
   DsArrangement a;
-  if(mode==DS_ONE&&!followed)mode=DS_PIP;
+  if(mode==DS_ONE&&(!followed||s.beside))mode=DS_PIP;
   if(mode==DS_BOTTOM){a.touch={0,0,512,384};return a;}
   if(mode==DS_TOP){a.top={0,0,512,384};return a;}
   bool floats=mode==DS_ONE||mode==DS_PIP;
@@ -133,7 +134,7 @@ DsArrangement ds_arrange_one_screen(DsArrangement normal,const DsScenePolicy& sc
     // A closed app's debounced layout can linger while the overworld comes
     // back. Only the current game's X menu should keep the touch view up.
     if((bits&PK_NDS_FIELD_TOUCH)&&scene.touch&&!scene.bottomBlank)return floatingTouch;
-    return liveField;
+    return scene.beside&&(bits&PK_NDS_FIELD_TOUCH_BESIDE)?ds_arrange(DS_PIP,scene,true):liveField;
   }
   return normal;
 }

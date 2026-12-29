@@ -1058,7 +1058,8 @@ def c_value(v, f, names, lists, where, none):
             if v.get("base"):
                 fail(where, "a gSpeciesInfo page is spelled out in full (no base)")
             return "&(const struct pd_dex_x){ " + ", ".join(
-                f".{n} = {kv[n] if n in kv else fl['default']}" for n, fl in schema["fields"].items()) + " }"
+                f".{n} = {kv[n] if n in kv else fl['default']}" for n, fl in schema["fields"].items()
+                if fl["type"] == "int") + " }"   # the C hosts read the offsets alone, no innates
         if expr in ("emptyList()", "emptyMap()", "null"):  # none: a NULL pointer, or an empty bank
             return "{ 0 }" if "SaveBank" in str(f.get("kotlin", "")) else "0"
         if expr.startswith("WildLayout("):  # a WildPokemonHeader of its own shape
@@ -1806,6 +1807,11 @@ GB_TEXTS = {
                              "moveDataPolishedCrystal + moveDataPolishedCrystalFaithfulChanges",
                              "typeNamesPolishedCrystal", "typeEffectivenessPolishedCrystal",
                              "speciesTypeDataPolishedCrystal + speciesTypeDataPolishedCrystalFaithfulChanges"),
+    **{f"gb_polished_v330{c}": ("speciesNamesPolishedCrystal", f"itemNamesPolishedCrystal + itemNamesPolishedCrystalV330{k}Changes",
+                                f"moveDataPolishedCrystal + moveDataPolishedCrystalV330{k}Changes", "typeNamesPolishedCrystal",
+                                "typeEffectivenessPolishedCrystal",
+                                f"speciesTypeDataPolishedCrystal + speciesTypeDataPolishedCrystalV330{k}Changes")
+       for c, k in (("", ""), ("_faithful", "Faithful"))},
 }
 # Their place names (ActiveTables' activeMapSecData): Gen 1 by wCurMap, Gen 2 by landmark.
 GB_MAPSECS = {"gb_yellow": "mapSecDataYellow", "gb_yellow_legacy": "mapSecDataYellow",
@@ -1816,7 +1822,8 @@ GB_MAPSECS = {"gb_yellow": "mapSecDataYellow", "gb_yellow_legacy": "mapSecDataYe
               "gb_crystal_de": "mapSecDataCrystal + landmarkNamesCrystalDe",
               "gb_gold_silver_de": "mapSecDataGoldSilver + landmarkNamesGoldSilverDe", "gb_crystal_clear": "mapSecDataCrystalClear", "gb_prism": "mapSecDataPrism",
               "gb_ambrosia": "mapSecDataAmbrosia",
-              "gb_polished": "mapSecDataPolishedCrystal", "gb_polished_faithful": "mapSecDataPolishedCrystal"}
+              "gb_polished": "mapSecDataPolishedCrystal", "gb_polished_faithful": "mapSecDataPolishedCrystal",
+              **{f"gb_polished_v330{c}": "mapSecDataPolishedCrystal + mapSecDataPolishedCrystalV330Changes" for c in ("", "_faithful")}}
 GB_INT_TABLES = {  # C name: (Kotlin intArrayOf val, C element type)
     "pd_gb_internal_to_dex_yellow": "gen1InternalToDexYellow",
     "pd_gb_internal_to_dex_pure_rgb": "gen1InternalToDexPureRgb",

@@ -50,6 +50,12 @@ targets:
         # The app's Documents (roms/, saves/) show in Files, so saves can be copied out and in.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        # Files' share sheet and a tap on a game file: RootView's onOpenURL.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Pokemon game
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Default
+            LSItemContentTypes: [com.pokedaisy.rom.gba, com.pokedaisy.rom.gb, com.pokedaisy.rom.gbc, com.pokedaisy.rom.nds]
         UTImportedTypeDeclarations:
           - UTTypeIdentifier: com.pokedaisy.rom.gba
             UTTypeDescription: Game Boy Advance ROM

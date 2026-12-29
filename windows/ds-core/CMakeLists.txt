@@ -85,7 +85,7 @@ set(SHARED_KOTLIN ${ROOT}/shared/src/commonMain/kotlin/com/pokedaisy/app)
 set(SHARED_DATA ${SHARED_KOTLIN}/companion/data)
 set(DS_DATA ${CMAKE_CURRENT_BINARY_DIR}/data_gen.h)
 set(DATA_READER ${ROOT}/linux/dsperate/gen_data.py)
-set(DATA_INPUTS ${SHARED_KOTLIN}/GameTitleCatalog.kt ${ROOT}/linux/names_font_gen.c)
+set(DATA_INPUTS ${SHARED_KOTLIN}/GameTitleCatalog.kt ${ROOT}/linux/names_font_gen.c ${ROOT}/gamedata/nds/contents.toml)
 foreach(name Gen4Reader Gen4TablesPlatinum Gen4TablesDiamond Gen4TownMapDiamond Gen4TablesHeartGold Gen4Dex Gen4MachinesPlatinum Gen4TownMapPlatinum
              Gen4TownMapHeartGold PokegearMap Gen5TownMapBlack Gen5TownMapBlack2 Gen5Reader Gen5DexBlack Gen5TablesBlack
              Gen5ItemsBlack Gen5TablesBlack2 NdsArt NdsPortsGen RegionMapModel MonStats Gen4Charmap)

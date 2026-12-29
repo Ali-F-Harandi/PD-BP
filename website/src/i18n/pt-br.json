@@ -845,6 +845,8 @@
   "TYPES": "TIPOS",
   "SKIP NICKNAMES": "SEM APELIDOS",
   "The game doesn't ask for a nickname.": "O jogo não pergunta por um apelido.",
+  "TEXT CLICK": "CLIQUE DO TEXTO",
+  "Turn off the click when you go on to the next page of a dialogue.": "Desative o clique ao passar para a próxima página de um diálogo.",
   "On a New 3DS, with its C-stick.": "Em um New 3DS, com o C-Stick.",
   "On a New 3DS.": "Em um New 3DS.",
   "BPS patches only.": "Só patches BPS.",
@@ -874,5 +876,7 @@
   "SAVE GAME": "SALVAR JOGO",
   "The game's own save, from the quick menu or HOME.": "O save do próprio jogo, pelo menu rápido ou pela HOME.",
   "GBA SLOT": "ENTRADA GBA",
-  "A GBA game in the DS's second slot.": "Um jogo de GBA na segunda entrada do DS."
+  "A GBA game in the DS's second slot.": "Um jogo de GBA na segunda entrada do DS.",
+  "OPEN GAME FILES": "ABRIR ARQUIVOS DE JOGO",
+  "A game file opens in PokeDaisy straight from your file manager.": "Um arquivo de jogo abre no PokeDaisy direto do seu gerenciador de arquivos."
 }

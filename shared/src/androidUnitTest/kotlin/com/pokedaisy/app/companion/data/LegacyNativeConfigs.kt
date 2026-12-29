@@ -693,7 +693,7 @@ val LEGACY_NATIVE_SOULGOLD = LEGACY_NATIVE_EMERALD.copy(
     movesInfoBase = 0x08776778L,
     movesInfoStride = 0x48,
     // gItemsInfo: 0x2C-byte entries, the description pointer 8 bytes before the name's.
-    itemDescs = ItemDescTable(0x087520A0L, 0x2C, -8),
+    itemDescs = ItemDescTable(0x087520A0L, 0x2C, -8, count = 930),
     playerParty = 0x0203901CL,
     playerPartyCount = 0x02038DD5L,
     monStride = 96,
@@ -701,6 +701,7 @@ val LEGACY_NATIVE_SOULGOLD = LEGACY_NATIVE_EMERALD.copy(
     gMain = 0x030055C0L,
     saveBlock1Ptr = 0x030040C4L,
     saveBlock2Ptr = 0x030040C0L,
+    saveCounter = 0x03005AF4L,
     pokemonStoragePtr = 0x030040C8L,
     pcStorage = SOULGOLD_PC_STORAGE,
     encryptionKeyOff = 0xB4L,
@@ -766,7 +767,7 @@ val LEGACY_NATIVE_SOULGOLD = LEGACY_NATIVE_EMERALD.copy(
 // was Swords Dance; see ActiveTables' soulGoldV12).
 val LEGACY_NATIVE_SOULGOLD_V1_2 = LEGACY_NATIVE_SOULGOLD.copy(
     movesInfoBase = 0L,
-    itemDescs = ItemDescTable(0x08753834L, 0x2C, -8), // its own TM75 text included
+    itemDescs = ItemDescTable(0x08753834L, 0x2C, -8, count = 930), // its own TM75 text included
     guideTables = GUIDE_TABLES_SOULGOLD_V1_2,
     playerParty = 0x02039024L,
     playerPartyCount = 0x02038DDDL,
@@ -795,7 +796,7 @@ val LEGACY_NATIVE_SOULGOLD_V1_2 = LEGACY_NATIVE_SOULGOLD.copy(
 // 0x98 bytes (gSpeciesInfo, gItemsInfo) or 0xA4 (the icon palettes). Its tables are byte for byte
 // the first v1.2's, TM75 included.
 val LEGACY_NATIVE_SOULGOLD_V1_2B = LEGACY_NATIVE_SOULGOLD_V1_2.copy(
-    itemDescs = ItemDescTable(0x0875379CL, 0x2C, -8),
+    itemDescs = ItemDescTable(0x0875379CL, 0x2C, -8, count = 930),
     guideTables = GUIDE_TABLES_SOULGOLD_V1_2B,
     monIconTable = 0x087D5CA4L,
     monIconPaletteIndices = 0x087D5CCAL,
@@ -813,7 +814,7 @@ val LEGACY_NATIVE_SOULGOLD_V1_2B = LEGACY_NATIVE_SOULGOLD_V1_2.copy(
 // of new data sits before the wild / map tables (0x2DF30 later). Its tables are byte for byte the
 // other v1.2 builds', TM75 included.
 val LEGACY_NATIVE_SOULGOLD_V1_2C = LEGACY_NATIVE_SOULGOLD_V1_2.copy(
-    itemDescs = ItemDescTable(0x08753928L, 0x2C, -8),
+    itemDescs = ItemDescTable(0x08753928L, 0x2C, -8, count = 930),
     guideTables = GUIDE_TABLES_SOULGOLD_V1_2C,
     monIconTable = 0x087D5E30L,
     monIconPaletteIndices = 0x087D5E56L,

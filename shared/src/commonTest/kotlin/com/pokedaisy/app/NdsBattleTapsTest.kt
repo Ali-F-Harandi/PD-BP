@@ -23,6 +23,54 @@ class NdsBattleTapsTest {
     private fun presses(): List<Pair<Int, Int>> =
         frames.withIndex().filter { (i, f) -> f != null && frames.getOrNull(i - 1) != f }.map { it.value!! }
 
+    // Origin HeartGold drops a tap made while its panel slides in, so the pick had to be made again.
+    @Test
+    fun aPickWaitsForAPanelThatTakesNoTapYet() {
+        var ready = false
+        taps.takesTaps = { ready }
+        taps.onState(BATTLE_INPUT_ACTION_SELECT)
+        taps.selectMove(2)
+        run(40)
+        assertEquals(emptyList(), presses())
+        ready = true
+        run(5)
+        assertEquals(listOf(128 to 90), presses())
+        ready = false
+        taps.onState(BATTLE_INPUT_MOVE_SELECT)
+        run(20)
+        assertEquals(listOf(128 to 90), presses())
+        ready = true
+        run(5)
+        assertEquals(listOf(128 to 90, 64 to 113), presses())
+        assertFalse(taps.busy)
+    }
+
+    // The second of two quick taps on a move: the panel it was for has gone, and its place is FIGHT on the next one.
+    @Test
+    fun aPickWaitingForAPanelThatWentIsDropped() {
+        var ready = false
+        taps.takesTaps = { ready }
+        taps.onState(BATTLE_INPUT_MOVE_SELECT)
+        taps.selectMove(0)
+        run(3)
+        taps.onState(BATTLE_INPUT_ACTION_SELECT)
+        ready = true
+        run(20)
+        assertEquals(emptyList(), presses())
+        assertFalse(taps.busy)
+    }
+
+    // A ready mark that never shows must not leave the battle buttons dead.
+    @Test
+    fun aPanelThatNeverSaysItIsReadyIsTappedAnyway() {
+        taps.takesTaps = { false }
+        taps.onState(BATTLE_INPUT_MOVE_SELECT)
+        taps.selectMove(0)
+        run(200)
+        assertEquals(1, presses().size)
+        assertFalse(taps.busy)
+    }
+
     @Test
     fun aMoveIsFightThenItsCardOnceThePanelIsUp() {
         taps.onState(BATTLE_INPUT_ACTION_SELECT)

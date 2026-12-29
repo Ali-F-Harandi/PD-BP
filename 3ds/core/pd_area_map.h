@@ -33,6 +33,7 @@ struct pd_area_tables {
     int hiddenFlagBase;                  // a hidden item's flag base, -1 = unknown (never greyed)
     bool hiddenIdWide;                   // its id a u16 at +10 of the event, else a u8
     bool groundBalls;                    // some balls are painted into the map, taken through a sign's script
+    bool hiddenPacked;                   // a hidden item's word: the item in 11 bits, its id in 13 (SoulGold)
     bool gb;                             // a Game Boy cart's (pd_area_gb.c), not a generated row
     // A DS cart's (pd_area_ds.c), not a generated row either: its tables, the GUIDE's items, and a number that changes with
     // the game (no pd_game holds its ROM).

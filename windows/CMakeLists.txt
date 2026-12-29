@@ -95,7 +95,7 @@ configure_file(pokedaisy_version.h.in ${CMAKE_CURRENT_BINARY_DIR}/pokedaisy_vers
 # The resource script embeds the manifest (per-monitor DPI awareness): rebuild it when the manifest changes.
 set_source_files_properties(pokedaisy.rc PROPERTIES OBJECT_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/pokedaisy.manifest;${CMAKE_CURRENT_BINARY_DIR}/pokedaisy_version.h")
-add_executable(PokeDaisy ../linux/main.c ../linux/library.c ../linux/system_theme.c ../linux/support_ask.c ../linux/update.c ../linux/update_files.c ../linux/licenses.c ../linux/save_writer.c ../linux/save_journal.c ../linux/vault_files.c ../linux/test_runs.c ../linux/status_bar.c ../linux/names_font_gen.c ../linux/web.c ../linux/bug_report.c ../linux/cover_png.c ../linux/steam.c ../linux/side_bars.c ../linux/rom_zip.c ../linux/texture_pack.c ../linux/shared_save.c ../linux/settings_file.c ../linux/ra.c ../linux/discord.c ../linux/pick.c ../linux/osk.c ../linux/browse.c ../linux/kit_files.c ../linux/screenscraper.c ../linux/pc_json.c ../3ds/desktop/pd_png.c ${PD_CORE} pokedaisy.rc)
+add_executable(PokeDaisy ../linux/main.c ../linux/library.c ../linux/system_theme.c ../linux/support_ask.c ../linux/update.c ../linux/update_files.c ../linux/licenses.c ../linux/save_writer.c ../linux/save_journal.c ../linux/vault_files.c ../linux/secret_file.c ../linux/test_runs.c ../linux/status_bar.c ../linux/names_font_gen.c ../linux/web.c ../linux/bug_report.c ../linux/cover_png.c ../linux/steam.c ../linux/side_bars.c ../linux/rom_zip.c ../linux/texture_pack.c ../linux/shared_save.c ../linux/settings_file.c ../linux/ra.c ../linux/discord.c ../linux/open_file.c ../linux/pick.c ../linux/osk.c ../linux/browse.c ../linux/kit_files.c ../linux/screenscraper.c ../linux/pc_json.c ../3ds/desktop/pd_png.c ${PD_CORE} pokedaisy.rc)
 include(../linux/modern/modern.cmake) # VIEW MODERN and the smooth fonts
 pd_add_modern(PokeDaisy)
 include(../linux/screenscraper.cmake)
@@ -153,10 +153,10 @@ if(MINGW)
 endif()
 # WinHTTP is the Windows RetroAchievements transport (linux/ra.c, WIN32): MSVC's pragma comment links it, mingw needs it
 # named.
-target_link_libraries(PokeDaisy PRIVATE pd_puff pd_inflate pd_rcheevos ${SDL2_LIBRARY} ws2_32 winhttp)
+target_link_libraries(PokeDaisy PRIVATE pd_puff pd_inflate pd_rcheevos ${SDL2_LIBRARY} ws2_32 winhttp crypt32)
 # CLOUD SYNC (linux/cloud*.c): off by default, like the app's FeatureFlags.cloudSync; the project's keys are build secrets
 # (-DPOCKET_CLOUD_API_KEY=... -DPOCKET_CLOUD_PROJECT=... -DPOCKET_CLOUD_BUCKET=...), never committed. WinHTTP carries the
-# requests, DPAPI keeps the sign-in (crypt32).
+# requests, DPAPI keeps the sign-in (crypt32), as it does ScreenScraper's (secret_file.c).
 option(POCKET_CLOUD "CLOUD SYNC: saves synced with the app's cloud" OFF)
 set(POCKET_CLOUD_API_KEY "" CACHE STRING "The project's Firebase Web API key (a build secret)")
 set(POCKET_CLOUD_PROJECT "" CACHE STRING "The Firebase project id")

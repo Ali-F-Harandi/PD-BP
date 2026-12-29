@@ -238,7 +238,7 @@ fun CompanionSettingsScreen(
             val textOptions = if (page == Page.HOME) settings?.textLooks else null
             val shinyAlertSupported = if (page == Page.HOME) settings?.shinyAlertSupported else null
             val shinyHuntCount = if (page == Page.HOME && settings?.shinyAlert == true) settings.shinyHuntCount else null
-            val quietOptions = if (page == Page.HOME) settings?.let { listOf(it.lowHpBeepSupported, it.fieldPoisonSupported, it.alwaysCatchSupported, it.easyFishingSupported, it.mirageIslandSupported, it.skipNicknamesSupported) } else null
+            val quietOptions = if (page == Page.HOME) settings?.let { listOf(it.lowHpBeepSupported, it.fieldPoisonSupported, it.alwaysCatchSupported, it.easyFishingSupported, it.mirageIslandSupported, it.skipNicknamesSupported, it.textClickSupported) } else null
             val nuzlockeSupported = if (page == Page.HOME) settings?.nuzlockeSupported else null
             val refillSupported = if (page == Page.HOME) settings?.repelRefillSupported else null
             // The host's own rows with their values: one that flips in place (iOS's CRASH REPORTS) showed its old value.
@@ -1116,6 +1116,12 @@ private fun homeRows(
         },
         SettingRow(tk("MUTE GAME"), onOff(s.gameMuted), setting = SharedSetting.MUTE_GAME,
             labelBadge = NewFeatures.badge(NewFeatures.GAME_VOLUME)) { s.setGameMuted(!s.gameMuted); changed() },
+        // The game's click as a button turns a dialogue's page: ON = the game's own, OFF = patched out (TextClick.kt).
+        SettingRow(tk("TEXT CLICK"), if (s.textClickSupported) onOff(s.textClick) else tk("N/A"), setting = SharedSetting.TEXT_CLICK,
+            enabled = s.textClickSupported, labelBadge = NewFeatures.badge(NewFeatures.TEXT_CLICK),
+            subtitle = "The game's click on the next page of text") {
+            if (s.textClickSupported) { s.setTextClick(!s.textClick); changed() }
+        },
         // Equalizer apps and the like on the game's sound (AudioEffects): the game's tracks take it at their next start.
         SettingRow(tk("AUDIO EFFECTS"), onOff(s.audioEffects),
             labelBadge = NewFeatures.badge(NewFeatures.AUDIO_EFFECTS),
@@ -1836,7 +1842,7 @@ private fun homeRows(
             select(Selector(tk("BATTLE STYLE"), styles.map { it.label }, s.battleStyle.label) { l -> s.setBattleStyle(styles.first { it.label == l }) })
         },
         // A STATS page in battle INFO with the foe's IVs / EVs / nature; left out where the game's party records give none
-        // (SoulGold's 96-byte struct: the row was on and no STATS button ever came, an in-app report on 1.7.0).
+        // (the row was on and no STATS button ever came, an in-app report on 1.7.0 for SoulGold, whose IVs weren't read yet).
         SettingRow(tk("FOE IVS"), onOff(s.showFoeIvs), setting = SharedSetting.FOE_IVS, subtitle = "The foe's hidden stats in battle") { s.setShowFoeIvs(!s.showFoeIvs); changed() }
             .takeIf { s.battleInfo && com.pokedaisy.app.companion.data.activeNativeConfig?.partyMonLayout?.hasStats != false },
         SettingRow(
@@ -2194,7 +2200,7 @@ private const val SHINY_ODDS_CHECKER_NOTE = "Save checkers may flag these shinie
 /** EXP SHARE's pick-list: what the two ways do. */
 private const val EXP_SHARE_NOTE = "SPLIT shares a win's EXP across the party. FULL EXP gives each one all of it."
 private const val EXP_SHARE_NOTE_GAME = "ON counts your whole party as having fought. This game then shares a win's EXP its own way."
-private const val EXP_SHARE_NOTE_MODERN = "SPLIT shares a win's EXP across the party. FULL EXP gives each one all of it. MODERN: all of it to those that fought, half to the rest, in one line."
+private const val EXP_SHARE_NOTE_MODERN = "SPLIT shares a win's EXP across the party. FULL EXP gives each one all of it. MODERN: all of it to those that fought, half to the rest."
 
 /** A QoL row's grey line: why it's N/A when the running DS game has it on other DS cores ([CompanionSettings.dsCoreLacks]),
  * else [normal]. */

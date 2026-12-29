@@ -452,6 +452,8 @@ def main():
             if t.get("polished"):
                 a += [f".polished = {ints('polishedaddrs', 'int32_t', t['polished'])}", f".polishedChars = {strings('polishedchars', d['polishedChars'])}",
                       f".polishedSpecies = {d['polishedSpecies']}"]
+                if t["polished"][29:] == [1]:   # 3.3.0's text coding (polishedCrystalAddrsV330)
+                    a.append(".polishedPairs = true")
         text = "{ " + ", ".join(a) + " }"
         return "&" + emit("dex_", [f"static const struct pd_gb_dex @ = {text};", ""], ("dex", text))
 
@@ -583,7 +585,7 @@ def main():
                       f".iconPalettes = {off(art.get('iconPalettes'))}u", f".iconFarPointers = {off(art.get('iconFarPointers'))}u",
                       f".iconPalIndex = {off(art.get('iconPalIndex'))}u", f".iconObjPals = {off(art.get('iconObjPals'))}u",
                       f".minis = {off(art.get('minis'))}u", f".monPalettes = {off(art.get('monPalettes'))}u",
-                      f".cosmeticForms = {gbc.get('cosmeticForms', 0)}"]
+                      f".cosmeticForms = {art.get('cosmeticForms', 0)}"]
                 maps = ", ".join(f"{off(m)}u" for m in art["townMaps"][:6])
                 sprites = ", ".join(f"{off(m)}u" for m in art["playerSprites"][:3])
                 a += [f".townMapGfx = {off(art['townMapGfx'])}u", f".townMaps = {{ {maps} }}", f".townMapCount = {min(len(art['townMaps']), 6)}",

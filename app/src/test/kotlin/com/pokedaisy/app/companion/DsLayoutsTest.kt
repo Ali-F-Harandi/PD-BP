@@ -32,6 +32,17 @@ class DsLayoutsTest {
         }
     }
 
+    /** The Dowsing Machine is walked with: only ONE SCREEN changes for it, to the corner. A menu screen comes first. */
+    @Test
+    fun aScreenWalkedWithSitsInTheCorner() {
+        for (layout in DsLayout.entries) {
+            assertEquals(layout, layout.shown(menu = false, beside = false))
+            val beside = if (layout == DsLayout.ONE_SCREEN) DsLayout.PICTURE_IN_PICTURE else layout
+            assertEquals(beside, layout.shown(menu = false, beside = true))
+            assertEquals(if (layout.floats) DsLayout.SIDE_BY_SIDE else layout, layout.shown(menu = true, beside = true))
+        }
+    }
+
     @Test
     fun oneScreenFillsOrFitsAndFloatsTheTouchScreen() {
         val full = DsLayouts.arrange(DsLayout.ONE_SCREEN, 1920, 1080, fill = true)

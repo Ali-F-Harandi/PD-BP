@@ -144,4 +144,97 @@ class VsyncAudioPacingTest {
         }
         return dry
     }
+
+    /**
+     * A 120 Hz screen that goes to 60 Hz and back by itself, with stretches where its ticks agree on neither (Android 15
+     * and 17, 1.7.3-beta.2: up to 78 fps at 1x). The game's speed stays the game's through all of it.
+     */
+    @Test fun aScreenThatKeepsChangingItsRateNeverMakesTheGameRace() {
+        for (seed in 1..5) for (mixed in listOf(false, true)) {
+            val rnd = Random(seed)
+            val r = 1e9 / 120
+            val ticks = ArrayList<Long>()
+            fun stretch(seconds: Double, tick: () -> Int) {
+                val end = seconds * 120
+                var n = 0
+                while (n < end) { val t = tick(); n += t; ticks += (t * r).toLong() + rnd.nextLong(-300_000L, 300_000L) }
+            }
+            stretch(5.0) { 1 }
+            repeat(8) {
+                stretch(1.5) { 2 }
+                if (mixed) stretch(2.0) { if (rnd.nextInt(3) == 0) 2 else 1 }
+                stretch(1.5) { 1 }
+            }
+            val fps = framesPerSecond(ticks)
+            assertTrue("seed $seed mixed $mixed: ${fps.max()} fps in a 2 s window", fps.max() < 63.5)
+            assertTrue("seed $seed mixed $mixed: ${fps.min()} fps in a 2 s window", fps.min() > 56.0)
+        }
+    }
+
+    /** [EmulatorEngine]'s loop at 1x on these refresh [ticks], a frame's work 3 ms: the game frames a second in each 2 s. */
+    private fun framesPerSecond(ticks: List<Long>): List<Double> {
+        val rate = 48_000.0
+        val bufferFrames = 3848
+        val filter = RefreshRateFilter()
+        val average = RefreshAverage()
+        val reserve = AudioReserve()
+        var period = 0.0
+        var audioPeriod = 0.0
+        var lock = 0
+        var perFrame = 0
+        var banked = 0
+        var tickAt = 0.0
+        var next = 0
+        var now = 0.0
+        var queued = bufferFrames / 2.0
+        var catchUps = 0
+        val starts = ArrayList<Double>()
+        fun takeTick() {   // EmulatorEngine.onVsync
+            val d = ticks[next++]
+            tickAt += d
+            period = filter.tick(d)
+            audioPeriod = average.tick(d, period)
+            if (banked < if (perFrame == 0) 1 else 2 * perFrame) banked++
+        }
+        fun passTo(t: Double) {
+            while (next < ticks.size && tickAt + ticks[next] <= t) takeTick()
+            queued = (queued - (t - now) / 1e9 * rate).coerceAtLeast(0.0)
+            now = t
+        }
+        while (next < ticks.size) {
+            starts += now
+            lock = EmulatorEngine.vsyncLock(if (period > 0.0) 1e9 / period else 0.0, lock)
+            val vsync = lock > 0
+            if (vsync && perFrame == 0) banked = 0
+            perFrame = lock
+            passTo(now + 3e6)
+            val refresh = (audioPeriod.takeIf { it > 0.0 } ?: period) * perFrame
+            val made = if (vsync) rate * refresh / 1e9 * (1.0 + 0.005 * (1.0 - 2.0 * queued / bufferFrames)) else rate / GBA_FPS_HZ
+            queued = minOf(bufferFrames.toDouble(), queued + made)
+            val refill = reserve.after(queued.toInt(), bufferFrames, vsync)
+            if (!vsync) {
+                if (refill && catchUps < 2) { catchUps++; continue }
+                catchUps = 0
+                passTo(maxOf(now, starts.last() + 1e9 / GBA_FPS_HZ))
+                continue
+            }
+            val pace = if (refill) VsyncPace.CATCH_UP else vsyncPace(queued.toInt(), bufferFrames)
+            if (pace == VsyncPace.CATCH_UP && catchUps < 2) {
+                catchUps++
+                if (banked >= perFrame) banked -= perFrame
+                continue
+            }
+            catchUps = 0
+            if (pace == VsyncPace.HOLD) banked = 0
+            while (banked < perFrame && next < ticks.size) passTo(tickAt + ticks[next])
+            banked = (banked - perFrame).coerceAtLeast(0)
+            if (pace == VsyncPace.HOLD) passTo(now + holdNanos((now - starts.last()).toLong()))
+        }
+        // From 3 s in: the first ticks only find the rate.
+        return (6 until (now / 5e8).toInt() - 4).map { w -> starts.count { it >= w * 5e8 && it < w * 5e8 + 2e9 } / 2.0 }
+    }
+
+    private companion object {
+        const val GBA_FPS_HZ = 16_777_216.0 / 280_896.0
+    }
 }

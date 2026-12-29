@@ -233,9 +233,18 @@ private inline val ambrosia get() = activeGame == GameKind.AMBROSIA
 // builds lay their own types, moves and item names over it ([Gen2Config.polishedFaithful]). Checked before [crystal].
 private inline val polished get() = activeGame == GameKind.POLISHED_CRYSTAL
 private inline val faithful get() = activeGen2.polishedFaithful
+private inline val polishedV330 get() = activeGen2.polishedV330
 private val speciesTypeDataPolishedCrystalFaithful by lazy { speciesTypeDataPolishedCrystal + speciesTypeDataPolishedCrystalFaithfulChanges }
 private val moveDataPolishedCrystalFaithful by lazy { moveDataPolishedCrystal + moveDataPolishedCrystalFaithfulChanges }
 private val itemNamesPolishedCrystalFaithful by lazy { itemNamesPolishedCrystal + itemNamesPolishedCrystalFaithfulChanges }
+// 3.3.0's changes over 3.2.x's normal build ([Gen2Config.polishedV330]; its species' names, types and chart are 3.2.x's).
+private val speciesTypeDataPolishedCrystalV330 by lazy { speciesTypeDataPolishedCrystal + speciesTypeDataPolishedCrystalV330Changes }
+private val speciesTypeDataPolishedCrystalV330Faithful by lazy { speciesTypeDataPolishedCrystal + speciesTypeDataPolishedCrystalV330FaithfulChanges }
+private val moveDataPolishedCrystalV330 by lazy { moveDataPolishedCrystal + moveDataPolishedCrystalV330Changes }
+private val moveDataPolishedCrystalV330Faithful by lazy { moveDataPolishedCrystal + moveDataPolishedCrystalV330FaithfulChanges }
+private val itemNamesPolishedCrystalV330 by lazy { itemNamesPolishedCrystal + itemNamesPolishedCrystalV330Changes }
+private val itemNamesPolishedCrystalV330Faithful by lazy { itemNamesPolishedCrystal + itemNamesPolishedCrystalV330FaithfulChanges }
+private val mapSecDataPolishedCrystalV330 by lazy { mapSecDataPolishedCrystal + mapSecDataPolishedCrystalV330Changes }
 // Pokémon Platinum (Nintendo DS, melonDS): Gen 4's own tables from pret/pokeplatinum (gen_gen4_tables.py), by National
 // Dex number; Gen 3's type ids and chart (Gen 4 kept them: the generator checks).
 private inline val platinum get() = activeGame == GameKind.PLATINUM
@@ -694,6 +703,7 @@ private val activeMoveDataBase: Map<Int, MoveInfo> get() = localText?.moveData ?
     yellowLegacy -> moveDataYellowLegacy
     redBlue && gen1Shin -> moveDataShinRed
     yellow -> moveDataYellow
+    polished && polishedV330 -> if (faithful) moveDataPolishedCrystalV330Faithful else moveDataPolishedCrystalV330
     polished -> if (faithful) moveDataPolishedCrystalFaithful else moveDataPolishedCrystal
     prism -> moveDataPrism
     ambrosia -> moveDataAmbrosia
@@ -751,6 +761,7 @@ private val activeItemNamesBase: Map<Int, String> get() = localText?.items ?: wh
     brown -> if (brownV601) itemNamesBrownV601 else itemNamesBrown
     redBlue && gen1Shin -> itemNamesShinRed
     yellow -> itemNamesYellow
+    polished && polishedV330 -> if (faithful) itemNamesPolishedCrystalV330Faithful else itemNamesPolishedCrystalV330
     polished -> if (faithful) itemNamesPolishedCrystalFaithful else itemNamesPolishedCrystal
     prism -> itemNamesPrism
     ambrosia -> itemNamesAmbrosia
@@ -814,6 +825,7 @@ private val activeSpeciesTypeDataBase: Map<Int, SpeciesTypes> get() = when {
     pureRgb -> speciesTypeDataPureRgb
     brown -> speciesTypeDataBrown
     yellow -> speciesTypeDataYellow
+    polished && polishedV330 -> if (faithful) speciesTypeDataPolishedCrystalV330Faithful else speciesTypeDataPolishedCrystalV330
     polished -> if (faithful) speciesTypeDataPolishedCrystalFaithful else speciesTypeDataPolishedCrystal
     prism -> speciesTypeDataPrism
     ambrosia -> speciesTypeDataAmbrosia
@@ -979,7 +991,7 @@ private val activeMapSecDataBase: Map<Int, MapSecInfo> get() = localText?.mapSec
     pureRgb -> mapSecDataPureRgb
     brown -> if (brownV601) mapSecDataBrownV601 else mapSecDataBrown
     yellow -> mapSecDataYellow
-    polished -> mapSecDataPolishedCrystal
+    polished -> if (polishedV330) mapSecDataPolishedCrystalV330 else mapSecDataPolishedCrystal
     prism -> mapSecDataPrism
     ambrosia -> mapSecDataAmbrosia
     crystalClear -> mapSecDataCrystalClear

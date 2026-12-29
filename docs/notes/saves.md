@@ -34,6 +34,15 @@ TURN, BOSS RETRY). Not through `RETRO_MEMORY_SAVE_RAM`: with LINK PLAY's pair fi
 no SAVE_RAM, and until 2026-12-27 a state load there wrote every linked player's old save over the newer file. Anything new that
 loads a state goes through `retro_unserialize`, never `mgba_retro_unserialize`. `libretro/test/state_save_test.c` (its own made-up
 game, one to four players, run by `scripts/ci/libretro.sh`). A linked netplay rollback is left to armGBA.
+
+**SoulGold checks the chip for the save it loaded before it saves** (2026-12-28, a Steam Deck report: "Please exchange the backup
+memory"). With the newer save kept, a state from two or more in-game saves back names one that is gone, and the game then refuses every
+save, in each later session too, as RESUME carries that RAM on. `pd_save_note_refresh` (`3ds/core/pd_save_note.c`, called by
+`unserialize_keeping_saves` and `pd_armgba_load_state`) writes the chip's newest save into the game's own record after a load: the
+configs' `saveCounter`, and 1.2.1's `loadedSave` too. It leaves a state made mid-save alone (the game goes on writing by that counter),
+told from the save memory the state itself holds, so it runs before the kept save goes back. A new SoulGold version needs both addresses.
+Not covered: 1.1.4 / 1.2 with no save on the chip, LINK PLAY, a core whose states hold no save. Android's manual loads bring the
+state's own save back, so the two agree there. `make -C 3ds test-save-note`.
 **GBA SLOT** (library menu of Diamond to SoulSilver, `Prefs.romGbaSlot`, NEW tag): the DS game writes the GBA game's save itself when it
 migrates, but never the file. The core gets the 128 KB chip at the start and hands it back once (`pk_nds_slot2_save`) when nothing wrote
 it for 60 frames **and** the DS save is on the disk: a stop in between leaves the six in both games, never in neither. `GbaSlotSave`
@@ -159,6 +168,12 @@ edited copy loaded over it. A throw in that work refuses the boot (`N3dsSaves.NO
 boots formatted away. So does an edited copy that couldn't be brought in: played on without it, the game's newer save went
 over the edit at the close, with no backup of it. And the game thread checks `retired` after it and after the bind: `stop` gives up waiting after 5 s and
 would leave a core booting with nobody in charge.
+
+**A 3DS game's resume state is asked for with the game already paused** (`pauseGame`: `setPaused`, then `saveResume`; `endN3ds` after it).
+Azahar can't take a state while the game's own file or network work runs, and that work only ends as the run loop runs. Until 1.7.3 beta 4 a
+paused game skipped the state at once, and the one before it stayed: its save digest still matched, so the game opened far back without a
+word. Now a paused game runs on for that work, up to `ASYNC_WAITS` passes (`settlePaused` in `pk_n3ds_jni.cpp`), with stand-in surfaces for
+any that went away, since a frame that meets a dead surface never ends. A state still not written says so in the log ("resume state not written").
 
 **A DS form's stats in the editor** (`Gen4GameData.stats` / `Gen5GameData.stats`, 2026-12-22): a party Pokemon's stats are worked out
 from its form's own base stats (`formSpecies` + `formPersonal`, the game's GetMonBaseStat_HandleAlternateForm), falling back to the
@@ -316,7 +331,9 @@ Xbox can't paste (its clipboard answers later). The names shown differ in letter
 `linux/n3ds/save_cart.cpp` (the names, stats and moves out of the cart), all behind `PD_N3DS_SAVES`, which Linux, Windows and the Mac set and
 the Switch doesn't. A change to one side goes in the other.
 The game menu's IMPORT SAVE takes only a save that reads as that 3DS game's (every one is called `main`), and RESTORE BACKUP looks in the 3DS
-folders under `pokedaisy-backups/3DS` (`backups_of` in `linux/library.c`, the save tools' backups too). `pd_win_compat.h` is forced on Windows' C files
+folders under `pokedaisy-backups/3DS` (`backups_of` in `linux/library.c`, the save tools' backups too). The console's two all-zero ids are "0" there (`linux/n3ds_backups.h`):
+spelled out, a backup's path passed Windows' 260 characters in a Downloads folder and no 3DS game that had saved opened again (1.7.2.4). A backup's
+path must stay shorter than its save's own; `pd_n3ds_backups_tidy` moves the older ones in. `pd_win_compat.h` is forced on Windows' C files
 alone, it isn't C++; and a cart is up to 4 GB, so a place in it is never a `long` (32 bits on Windows).
 
 - **Compare the two after any change**: `N3DS_SAVE_DUMP=<folder>` on `N3dsSaveDumpTest` writes what Android reads and what a long run of

@@ -350,7 +350,7 @@ manual = [
 name = "Ambrosia"
 system = "GBC"
 manual = [
-  "Pokémon Ambrosia: versions 3.2.0, 3.2.1 and 3.2.2, built on Crystal with 253 Pokémon of its own choosing, drawn in the game's own look, with its own Pokédex, moves, items, types and maps, and its walking Pokémon as the party's icons. Its release is an IPS patch for your Crystal (the USA release or revision 1), which `PATCH A ROM` doesn't read: patch it with another tool first. Start a new game: a save from the original Crystal doesn't load correctly in it. A 3.2.0 save keeps working when you move to 3.2.1.",
+  "Pokémon Ambrosia: versions 3.2.0, 3.2.1 and 3.2.2 (both files released under that number), built on Crystal with 253 Pokémon of its own choosing, drawn in the game's own look, with its own Pokédex, moves, items, types and maps, and its walking Pokémon as the party's icons. Its release is an IPS patch for your Crystal (the USA release or revision 1), which `PATCH A ROM` doesn't read: patch it with another tool first. Start a new game: a save from the original Crystal doesn't load correctly in it. A 3.2.0 save keeps working when you move to 3.2.1.",
 ]
 
   [[game.tabs]]
@@ -407,16 +407,16 @@ manual = [
 name = "Polished Crystal"
 system = "GBC"
 manual = [
-  "Polished Crystal: versions 3.2.0 to 3.2.3, each in its normal and its faithful build (and their debug builds), drawn in the game's own look, with its own Pokédex. The faithful builds keep the original types and moves, and the companion shows them that way.",
+  "Polished Crystal: versions 3.2.0 to 3.2.3 and 3.3.0, each in its normal and its faithful build (and their debug builds), drawn in the game's own look, with its own Pokédex. The faithful builds keep the original types and moves, and the companion shows them that way. Version 3.3.0 does not open a save from 3.2 as it is: update the save with the hack's own save patcher first.",
 ]
 
   [[game.tabs]]
-  versions = "3.2.0-3.2.3 (16 builds)"
+  versions = "3.2.0-3.3.0 (20 builds)"
   yes = ["Party", "Bag", "Map", "Dex", "Guide"]
   part = ["Battle"]
 
   [[game.features]]
-  versions = "3.2.0 - 3.2.3 (16 builds)"
+  versions = "3.2.0 - 3.3.0 (20 builds)"
   yes = ["Battle buttons", "One-press picks 1", "POKéMON switch 8", "Reusable TMs 16"]
   part = ["EXPAND 12"]
   no = ["Field items", "FLY", "Trainer card", "Shiny odds", "TMs from the bag", "FLASH", "Area map 36", "Wild pin"]

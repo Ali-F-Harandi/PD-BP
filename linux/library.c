@@ -11,6 +11,7 @@
 #include "shared_save.h"
 #include "pc_json.h"
 #include "screenscraper.h"
+#include "secret_file.h"
 #include "usrcheat.h"
 
 // Names and paths are cut to their buffers on purpose.
@@ -29,6 +30,7 @@
 #endif
 #ifdef _WIN32
 #include <windows.h>
+#include <shlobj.h> // SHChangeNotify
 #endif
 #ifdef PD_CURL
 #include <spawn.h>
@@ -48,6 +50,7 @@
 #include "licenses.h"
 #include "pd_bps.h"
 #include "pd_ds_save.h"
+#include "n3ds_backups.h"
 #include "pd_fs.h"
 #include "pd_gba_slot.h"
 #include "pd_games.h"
@@ -276,6 +279,7 @@ static void job_at(int done, int total) {
 }
 static void say(const char *text);
 static void say_for(const char *text, unsigned ms);
+static void opens_follow(void); // OPEN GAME FILES
 static void relist(void);
 static void dark_follow(int dark);
 extern char *pd_kit_file_toml(const char *path, size_t *len, char *why); // kit_files.c
@@ -1002,7 +1006,7 @@ static bool save_unchanged(const char *path) {
 static int newest_backup_first(const void *a, const void *b) { return -strcmp(*(char *const *)a, *(char *const *)b); }
 
 /* The folder [save]'s backups are in: SAVES/pokedaisy-backups. A 3DS game's save is a "main" in a folder of its game's, so its
- * copies go where the host's do (main.c's n3ds_saves_backup), the same folders under 3DS. The length of the first part, 0 = too long. */
+ * copies go where the host's do (main.c's n3ds_saves_backup, n3ds_backups.h), under 3DS. The length of the first part, 0 = too long. */
 static size_t backups_of(const char *save, char *dir, size_t size) {
   const int root = snprintf(dir, size, "%s/pokedaisy-backups", savesDir);
   if (root < 0 || (size_t)root >= size)
@@ -1010,7 +1014,12 @@ static size_t backups_of(const char *save, char *dir, size_t size) {
   char sd[PATH_MAX + 32];
   const size_t sdLen = (size_t)snprintf(sd, sizeof sd, "%s/Azahar/sdmc/Nintendo 3DS/", savesDir);
   if (!strncmp(save, sd, sdLen)) {
-    if ((size_t)snprintf(dir + root, size - root, "/3DS/%s", save + sdLen) >= size - root)
+    const int in = snprintf(dir + root, size - root, "/3DS");
+    if (in < 0 || (size_t)in + 1 >= size - root)
+      return 0;
+    pd_n3ds_backups_tidy(dir);
+    dir[root + in] = '/';
+    if (!pd_n3ds_backup_path(save + sdLen, dir + root + in + 1, size - root - (size_t)in - 1))
       return 0;
     *strrchr(dir, '/') = 0;
   }
@@ -3818,7 +3827,7 @@ static enum net sgdb_fetch(struct game *g) {
 }
 
 /* ---- ScreenScraper (screenscraper.h): a game's facts and its box art, with the player's own account (DATA/
- * screenscraper.txt, readable by them alone; never in a settings file or a bug report). Kept in DATA/media/: <file>.txt, or a
+ * screenscraper.txt, its password not readable there: secret_file.h; never in a settings file or a bug report). Kept in DATA/media/: <file>.txt, or a
  * "not known" one asked again after a week, and <file>.png. ---- */
 
 static char ssUser[96], ssPassword[96];
@@ -3836,34 +3845,16 @@ static void media_path(const struct game *g, const char *ext, char *out, size_t 
 static void ss_login_file(char *out, size_t len) { snprintf(out, len, "%s/screenscraper.txt", dataDir); }
 static void ss_login_load(void) {
   char path[PATH_MAX + 32];
+  bool plain = false;
   ssUser[0] = ssPassword[0] = 0;
   ss_login_file(path, sizeof path);
-  FILE *f = ss_built() ? fopen(path, "r") : NULL;
-  if (!f)
-    return;
-  if (fgets(ssUser, sizeof ssUser, f) && fgets(ssPassword, sizeof ssPassword, f))
-    ssPassword[strcspn(ssPassword, "\r\n")] = 0;
-  ssUser[strcspn(ssUser, "\r\n")] = 0;
-  if (!ssPassword[0])
-    ssUser[0] = 0;
-  fclose(f);
+  if (ss_built() && secret_file_load(path, "screenscraper", ssUser, sizeof ssUser, ssPassword, sizeof ssPassword, &plain) && plain)
+    secret_file_save(path, "screenscraper", ssUser, ssPassword); // 1.7.3 beta 3 and older kept it as typed
 }
 static bool ss_login_save(void) {
   char path[PATH_MAX + 32];
   ss_login_file(path, sizeof path);
-  remove(path);
-  if (!ssUser[0])
-    return true;
-#ifdef _WIN32
-  FILE *f = fopen(path, "w");
-#else
-  const int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0600);
-  FILE *f = fd >= 0 ? fdopen(fd, "w") : NULL;
-#endif
-  if (!f)
-    return false;
-  fprintf(f, "%s\n%s\n", ssUser, ssPassword);
-  return !fclose(f);
+  return secret_file_save(path, "screenscraper", ssUser, ssPassword);
 }
 
 /* One request, its address (which carries both logins) in curl's private config: the body, and the HTTP code. [file]
@@ -4425,6 +4416,7 @@ void library_open(char *const *paths, int count, const char *data, const char *s
     update_look(false);
   }
 #endif
+  opens_follow();
   run_job("Looking at your games...", open_games, NULL);
   // A new install (no library.txt yet) opens on the first-time setup; POCKET_NO_SETUP: the host tests' scripted keys.
   FILE *had = fopen(stateFile, "r");
@@ -4781,8 +4773,10 @@ static void step_view(int dir) {
 enum { SET_CUSTOMIZE, SET_VIEW, SET_THEME, SET_IN_GAME, SET_DARK, SET_FONT, SET_FONT_SIZE, SET_APP_BG, SET_COMPANION_BG, SET_ASPECT, SET_OWN };
 static int host_rows(void) { return host ? host->settings : 0; }
 // The list's own rows after the host's, the ones this build has.
-enum { OWN_FF_MUSIC, OWN_COLORS, OWN_HIDDEN, OWN_SS, OWN_LANGUAGE, OWN_STEAM, OWN_FILE, OWN_SETUP, OWN_CRASH, OWN_BUG, OWN_VERSION, OWN_BETAS, OWN_LICENSES, OWN_COUNT };
+enum { OWN_FF_MUSIC, OWN_COLORS, OWN_HIDDEN, OWN_SS, OWN_LANGUAGE, OWN_OPENS, OWN_STEAM, OWN_FILE, OWN_SETUP, OWN_CRASH, OWN_BUG, OWN_VERSION, OWN_BETAS, OWN_LICENSES, OWN_COUNT };
 static bool steam_there(void);
+static bool opens_there(void), opens_on(void);
+static void opens_set(bool on);
 static void steam_shortcut_add(const struct game *g);
 static bool own_shown(int own) {
 #ifndef PD_UPDATES
@@ -4793,7 +4787,7 @@ static bool own_shown(int own) {
   if (own == OWN_FF_MUSIC)
     return false;
 #endif
-  return own == OWN_SS ? ss_built() : own == OWN_STEAM ? steam_there() : own == OWN_CRASH || own == OWN_BUG ? pd_bug_available() : true;
+  return own == OWN_SS ? ss_built() : own == OWN_STEAM ? steam_there() : own == OWN_OPENS ? opens_there() : own == OWN_CRASH || own == OWN_BUG ? pd_bug_available() : true;
 }
 static int settings_rows(void) {
   int n = SET_OWN + host_rows();
@@ -4985,6 +4979,9 @@ static void setting_label_of(int row, char *label, int llen, char *value, int vl
     char name[48];
     snprintf(label, (size_t)llen, "LANGUAGE");
     snprintf(value, (size_t)vlen, "%s", pd_lang_label(settings.language, name, sizeof name));
+  } else if (own == OWN_OPENS) {
+    snprintf(label, (size_t)llen, "OPEN GAME FILES");
+    snprintf(value, (size_t)vlen, "%s", opens_on() ? "ON" : "OFF");
   } else if (own == OWN_STEAM) {
     snprintf(label, (size_t)llen, "ADD TO STEAM");
     snprintf(value, (size_t)vlen, "PokeDaisy");
@@ -5092,6 +5089,8 @@ static void setting_step_of(int row, int dir) {
   } else if (own == OWN_CRASH) {
     crashReports = (crashReports + (dir < 0 ? 2 : 1)) % 3;
     state_save();
+  } else if (own == OWN_OPENS) {
+    opens_set(!opens_on());
   } else if (own == OWN_STEAM && dir > 0) {
     steam_shortcut_add(NULL);
   } else if (own == OWN_FILE) {
@@ -7094,6 +7093,8 @@ static void exec_quote(FILE *f, const char *s) {
     else {
       if (*s == '"' || *s == '`' || *s == '$')
         fputs("\\\\", f);
+      if (*s == '%') // else it's one of the spec's field codes
+        fputc('%', f);
       fputc(*s, f);
     }
   }
@@ -7135,6 +7136,190 @@ static void desktop_entry(const struct game *g) {
   fclose(f);
   say("Added to your desktop's app menu");
 }
+
+/* ---- OPEN GAME FILES (Windows and a Linux desktop; a Mac reads the app's Info.plist): the file manager offers PokeDaisy
+ * for game files, with --open. It's one of the programs offered, never put before one the player picked. The entry names
+ * this program and its data folder, so a start from another folder writes it again (opens_follow). ---- */
+#if defined(PD_SWITCH) || defined(PD_UWP)
+static bool opens_there(void) { return false; }
+static bool opens_on(void) { return false; }
+static void opens_set(bool on) { (void)on; }
+static void opens_follow(void) {}
+#elif defined(_WIN32)
+#define OPENS_ID "PokeDaisy.Game"
+#define OPENS_KEY "Software\\Classes\\" OPENS_ID
+static const char *const OPENS_EXT[] = {".gba", ".gb", ".gbc", ".nds", ".3ds", ".cci", ".cxi"};
+static bool opens_there(void) { return exePath[0]; }
+static bool reg_put(const char *key, const char *name, const char *value) {
+  return RegSetKeyValueA(HKEY_CURRENT_USER, key, name, REG_SZ, value, (DWORD)strlen(value) + 1) == ERROR_SUCCESS;
+}
+static bool reg_is(HKEY root, const char *key, const char *value) { // value NULL: nothing there
+  char now[PATH_MAX * 2] = "";
+  DWORD len = sizeof now;
+  const bool there = RegGetValueA(root, key, NULL, RRF_RT_REG_SZ, NULL, now, &len) == ERROR_SUCCESS && now[0];
+  return value ? there && !strcmp(now, value) : !there;
+}
+static void opens_line(char *out, size_t len) {
+  char exe[PATH_MAX];
+  snprintf(exe, sizeof exe, "%s", exePath);
+  for (char *c = exe; *c; c++)
+    if (*c == '/')
+      *c = '\\';
+  snprintf(out, len, "\"%s\" --data \"%s\" --open \"%%1\"", exe, exeData);
+}
+static int opensOn = -1;
+static bool opens_on(void) {
+  if (opensOn < 0)
+    opensOn = !reg_is(HKEY_CURRENT_USER, OPENS_KEY "\\shell\\open\\command", NULL);
+  return opensOn;
+}
+static bool opens_write(void) {
+  char line[PATH_MAX * 2 + 40], icon[PATH_MAX + 8];
+  opens_line(line, sizeof line);
+  snprintf(icon, sizeof icon, "%s,0", exePath);
+  bool ok = reg_put(OPENS_KEY, NULL, "Pokemon game") && reg_put(OPENS_KEY "\\DefaultIcon", NULL, icon) &&
+            reg_put(OPENS_KEY "\\Application", "ApplicationName", "PokeDaisy");
+  for (size_t i = 0; ok && i < sizeof OPENS_EXT / sizeof *OPENS_EXT; i++) {
+    char key[96];
+    snprintf(key, sizeof key, "Software\\Classes\\%s\\OpenWithProgids", OPENS_EXT[i]);
+    ok = reg_put(key, OPENS_ID, "");
+    snprintf(key, sizeof key, "Software\\Classes\\%s", OPENS_EXT[i]);
+    if (ok && reg_is(HKEY_CLASSES_ROOT, OPENS_EXT[i], NULL)) // nobody's yet
+      ok = reg_put(key, NULL, OPENS_ID);
+  }
+  return ok && reg_put(OPENS_KEY "\\shell\\open\\command", NULL, line); // last: it's what says it's on
+}
+static void opens_set(bool on) {
+  bool ok = true;
+  if (on)
+    ok = opens_write();
+  if (!on || !ok) {
+    for (size_t i = 0; i < sizeof OPENS_EXT / sizeof *OPENS_EXT; i++) {
+      char key[96];
+      snprintf(key, sizeof key, "Software\\Classes\\%s\\OpenWithProgids", OPENS_EXT[i]);
+      RegDeleteKeyValueA(HKEY_CURRENT_USER, key, OPENS_ID);
+      snprintf(key, sizeof key, "Software\\Classes\\%s", OPENS_EXT[i]);
+      if (reg_is(HKEY_CURRENT_USER, key, OPENS_ID)) // ours alone: another program's stays
+        RegDeleteKeyValueA(HKEY_CURRENT_USER, key, NULL);
+    }
+    RegDeleteTreeA(HKEY_CURRENT_USER, OPENS_KEY);
+  }
+  SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, NULL, NULL);
+  opensOn = -1;
+  say_for(!ok ? "Couldn't be set up on this computer" : on ? "Open a game file from its folder to play it here"
+                                                          : "PokeDaisy no longer opens game files", 4000);
+}
+static void opens_follow(void) {
+  char line[PATH_MAX * 2 + 40];
+  opens_line(line, sizeof line);
+  if (opens_there() && opens_on() && !reg_is(HKEY_CURRENT_USER, OPENS_KEY "\\shell\\open\\command", line))
+    opens_write();
+}
+#else
+static bool opens_there(void) {
+#ifdef __APPLE__
+  return false;
+#else
+  return desktop_entries();
+#endif
+}
+static void opens_file(char *dir, size_t dirLen, char *file, size_t len) {
+  const char *data = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
+  if (data && *data)
+    snprintf(dir, dirLen, "%s/applications", data);
+  else
+    snprintf(dir, dirLen, "%s/.local/share/applications", home ? home : "");
+  snprintf(file, len, "%s/pokedaisy-files.desktop", dir); // a game's own entry always ends in its file's type
+}
+static int opensOn = -1;
+static bool opens_on(void) {
+  if (opensOn < 0) {
+    char dir[PATH_MAX], file[PATH_MAX + 40];
+    opens_file(dir, sizeof dir, file, sizeof file);
+    opensOn = !access(file, F_OK);
+  }
+  return opensOn;
+}
+/* The desktop's list of who opens what (mimeinfo.cache); a desktop without the program reads the entries itself. */
+static void opens_tell(char *dir) {
+  char *const args[] = {(char *)"update-desktop-database", (char *)"-q", dir, NULL};
+  posix_spawn_file_actions_t fa;
+  posix_spawn_file_actions_init(&fa);
+  posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+  posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+  pid_t pid = 0;
+  if (!posix_spawnp(&pid, args[0], &fa, NULL, args, environ))
+    waitpid(pid, NULL, 0);
+  posix_spawn_file_actions_destroy(&fa);
+}
+static bool opens_write(void) {
+  char dir[PATH_MAX], file[PATH_MAX + 40], tmp[PATH_MAX + 48];
+  opens_file(dir, sizeof dir, file, sizeof file);
+  pd_mkdir(dir);
+  snprintf(tmp, sizeof tmp, "%s.tmp", file);
+  FILE *f = fopen(tmp, "w");
+  if (!f)
+    return false;
+  fputs("[Desktop Entry]\nType=Application\nName=PokeDaisy\nExec=", f);
+  exec_quote(f, exePath);
+  fputs(" --data ", f);
+  exec_quote(f, exeData);
+  // The types shared-mime-info gives .gba, .gb, .gbc, .nds, .3ds and .cci.
+  fputs(" --open %f\nTerminal=false\nCategories=Game;\nMimeType=application/x-gba-rom;application/x-gameboy-rom;"
+        "application/x-gameboy-color-rom;application/x-nintendo-ds-rom;application/x-nintendo-3ds-rom;\n", f);
+  char icon[PATH_MAX + 16];
+  snprintf(icon, sizeof icon, "%s", exePath);
+  char *slash = strrchr(icon, '/');
+  if (slash) {
+    snprintf(slash + 1, sizeof icon - (size_t)(slash + 1 - icon), "icon.png"); // the downloads keep it beside the program
+    if (is_png(icon))
+      fprintf(f, "Icon=%s\n", icon);
+  }
+  bool ok = !ferror(f);
+  ok = !fclose(f) && ok && !rename(tmp, file);
+  if (!ok)
+    unlink(tmp);
+  else
+    opens_tell(dir);
+  return ok;
+}
+static void opens_set(bool on) {
+  char dir[PATH_MAX], file[PATH_MAX + 40];
+  opens_file(dir, sizeof dir, file, sizeof file);
+  bool ok = on ? opens_write() : !unlink(file);
+  if (!on)
+    opens_tell(dir);
+  opensOn = -1;
+  say_for(!ok ? "Couldn't be set up on this computer" : on ? "Open a game file from its folder to play it here"
+                                                          : "PokeDaisy no longer opens game files", 4000);
+}
+static void opens_follow(void) {
+  static bool done; // once a run
+  if (done || !opens_there() || !opens_on())
+    return;
+  done = true;
+  char dir[PATH_MAX], file[PATH_MAX + 40], line[PATH_MAX * 2 + 64], *want = NULL;
+  size_t wantLen = 0;
+  opens_file(dir, sizeof dir, file, sizeof file);
+  FILE *w = open_memstream(&want, &wantLen);
+  if (!w)
+    return;
+  fputs("Exec=", w);
+  exec_quote(w, exePath);
+  fputs(" --data ", w);
+  exec_quote(w, exeData);
+  fclose(w);
+  bool same = false;
+  FILE *f = fopen(file, "r");
+  while (f && fgets(line, sizeof line, f))
+    same |= want && !strncmp(line, want, wantLen);
+  if (f)
+    fclose(f);
+  free(want);
+  if (!same)
+    opens_write();
+}
+#endif
 
 static char infoSave[PATH_MAX * 2];
 static struct ss_info infoMedia; // ScreenScraper's facts, when it knows the game
@@ -8110,6 +8295,7 @@ const char *library_picked(void) {
   return p;
 }
 
+bool library_tool_open(void) { return toolNow != TOOL_NONE; }
 bool library_quit(void) { return quit; }
 
 const char *library_status_name(const char *path) {
@@ -9357,8 +9543,9 @@ static void draw_info(struct pd_canvas *c, const struct game *g) {
     *slash = 0;
   static const char *const CONSOLES[] = {"GB", "GBC", "GBA", "DS", "GC", "3DS"}; // by enum console
   const struct ss_info *m = &infoMedia;
+  const bool hashed = g->console != C_DS && g->console != C_3DS; // work_pass never reads those: no row, not "..." for good
   const char *const all[][2] = {{"FILE", g->file}, {"FOLDER", folder}, {"SIZE", size}, {"CONSOLE", CONSOLES[g->console]},
-                                {"SHA-1", g->sha1Known ? g->sha1 : "..."}, {"SAVE", infoSave[0] ? infoSave : pd_tr("none yet")},
+                                {"SHA-1", g->sha1Known ? g->sha1 : hashed ? "..." : ""}, {"SAVE", infoSave[0] ? infoSave : pd_tr("none yet")},
                                 {"RELEASED", m->released}, {"DEVELOPER", m->developer}, {"PUBLISHER", m->publisher},
                                 {"GENRE", m->genre}, {"PLAYERS", m->players}};
   const char *labels[11], *values[11];

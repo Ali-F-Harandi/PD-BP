@@ -349,6 +349,10 @@ class FakeSettings(showHintsInitially: Boolean = true, initialTabs: List<String>
     override val mirageIsland get() = mirageOn
     override fun setMirageIsland(on: Boolean) { mirageOn = on }
     override val mirageIslandSupported get() = true
+    private var textClickOn = true
+    override val textClick get() = textClickOn
+    override fun setTextClick(on: Boolean) { textClickOn = on }
+    override val textClickSupported get() = true
     private var nicknamesOff = false
     override val skipNicknames get() = nicknamesOff
     override fun setSkipNicknames(on: Boolean) { nicknamesOff = on }
@@ -3738,6 +3742,10 @@ fun main(args: Array<String>) {
         Shot("$g-settings-ffspeed", bw, bh, bd, companion("SETTINGS")) { onNodeWithText("FF SPEED").performClick() },
         // SOUND: GAME VOLUME's slider (70%), then moved to 35% through its semantics (what a drag or LEFT / RIGHT call).
         Shot("$g-settings-sound", bw, bh, bd, companion("SETTINGS")) { onNodeWithText("AUDIO EFFECTS").performScrollTo() },
+        // TEXT CLICK, turned off.
+        Shot("$g-settings-textclick", bw, bh, bd, companion("SETTINGS")) {
+            onNodeWithText("TEXT CLICK", ignoreCase = true).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        },
         Shot("$g-settings-volume", bw, bh, bd, companion("SETTINGS")) {
             onNodeWithText("MUTE GAME").performScrollTo()
             onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))

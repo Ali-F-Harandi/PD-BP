@@ -82,6 +82,8 @@ internal fun MonStatsSection(
     /** The individual's ability and what it does (null when the game's text isn't read), when the summary read the data
      * for it; null = no row. */
     ability: Pair<String, String?>? = null,
+    /** SoulGold's innates under it, with what each does; empty = none (every other game). */
+    innates: List<InnateLine> = emptyList(),
 ) {
     val u = m.u
     // A table sized to its lines: the game font at its own size, not set larger (Gen 1's 9/7 crushed the DV bars), like battle INFO.
@@ -123,7 +125,12 @@ internal fun MonStatsSection(
             ev = { if (!kind.statExp) GbaText("${stats.evs.sum()}", optionLook.value, optionLook.valueShadow, small) },
         ))
     }
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(u * 4)) {
+    val scroll = rememberScrollState()
+    // The innates and their words outgrow the page: the D-pad scrolls it then.
+    Column(
+        (if (innates.isEmpty()) modifier else modifier.dpadScroll(scroll, androidx.compose.ui.graphics.RectangleShape, small.lineHeight * 3)).verticalScroll(scroll),
+        verticalArrangement = Arrangement.spacedBy(u * 4),
+    ) {
         StatTable(rows, gap = u * 4)
         val hiddenPower = hasHiddenPower(stats)
         if (stats.nature != NO_NATURE || ability != null || hiddenPower) Separator(m, Modifier.fillMaxWidth())
@@ -150,11 +157,31 @@ internal fun MonStatsSection(
                     { GbaText(a.first, optionLook.value, optionLook.valueShadow, small, Modifier.shrinkToFit()) },
                 ))
             }
+            innates.forEachIndexed { i, line ->
+                add(listOf(
+                    { GbaText(if (i == 0) tr("INNATE|ability") else "", optionLook.label, optionLook.labelShadow, small) },
+                    {
+                        if (line.works) GbaText(line.text, optionLook.value, optionLook.valueShadow, small, Modifier.shrinkToFit())
+                        else Muted(line.text, small, Modifier.shrinkToFit())
+                    },
+                ))
+            }
         }
         if (info.isNotEmpty()) CellTable(info, flex = 1, endAligned = emptySet(), header = false, gap = u * 4)
         // What the ability does, the game's own words under the table.
-        ability?.second?.let { GbaText(it, optionLook.label, optionLook.labelShadow, small, maxLines = 3) }
+        ability?.second?.let { GbaText(if (innates.isEmpty()) it else "${ability.first}: $it", optionLook.label, optionLook.labelShadow, small, maxLines = 3) }
+        for (line in innates) line.about?.let { GbaText("${line.name}: $it", optionLook.label, optionLook.labelShadow, small, maxLines = 3) }
     }
+}
+
+/** One innate as a row prints it: [text] is its name, with the level it comes in at (or OFF) while it doesn't work. */
+internal data class InnateLine(val id: Int, val name: String, val text: String, val works: Boolean, val about: String? = null)
+
+internal fun innateLine(i: com.pokedaisy.app.companion.data.Innate, monLevel: Int, mode: com.pokedaisy.app.companion.data.InnateMode?): InnateLine {
+    val works = i.works(monLevel, mode)
+    val name = i.shown()
+    val why = if (mode == com.pokedaisy.app.companion.data.InnateMode.OFF) tr("OFF") else tr("Lv.{0}", i.level)
+    return InnateLine(i.id, name, if (works) name else "$name ($why)", works)
 }
 
 /** An IV's bar and number (or the IV total's, out of 186; a DV's out of 15): the bar takes what the number leaves, a

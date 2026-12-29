@@ -796,6 +796,7 @@ private fun DexInfoSection(e: DexEntry?, t: PokedexTables, small: GbaTextMetrics
     val scroll = rememberScrollState()
     val abilities = rememberAbilityTexts(e?.let { it.abilitiesShown().zip(it.abilityIds).distinctBy { a -> a.second } }.orEmpty(), t)
     val hidden = rememberAbilityTexts(listOfNotNull(e?.hiddenAbilityShown()?.let { it to e.hiddenAbilityId }), t)
+    val innates = rememberAbilityTexts(e?.innates.orEmpty().map { it.shown() to it.id }, t)
     val page = remember { FocusRequester() }
     val firstAbility = remember { FocusRequester() }
     val toAbilities = abilities.isNotEmpty() || hidden.isNotEmpty()
@@ -832,6 +833,11 @@ private fun DexInfoSection(e: DexEntry?, t: PokedexTables, small: GbaTextMetrics
             e.hiddenAbilityShown()?.let {
                 InfoLine(tr("HIDDEN|ability"), it, small, modifier = (if (abilities.isEmpty() && hidden.isNotEmpty()) firstRow else Modifier).abilityTap(hidden))
             }
+            // SoulGold: the abilities all of the species have, each from its level.
+            if (e.innates.isNotEmpty()) InfoLine(
+                tr("INNATE|ability"), e.innates.joinToString("\n") { "${it.shown()} (${tr("Lv.{0}", it.level)})" }, small, maxLines = e.innates.size,
+                modifier = Modifier.abilityTap(innates),
+            )
             if (e.eggGroups.isNotEmpty()) InfoLine(tr("EGG GROUP"), e.eggGroups.joinToString(" / ") { dexCase(it) }, small)
             if (e.genderRatio >= 0) InfoLine(tr("GENDER"), genderLabel(e.genderRatio), small)
             InfoLine(tr("CATCH RATE"), "${e.catchRate}", small)

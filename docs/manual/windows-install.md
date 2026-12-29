@@ -74,6 +74,13 @@ Windows melonDS core. [`NO HMS NEEDED`](controls.md#no-hms-needed), [`LEVEL CAP`
 [`GAME CLOCK`](controls.md#game-clock) work there as in the app, in the original Platinum, HeartGold, SoulSilver, Black, White, Black 2 and White 2 (`LEVEL CAP` in the
 English ones); with `NO HMS NEEDED` on, the companion's `FLY` takes any Pokémon too. `CHEATS` runs the game's Action Replay DS codes from the game list's `CHEATS` page.
 
+## Open games from their folder
+
+In PokeDaisy's game list, turn on `SETTINGS` > `OPEN GAME FILES`. Double click a `.gba`, `.gb`, `.gbc`, `.nds` or `.3ds`
+file and it plays in PokeDaisy. If the file opens in another program, or Windows asks which one to use, right click it,
+pick **Open with** and choose PokeDaisy. More about it is in
+[Open a game from its folder](linux.md#open-a-game-from-its-folder).
+
 ## 3DS games
 
 PokeDaisy plays the 3DS games: X and Y, Omega Ruby and Alpha Sapphire, Sun and Moon, Ultra Sun and Ultra Moon, and hacks

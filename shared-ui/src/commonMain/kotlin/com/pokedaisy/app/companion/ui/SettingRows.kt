@@ -285,6 +285,7 @@ val SETTING_KEYWORDS: Map<String, String> = mapOf(
     "CLICK SOUND" to "sound effects button click audio",
     "GAME VOLUME" to "volume sound audio loudness quieter louder level percent music sfx",
     "MUTE GAME" to "mute unmute silent silence quiet sound off audio volume hotkey",
+    "TEXT CLICK" to "text dialogue dialog talking message next page button click beep sound sfx annoying noise mute silence",
     "AUDIO EFFECTS" to "equalizer equaliser eq jamesdsp james dsp viper sound audio bass speaker enhancer",
     "TWEAKS" to "animations bounce blink cursor jump to battle effects motion",
     "QUALITY OF LIFE" to "qol helpers convenience time savers instant text auto run refill",
@@ -353,7 +354,7 @@ private fun fold(s: String): String = stripAccents(s.lowercase())
  */
 val SETTINGS_GROUPS: List<Pair<String, List<String>>> = listOf(
     "FF / SPEED" to listOf("FF", "FF SPEED", "GAME SPEED", "REWIND", "SPEED OPTIONS"),
-    "SOUND" to listOf("GAME VOLUME", "MUTE GAME", "CLICK SOUND", "AUDIO EFFECTS"),
+    "SOUND" to listOf("GAME VOLUME", "MUTE GAME", "CLICK SOUND", "TEXT CLICK", "AUDIO EFFECTS"),
     "GAMEPLAY" to listOf(QOL_PAGE, "FLY STYLE", "FLIGHT AREA", "NUZLOCKE", "RESUME GAMES", "AUTO STATE", "CHEATS"),
     "GAME SCREEN" to listOf("ASPECT", "ZOOM", "SIDE BARS", EXPAND_PAGE, "DISPLAY OPTIONS", "FPS / CPU", "SPEED ON SCREEN"),
     "ON THE GAME" to listOf("HUD", "BATTLE BUTTONS", "HIDE BATTLE MENU", "GAME FONT", "TEXT COLORS", "READ ALOUD", "VOICE"),

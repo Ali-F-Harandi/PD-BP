@@ -111,11 +111,13 @@ class PolishedCrystalGuideTest {
         assertEquals(listOf("Hoothoot" to 50, "Exeggcute" to 20, "Spinarak" to 15, "Ledyba" to 15), here.headbutt.map { speciesName(it.species) to it.percent })
         assertEquals(listOf("Murkrow", "Pineco", "Exeggcute"), here.headbuttRare.map { speciesName(it.species) })
         assertEquals("DAY", PolishedCrystalWorld.clockNote(v.progress))
-        // At night (and in the evening, which uses the night's list): HOOTHOOT and RATTATA.
-        for (tod in listOf(PC_NITE, PC_EVE)) {
-            val night = SaveProgress(ByteArray(PC_EVENT_FLAG_BYTES), ByteArray(0), varBanks = listOf(SaveBank(PC_VAR_TIME_OF_DAY, 0, 1) to byteArrayOf(tod.toByte(), 0)))
-            assertEquals(listOf("Hoothoot" to 55, "Rattata" to 45), PolishedCrystalWorld.encounters(v.mapGroup, v.mapNum, night).grass.map { speciesName(it.species) to it.percent })
+        fun grassAt(tod: Int): List<Pair<String, Int>> {
+            val clock = SaveProgress(ByteArray(PC_EVENT_FLAG_BYTES), ByteArray(0), varBanks = listOf(SaveBank(PC_VAR_TIME_OF_DAY, 0, 1) to byteArrayOf(tod.toByte(), 0)))
+            return PolishedCrystalWorld.encounters(v.mapGroup, v.mapNum, clock).grass.map { speciesName(it.species) to it.percent }
         }
+        assertEquals(listOf("Hoothoot" to 55, "Rattata" to 45), grassAt(PC_NITE))
+        // The evening rolls the day's list 153 times in 256, else the night's: both show.
+        assertEquals(setOf("Pidgey" to 30, "Sentret" to 24, "Rattata" to 21, "Hoothoot" to 22, "Hoppip" to 3), grassAt(PC_EVE).toSet())
     }
 
     @Test
@@ -162,5 +164,33 @@ class PolishedCrystalGuideTest {
         assertTrue(hms.toString(), hms.any { it.startsWith("HM01") } && hms.any { it.startsWith("HM03") })
         val gifts = page.sections.first { it.heading == "GIFT POKéMON" }.entries.map { it.title }
         assertTrue(gifts.toString(), "Eevee" in gifts && "Shuckle" in gifts)
+    }
+
+    @Test
+    fun `3_3_0's guide is its own, by its own map numbers`() {
+        activeGame = GameKind.POLISHED_CRYSTAL
+        activeGen2 = GEN2_POLISHED_CRYSTAL_V330
+        try {
+            val v = readGen2Telemetry(FixtureMemoryReader.load("polished_crystal_3_3_0"), GEN2_POLISHED_CRYSTAL_V330)
+            assertEquals(GuideId.POLISHED_CRYSTAL_V330, guideId(GameKind.POLISHED_CRYSTAL, null))
+            val g = gameGuide(GuideId.POLISHED_CRYSTAL_V330)!!
+            assertTrue(g.world === PolishedCrystalV330World)
+            assertEquals("LEADER FALKNER", g.bosses.first { !it.isDone(v.progress!!) }.title)
+            for (b in g.bosses) {
+                val t = PolishedCrystalV330World.party(b.trainer(v.progress!!), v.progress)
+                assertTrue(b.title, t.size in 1..6 && t.all { it.moves.isNotEmpty() && it.level in 2..100 })
+            }
+            val here = PolishedCrystalV330World.encounters(v.mapGroup, v.mapNum, v.progress)
+            assertTrue(here.grass.toString(), here.grass.any { speciesName(it.species) == "Rattata" && it.minLevel == 2 })   // met there (its battle fixture)
+            assertTrue(here.headbutt.isNotEmpty() && here.water.isEmpty())
+            assertEquals("Route 29", lookupLocation(v.regionMapSectionId).mapSecName)
+            val things = areaThings(GuideId.POLISHED_CRYSTAL_V330, v.regionMapSectionId)
+            assertTrue(things.any { it.kind == AreaKind.ITEM && itemName(it.id) == "Potion" })
+            // Its rods' slots no longer change with the clock: that tip is gone, the others stay.
+            val old = gameGuide(GuideId.POLISHED_CRYSTAL)!!.pages.sumOf { it.size }
+            assertEquals(old - 1, g.pages.sumOf { it.size })
+        } finally {
+            activeGen2 = GEN2_POLISHED_CRYSTAL
+        }
     }
 }

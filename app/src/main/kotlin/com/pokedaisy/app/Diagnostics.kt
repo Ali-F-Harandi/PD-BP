@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.util.Log
+import com.pokedaisy.app.diag.BugReportLogs
 import com.pokedaisy.app.diag.BugReportSettings
 import com.pokedaisy.app.diag.LogRedactor
 import java.io.File
@@ -31,6 +32,8 @@ import java.util.Locale
  * Some firmware keeps only errors in Android's log for every app (the Retroid Pocket Duo's: its reports came with no line
  * of ours at all). Where the system won't keep a line of [note]'s, it goes into the session's `diag.log` instead
  * ([DIAG_LOG], read with app.log by [com.pokedaisy.app.diag.BugReportLogs]).
+ *
+ * logcat's file ends a few KB early when the app is closed or killed: the next start reads those lines back ([recoverTail]).
  */
 object Diagnostics {
     const val TAG = "pokedaisy/diag"
@@ -43,6 +46,12 @@ object Diagnostics {
     const val DIAG_LOG = com.pokedaisy.app.diag.BugReportLogs.DIAG_LOG
     /** [DIAG_LOG] stops growing here (the frames line comes every few seconds). */
     private const val DIAG_LOG_MAX = 2L * 1024 * 1024
+
+    /** The session's process id, for the next one to find its last lines by ([recoverTail]). */
+    private const val PID_FILE = "pid"
+    /** The newest lines of the system's log looked at for them, and how much of app.log's end they're matched to. */
+    private const val TAIL_LINES = 6000
+    private const val TAIL_READ = 16L * 1024
 
     @Volatile private var started = false
     @Volatile private var capture: Process? = null
@@ -81,8 +90,11 @@ object Diagnostics {
         runCatching {
             val root = logsDir(context).apply { mkdirs() }
             val name = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
+            val before = sessions(context).firstOrNull { it.name != name }
             val dir = File(root, name).apply { mkdirs() }
             sessionDir = dir
+            runCatching { File(dir, PID_FILE).writeText(android.os.Process.myPid().toString()) }
+            before?.let { recoverTail(it) }
             root.listFiles { f -> f.isDirectory }?.sortedByDescending { it.name }?.drop(KEEP_SESSIONS)?.forEach { it.deleteRecursively() }
             capture = ProcessBuilder(
                 "logcat", "-v", "threadtime", "--pid=${android.os.Process.myPid()}",
@@ -91,6 +103,33 @@ object Diagnostics {
         }.onFailure {
             captureError = it.message ?: it.javaClass.simpleName
             Log.w(TAG, "log capture off: $captureError")
+        }
+    }
+
+    /**
+     * The last lines of the session before ([dir]), which its logcat hadn't written yet when the app was closed or crashed
+     * (it writes a few KB at a time: the seconds before a freeze were missing from every other report): Android's own log
+     * still has them, by that process's id, so they go into its [BugReportLogs.TAIL_LOG]. Off the UI thread.
+     */
+    private fun recoverTail(dir: File) {
+        val pid = runCatching { File(dir, PID_FILE).readText().trim().toInt() }.getOrNull() ?: return
+        val out = File(dir, BugReportLogs.TAIL_LOG)
+        if (pid == android.os.Process.myPid() || out.exists()) return
+        kotlin.concurrent.thread(name = "log tail", priority = Thread.MIN_PRIORITY) {
+            runCatching {
+                val p = ProcessBuilder("logcat", "-d", "-v", "threadtime", "--pid=$pid").redirectErrorStream(true).start()
+                val dump = p.inputStream.bufferedReader().useLines { lines ->
+                    ArrayDeque<String>().also { keep -> for (l in lines) { keep.addLast(l); if (keep.size > TAIL_LINES) keep.removeFirst() } }
+                }
+                p.waitFor()
+                val log = File(dir, "app.log")
+                val kept = if (!log.exists()) emptyList() else java.io.RandomAccessFile(log, "r").use { f ->
+                    f.seek(maxOf(0L, f.length() - TAIL_READ))
+                    ByteArray((f.length() - f.filePointer).toInt()).also(f::readFully).decodeToString().lines().filter { it.isNotEmpty() }
+                }
+                val tail = BugReportLogs.missingTail(kept, dump)
+                if (tail.isNotEmpty()) out.writeText(tail.joinToString("\n", postfix = "\n"))
+            }.onFailure { Log.w(TAG, "the last session's last lines: ${it.message}") }
         }
     }
 

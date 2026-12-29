@@ -109,6 +109,7 @@ static bool open_url(const char *url) {
 }
 #include "pd_env.h"
 #include "pd_ff.h"
+#include "pd_stick.h"
 #include "save_writer.h"
 #include "side_bars.h"
 #include "support_ask.h"
@@ -119,8 +120,10 @@ static bool open_url(const char *url) {
 #include "bug_report.h"
 #include "cover_png.h"
 #include "library.h"
+#include "n3ds_backups.h"
 #include "osk.h"
 #include "modern.h"
+#include "open_file.h"
 #include "pick.h"
 #include "rom_zip.h"
 #include "second_panel.h"
@@ -1078,6 +1081,30 @@ static void input_kind(const SDL_Event *e) {
     padUsed = finger && !SDL_HasScreenKeyboardSupport();
   }
 }
+/* A game opened from Finder, Explorer or a file manager, or dropped on the window: the list starts it, once a game that's
+ * running has been left (it asks). One at a time, the first of several. */
+static char openAsked[PATH_MAX], playingPath[PATH_MAX];
+static const char *core_for(const char *path);
+static void open_ask(const char *path) {
+  char at[PATH_MAX];
+  if (openAsked[0] || !path || snprintf(at, sizeof at, "%s", path) >= (int)sizeof at)
+    return;
+#ifdef _WIN32
+  for (char *c = at; *c; c++) // one separator throughout, as exe_dir leaves them
+    if (*c == '\\')
+      *c = '/';
+#endif
+  SDL_RaiseWindow(window);
+  if (!core_for(at) && !rom_zipped(at)) {
+    if (libraryUp)
+      library_say("PokeDaisy can't open this kind of file");
+    else
+      notice("PokeDaisy can't open this kind of file");
+    return;
+  }
+  if (libraryUp || strcmp(at, playingPath)) // the game that's running: its window is up, that's all
+    snprintf(openAsked, sizeof openAsked, "%s", at);
+}
 static void events(void) {
   pressed = 0;
   gameMenuClick = false;
@@ -1087,10 +1114,17 @@ static void events(void) {
   script_rawkeys();
   upright_apply();
   panel_events();
+  char handed[PATH_MAX];
+  if (pd_open_take(handed, sizeof handed))
+    open_ask(handed);
   SDL_Event e;
   while (SDL_PollEvent(&e)) {
     if (e.type == SDL_QUIT)
       running = 0;
+    if (e.type == SDL_DROPFILE) { // Finder's double click comes this way too
+      open_ask(e.drop.file);
+      SDL_free(e.drop.file);
+    }
     if (e.type == SDL_JOYDEVICEADDED && !SDL_IsGameController(e.jdevice.which))
       controller_added(e.jdevice.which);
     if (e.type == SDL_AUDIODEVICEREMOVED && !e.adevice.iscapture && audio && e.adevice.which == audio)
@@ -1587,8 +1621,8 @@ static struct {
   .modifier = -1, // no modifier: FAST FORWARD is R2 alone (an old SELECT default moves once, host_load)
   .gcAspect = true, // 16:9, the manual's default (a 4:3 picked in host.ini stays)
   .gcScale = 2,
-#ifdef POCKET_STATIC_DS_DSPERATE
-  .dsMelon = true, // the linked-in cores' default
+#if defined(POCKET_STATIC_DS_DSPERATE) || (defined(__linux__) && defined(__x86_64__) && !defined(POCKET_STATIC_CORES))
+  .dsMelon = true, // the linked-in cores' default, and a new PC setup's (host_load keeps an older one on DSperate)
 #endif
   .volume = 100,
   .resume = true,
@@ -1721,6 +1755,12 @@ static void host_load(void) {
   char line[PATH_MAX];
   int v;
   bool modifierSaved = false, modifierChosen = false, ctlSaved = false;
+#ifndef POCKET_STATIC_DS_DSPERATE
+  // A setup from before the x86_64 package had melonDS played on DSperate: it stays there until DS CORE says otherwise,
+  // since neither core reads the other's save states.
+  if (f)
+    hostSet.dsMelon = false;
+#endif
   while (f && fgets(line, sizeof line, f)) {
     line[strcspn(line, "\r\n")] = 0;
     char at[PATH_MAX];
@@ -2188,12 +2228,17 @@ static bool same_save(const unsigned char *a, size_t an, const unsigned char *b,
     return an == bn && !memcmp(a, b, an);
   return !memcmp(a, b, n);
 }
+// A file with nothing in it (read_file gives NULL for one, as for a file it can't read).
+static bool is_empty(const char *path) {
+  struct stat st;
+  return !stat(path, &st) && S_ISREG(st.st_mode) && !st.st_size;
+}
 static int newest_first(const void *a, const void *b) { return -strcmp(*(char *const *)a, *(char *const *)b); }
 static bool save_backup_as(const char *sav, const char *name, const char *dir, bool exact) {
   size_t n;
   unsigned char *d = read_file(sav, &n, 64u << 20);
   if (!d)
-    return !exists(sav); // nothing to keep yet
+    return !exists(sav) || is_empty(sav); // nothing to keep yet
   if (!n) {
     free(d);
     return true;
@@ -2544,8 +2589,8 @@ static bool gc_cards_backup(const char *saves, const char *backups) {
 
 /* A 3DS game's saves (Azahar's core keeps them under the saves folder's Azahar/sdmc, the console's SD card): each
  * title's data folder and the extra data, into DIR/3DS the same way (the newest 10 distinct a file). The installed
- * updates and DLC beside them (a title's content folder) aren't saves and stay out. A save that can't be backed up
- * keeps the game closed, as a battery save does. */
+ * updates and DLC beside them (a title's content folder) aren't saves and stay out. The console's all-zero ids are "0" there
+ * (n3ds_backups.h: Windows' path limit). A save that can't be backed up keeps the game closed, as a battery save does. */
 static bool n3ds_saves_backup_in(const char *from, const char *into, int depth) {
   DIR *d = opendir(from);
   if (!d)
@@ -2556,7 +2601,7 @@ static bool n3ds_saves_backup_in(const char *from, const char *into, int depth) 
       continue;
     char src[PATH_MAX * 2], dest[PATH_MAX * 2];
     if (snprintf(src, sizeof src, "%s/%s", from, e->d_name) >= (int)sizeof src ||
-        snprintf(dest, sizeof dest, "%s/%s", into, e->d_name) >= (int)sizeof dest) {
+        snprintf(dest, sizeof dest, "%s/%s", into, pd_n3ds_backup_name(e->d_name)) >= (int)sizeof dest) {
       ok = false;
       break;
     }
@@ -2584,6 +2629,7 @@ static bool n3ds_saves_backup(const char *saves, const char *backups) {
     return false;
   if (!exists(into) && pd_mkdir(into) != 0)
     return false;
+  pd_n3ds_backups_tidy(into);
   return n3ds_saves_backup_in(sd, into, 0);
 }
 /* A save put in by hand needs its format file beside its folder (data/00000001.metadata): without one the game is told
@@ -5429,6 +5475,11 @@ static int16_t input_state(unsigned port, unsigned device, unsigned index, unsig
                  : 0;
   return 0;
 }
+/* What the open game gets of [held]: in a 3DS game the stick is the Circle Pad alone (analog_state). */
+static unsigned game_held(void) {
+  static const struct pd_stick_dir dirs[] = {{UP, SUP}, {DOWN, SDOWN}, {LEFT, SLEFT}, {RIGHT, SRIGHT}};
+  return coreIsN3ds ? pd_stick_apart(held, padHeld, dirs, 4) : held;
+}
 static unsigned joypad(unsigned keys) {
   static const struct {
     int key;
@@ -6430,6 +6481,7 @@ static bool shot_tick(int frame) {
 }
 static void run_game(const char *path, int maxFrames, const char *shot, bool fromList) {
   audioRealtime = false; // a new core says it again
+  snprintf(playingPath, sizeof playingPath, "%s", path ? path : "");
   wideOffRom = path && strstr(path, "hns-legends") != NULL;
   const char *romPath = path;
   char unzipped[PATH_MAX - 8]; // its name and .sav still fit sav below
@@ -6919,6 +6971,7 @@ static void run_game(const char *path, int maxFrames, const char *shot, bool fro
   const bool noRewind = coreIsN3ds;
 #endif
   bool menuOpen = false, leave = false;
+  bool openAsking = false, openMenuWas = false; // LEAVE THE GAME? is for a file just opened (openAsked)
   struct pd_menu menu = {0}, hkMenu = {0};
   static char rows[M_COUNT][40], hkRows[HK_ACTIONS + 1][40];
   static const char *rowPtrs[M_COUNT], *hkPtrs[HK_ACTIONS + 1];
@@ -6965,6 +7018,22 @@ static void run_game(const char *path, int maxFrames, const char *shot, bool fro
       due = frameStart;
     lastStart = frameStart;
     events();
+    if (openAsking && !leave && !(menuOpen && confirming == M_QUIT)) { // the menu's own button closed the question
+      openAsking = false;
+      openAsked[0] = 0;
+    }
+    if (openAsked[0] && !openAsking && confirming != M_QUIT) { // another game was opened: this one is left first, if they say so
+      openAsking = true;
+      quickOpen = false;
+      capturing = kbCapture = ctlCapture = -1; // else the answer's button is taken as the new key
+      openMenuWas = menuOpen;
+      menuOpen = true;
+      confirming = M_QUIT;
+      confirmRows[0] = "CANCEL";
+      confirmRows[1] = "OPEN THE OTHER GAME";
+      pd_menu_init(&confirmMenu, "LEAVE THE GAME?", confirmRows, 2);
+      confirmMenu.overlay = true;
+    }
     audio_check();
     repeat_directions();
     if (outputChanged) {
@@ -7233,6 +7302,12 @@ static void run_game(const char *path, int maxFrames, const char *shot, bool fro
           leave = true;
         }
         confirming = 0;
+      }
+      if (!confirming && openAsking) { // answered. In this frame: the menu under it may never have been set up, and drew
+        menuOpen = openMenuWas;
+        openAsking = false;
+        if (!leave)
+          openAsked[0] = 0;
       }
     } else if (menuOpen && hkPage) {
       if (down(UP))
@@ -7759,7 +7834,7 @@ static void run_game(const char *path, int maxFrames, const char *shot, bool fro
       gameKeys = 0;
     } else
 #endif
-      gameKeys = joypad((held & ~hotkeyMask & ~((1u << MENU) | (1u << FFKEY) | (1u << RWKEY))) | modifierPulse) |
+      gameKeys = joypad((game_held() & ~hotkeyMask & ~((1u << MENU) | (1u << FFKEY) | (1u << RWKEY))) | modifierPulse) |
                  (web_running() ? web_game_buttons() : 0);
     // The core's memory only exists once its emulation thread has started, so switch XD's code on at the first frame
     // that can take it (the local game INI holds it; retro_cheat_set finds it by its lines). Once a game: gcCheatApplied
@@ -9564,6 +9639,25 @@ static void exe_dir(const char *argv0) {
 #endif
   snprintf(exeDir, sizeof exeDir, "%s", p);
 }
+/* [path] said in full: a file manager may name it from its own folder. */
+static void path_whole(char *out, size_t size, const char *path) {
+#if defined(PD_SWITCH)
+  snprintf(out, size, "%s", path);
+#else
+#ifdef _WIN32
+  char *full = _fullpath(NULL, path, 0);
+#else
+  char *full = realpath(path, NULL);
+#endif
+  snprintf(out, size, "%s", full ? full : path);
+  free(full);
+#endif
+#ifdef _WIN32
+  for (char *c = out; *c; c++)
+    if (*c == '\\')
+      *c = '/';
+#endif
+}
 int main(int argc, char **argv) {
   pd_font_names_set(pd_names_font, pd_names_font_count);
 #ifdef PD_UWP
@@ -9585,7 +9679,7 @@ int main(int argc, char **argv) {
   fprintf(stderr, "PokeDaisy UWP\nData: %s\n", root);
   fflush(stderr);
 #endif
-  const char *rom = NULL, *shot = NULL;
+  const char *rom = NULL, *shot = NULL, *opened = NULL; // --open: a file manager's, over the game list
   int frames = 0;
   bool romFromList = false; // --from-list: the game list started this game (the Switch's fresh start per game)
   bool dataGiven = false;
@@ -9594,6 +9688,8 @@ int main(int argc, char **argv) {
       root = argv[++i], dataGiven = true;
     else if (!strcmp(argv[i], "--from-list"))
       romFromList = true;
+    else if (!strcmp(argv[i], "--open") && i + 1 < argc)
+      opened = argv[++i];
     else if (!strcmp(argv[i], "--save") && i + 1 < argc)
       saveFile = argv[++i];
     else if (!strcmp(argv[i], "--frames") && i + 1 < argc)
@@ -9641,6 +9737,17 @@ int main(int argc, char **argv) {
   signal(SIGHUP, stop);
 #endif
   pd_mkdir(root);
+  {
+    char whole[PATH_MAX];
+    if (opened) {
+      path_whole(whole, sizeof whole, opened);
+      opened = whole;
+    }
+    if (pd_open_start(root, opened))
+      return 0; // the PokeDaisy that's open has it
+    if (opened)
+      snprintf(openAsked, sizeof openAsked, "%s", whole);
+  }
   char path[PATH_MAX * 2];
   snprintf(hostIni, sizeof hostIni, "%s/host.ini", root);
   faceLabels = getenv("POCKET_FACE_LABELS") && !strcmp(getenv("POCKET_FACE_LABELS"), "1");
@@ -9845,7 +9952,8 @@ int main(int argc, char **argv) {
     if (romFromList && running)
       pd_switch_relaunch(NULL); // QUIT TO GAME LIST: the list again, in a fresh start
 #endif
-  } else {
+  }
+  if (!rom || (running && openAsked[0])) { // a game started on its own, left for one opened since: the list plays that
     /* DATA/roms, then the folders POCKET_ROM_DIRS names (colon-separated on Linux: the PortMaster launcher passes
      * the firmware's own gba / gb / gbc / nds folders; a Windows drive letter owns the colon, so there a semicolon
      * separates them), by file name. Those hold every other game too, so only their Pokemon games are listed
@@ -10118,6 +10226,21 @@ int main(int argc, char **argv) {
         hoverX = mouseWindowX, hoverY = mouseWindowY;
       }
       const char *game = library_picked();
+      char asked[PATH_MAX];
+      if (openAsked[0]) {
+        snprintf(asked, sizeof asked, "%s", openAsked);
+        openAsked[0] = 0;
+        if (library_tool_open()) // the save editor, a trade: not closed over the player's head
+          library_say("Close this page first, then open the game again");
+        else {
+          lib_dir_add(LIB_DIR_ROMS, asked); // in the list from now on, where it is (as ADD A ROM FILE)
+          if (libraryReload) {
+            libraryReload = false;
+            library_reopen();
+          }
+          game = asked;
+        }
+      }
       if (game) {
         if (libraryText) { // the game's keys are the keyboard's again
           libraryText = false;

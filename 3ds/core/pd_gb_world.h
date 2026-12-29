@@ -107,7 +107,7 @@ struct pd_gbw_world {
     uint16_t shoreDay, shoreNight;
 };
 
-extern const struct pd_gbw_world pd_gbw_polished;
+extern const struct pd_gbw_world pd_gbw_polished, pd_gbw_polished_v330;
 // The running game's world, NULL for every game but Polished Crystal.
 const struct pd_gbw_world* pd_gbw_for(const struct pd_game* g);
 struct pd_gb_config;

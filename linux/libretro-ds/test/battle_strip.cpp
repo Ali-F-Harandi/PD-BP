@@ -184,6 +184,22 @@ int main(int argc,char** argv){
   assert(info.battlers[1].hasIvs);
   const auto gs=read32(black->fieldSystemPtr);
   const auto proc=read32(read32(gs+8)+8);
+  // A tag battle's partner and second foe are clients 2 and 3 with parties of their own, not the second ones of the first two.
+  {
+    const auto main=read32(proc+0x14),setup=read32(proc+0x10),parties=main+0xcc;
+    const auto kept=ram;
+    write32(setup+4,1);
+    write32(parties+2*0x1c,read32(parties+0x1c));write32(parties+2*0x1c+0x18,1); // the foe as the partner
+    write32(parties+3*0x1c,read32(parties));write32(parties+3*0x1c+0x18,1);      // the player's lead as the second foe
+    ds_read_battle_companion(black,read32,ram.data(),ram.size(),blackSave,info);
+    assert(info.isDouble && !info.asksRight);
+    assert(info.battlers[0].species==381 && info.battlers[1].species==506);
+    assert(info.battlers[2].species==506 && info.battlers[3].species==381);
+    write32(parties+2*0x1c+0x18,0);write32(parties+3*0x1c+0x18,0);
+    ds_read_battle_companion(black,read32,ram.data(),ram.size(),blackSave,info);
+    assert(info.battlers[2].species!=506 && info.battlers[3].species!=381); // a plain double: the first two's own second ones
+    ram=kept;
+  }
   const auto client=read32(read32(proc+0x14)+0x10);
   const auto ui=base+0x1000, scene=base+0x2000, input=base+0x3000;
   write32(client+0x54,ui);

@@ -38,6 +38,7 @@ execute_process(COMMAND git -C "${BANANADS_DIR}" rev-parse HEAD OUTPUT_VARIABLE 
 # frame skip for the 3D only and no OpenGL renderer (BananaDS draws with its own engines), and the JIT's Thumb load from PC
 # aligned to a word, and with a base of its own where the literal can't be baked in (the app's melonDS has both too,
 # melonds-pokedaisy-jit.patch). A Pokemon hack under a game code of its own saves to 512 KB, as in melonds-pokedaisy-mmap.patch.
+# 3D commands written while the FIFO is full are all kept (melonds-pokedaisy.patch has it too).
 # After BananaDS's patches.
 set(PK_EXPAND_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/melonds-expand.patch")
 file(SHA1 "${PK_EXPAND_PATCH}" PK_EXPAND_SHA)

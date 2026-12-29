@@ -4,7 +4,9 @@
 #include "pk_nds_field.h"
 struct DsScenePolicy {
   bool touch=false,menu=false,app=false,wide=false,dark=false,bottomBlank=false,hud=false;
+  bool beside=false; // the Dowsing Machine is on the touch screen: ONE SCREEN keeps it in the corner
   bool darkBefore=false,fadeSeen=false,fadeOpened=false,fadeClosed=false,fadesBefore=false;
+  int besideFrames=0;
   int touchFrames=0,menuFrames=0,appFrames=0,wideFrames=0,fadeFrames=0,fieldFrames=0;
   int dualScreenLitFrames=0;
   void reset(){*this=DsScenePolicy{};}

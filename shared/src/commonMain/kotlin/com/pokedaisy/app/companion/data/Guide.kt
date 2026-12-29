@@ -225,6 +225,8 @@ enum class GuideId {
     // Pokémon RiverTeal: Emerald's trainer slots, its own League and towns; no area data.
     RIVERTEAL,
     POLISHED_CRYSTAL,
+    // Its 3.3.0: renumbered maps, their items and wild Pokémon changed in places.
+    POLISHED_CRYSTAL_V330,
     // The DS games: HeartGold and SoulSilver share their text, not their wild Pokémon.
     PLATINUM, HEARTGOLD, SOULSILVER,
     // Diamond and Pearl (USA): one guide text, their own wild Pokémon.
@@ -265,7 +267,7 @@ private fun builtInGuideId(game: GameKind?, live: GuideTables?): GuideId? = live
     // Epsilon Emerald runs as EMERALD, but its story, trainers and wild Pokémon are the remakes': no guide.
     GameKind.EMERALD -> if (runningEmeraldHack === hackTextEpsilonEmerald) null else GuideId.EMERALD
     // A Game Boy game: no GBA tables; its guide carries its own (GameGuide.world).
-    GameKind.POLISHED_CRYSTAL -> GuideId.POLISHED_CRYSTAL
+    GameKind.POLISHED_CRYSTAL -> if (activeGen2.polishedV330) GuideId.POLISHED_CRYSTAL_V330 else GuideId.POLISHED_CRYSTAL
     GameKind.YELLOW -> GuideId.YELLOW
     // Shin Pokémon Red runs as RED, but its trainers and wild Pokémon weren't checked against Red's: no guide.
     GameKind.RED -> if (gen1Shin) null else GuideId.RED
@@ -367,6 +369,7 @@ private fun wholeGuide(id: GuideId?): GameGuide? = when (id) {
     GuideId.EMERALD_LEGACY -> GUIDE_EMERALD_LEGACY
     GuideId.MODERN_EMERALD -> GUIDE_MODERN_EMERALD
     GuideId.POLISHED_CRYSTAL -> GUIDE_POLISHED_CRYSTAL
+    GuideId.POLISHED_CRYSTAL_V330 -> GUIDE_POLISHED_CRYSTAL_V330
     GuideId.PLATINUM -> GUIDE_PLATINUM
     GuideId.DIAMOND -> GUIDE_DIAMOND
     GuideId.PEARL -> GUIDE_PEARL

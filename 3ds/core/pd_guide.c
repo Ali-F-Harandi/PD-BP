@@ -51,6 +51,7 @@ const struct pd_guide* pd_guide_for(const struct pd_game* g) {
     case PD_GUIDE_GB_GOLD:
     case PD_GUIDE_GB_SILVER: return &pd_guide_gb_gold;
     case PD_GUIDE_GB_POLISHED: return &pd_guide_gb_polished;
+    case PD_GUIDE_GB_POLISHED_V330: return &pd_guide_gb_polished_v330;
     case PD_GUIDE_RECHARGED_YELLOW: return &pd_guide_recharged_yellow;
     case PD_GUIDE_RECHARGED_EMERALD: return &pd_guide_recharged_emerald;
     case PD_GUIDE_AMETHYST: return &pd_guide_amethyst;

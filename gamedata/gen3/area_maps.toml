@@ -12,6 +12,7 @@
 # classic balls.
 # hiddenFlagBase: a hidden item's flag is this base + its id; absent = unknown, the items show but never grey.
 # hiddenIdWide: that id is a u16 at +10 of the hidden item's event (true), else a u8.
+# hiddenPacked: the item is the word's low 11 bits and that id the 13 above them (SoulGold), instead of hiddenIdWide.
 # groundBalls: some balls are painted into the map, picked up through a sign's script (GROUND_BALLS in the script).
 # Written by --scan or --markers <folder> (the rules are in the script's docstring), never typed.
 
@@ -1636,13 +1637,14 @@ mapGroups = 0x09587364
 mapGroupSizes = [67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34]
 primaryTiles = 640
 primaryMetatiles = 1024
-primaryPalettes = 6
+primaryPalettes = 7
 floorNumOff = -1
 metatileSize = 24
 metatileMask = 0x7FF
 mapSecWide = true
+itemBallScript = 0x08339705
 hiddenFlagBase = 500
-hiddenIdWide = true
+hiddenPacked = true
 
 [rom.6abc86cf]
 name = "Pokemon SoulGold (v1.2) (Alt 1).gba"
@@ -1650,13 +1652,14 @@ mapGroups = 0x09592590
 mapGroupSizes = [67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34]
 primaryTiles = 640
 primaryMetatiles = 1024
-primaryPalettes = 6
+primaryPalettes = 7
 floorNumOff = -1
 metatileSize = 24
 metatileMask = 0x7FF
 mapSecWide = true
+itemBallScript = 0x08339FD2
 hiddenFlagBase = 500
-hiddenIdWide = true
+hiddenPacked = true
 
 [rom.98d5ca7e]
 name = "Pokemon SoulGold (v1.2) (Alt 2).gba"
@@ -1664,13 +1667,14 @@ mapGroups = 0x095C04C0
 mapGroupSizes = [67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34]
 primaryTiles = 640
 primaryMetatiles = 1024
-primaryPalettes = 6
+primaryPalettes = 7
 floorNumOff = -1
 metatileSize = 24
 metatileMask = 0x7FF
 mapSecWide = true
+itemBallScript = 0x0833A0CA
 hiddenFlagBase = 500
-hiddenIdWide = true
+hiddenPacked = true
 
 [rom.283238a6]
 name = "Pokemon SoulGold (v1.2).gba"
@@ -1678,26 +1682,29 @@ mapGroups = 0x09592634
 mapGroupSizes = [67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34]
 primaryTiles = 640
 primaryMetatiles = 1024
-primaryPalettes = 6
+primaryPalettes = 7
 floorNumOff = -1
 metatileSize = 24
 metatileMask = 0x7FF
 mapSecWide = true
+itemBallScript = 0x0833A06A
 hiddenFlagBase = 500
-hiddenIdWide = true
+hiddenPacked = true
 
 [rom.5578ebea]
 name = "Pokemon SoulGold (v1.2.1) (Alt 1).gba"
-# Its ROM wasn't on hand: Pokemon SoulGold (v1.2.1).gba's row (the same gMapGroups).
 mapGroups = 0x095CC3A8
 mapGroupSizes = [67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34]
 primaryTiles = 640
 primaryMetatiles = 1024
-primaryPalettes = 6
+primaryPalettes = 7
 floorNumOff = -1
 metatileSize = 24
 metatileMask = 0x7FF
 mapSecWide = true
+itemBallScript = 0x0833F0FB
+hiddenFlagBase = 500
+hiddenPacked = true
 
 [rom.601664c3]
 name = "Pokemon SoulGold (v1.2.1).gba"
@@ -1705,13 +1712,14 @@ mapGroups = 0x095CC3A8
 mapGroupSizes = [67, 6, 9, 6, 6, 36, 11, 14, 6, 6, 6, 5, 5, 7, 6, 9, 7, 18, 10, 12, 1, 9, 85, 69, 120, 46, 1, 0, 34]
 primaryTiles = 640
 primaryMetatiles = 1024
-primaryPalettes = 6
+primaryPalettes = 7
 floorNumOff = -1
 metatileSize = 24
 metatileMask = 0x7FF
 mapSecWide = true
+itemBallScript = 0x0833F0FB
 hiddenFlagBase = 500
-hiddenIdWide = true
+hiddenPacked = true
 
 [rom.b173a23e]
 name = "Pokemon Super Dark Worship (v2.0.3) (English).gba"

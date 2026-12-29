@@ -177,6 +177,8 @@ internal fun kitBuildNativeConfig(t: KitNode, base: NativeConfig?): NativeConfig
         gMain = t.long("gMain", b.gMain, null),
         saveBlock1Ptr = t.long("saveBlock1Ptr", b.saveBlock1Ptr, null),
         saveBlock2Ptr = t.long("saveBlock2Ptr", b.saveBlock2Ptr, null),
+        saveCounter = t.long("saveCounter", b.saveCounter, null),
+        loadedSave = t.long("loadedSave", b.loadedSave, null),
         objectEvents = t.long("objectEvents", b.objectEvents, null),
         mapHeader = t.long("mapHeader", b.mapHeader, null),
         bagPockets = t.long("bagPockets", b.bagPockets, null),
@@ -901,6 +903,31 @@ internal fun kitBaseHealWarp(name: String): HealWarp = when (name) {
     else -> kitUnknown("base", name)
 }
 
+/** A [InnateRules] from a kit's table (gen3_innates.toml), on [base] or, with none, from the table alone. */
+internal fun kitBuildInnateRules(t: KitNode, base: InnateRules?): InnateRules {
+    val b = base ?: InnateRules(
+        off = kitRequired(t.int<Int?>("off", null, null), "off"),
+        levels = kitRequired(t.intList<List<Int>?>("levels", null, null), "levels"),
+        offFlag = kitRequired(t.int<Int?>("offFlag", null, null), "offFlag"),
+        allFlag = kitRequired(t.int<Int?>("allFlag", null, null), "allFlag"),
+        facilityOffFlag = kitRequired(t.int<Int?>("facilityOffFlag", null, null), "facilityOffFlag"),
+        facilityByte = kitRequired(t.long<Long?>("facilityByte", null, null), "facilityByte"),
+    )
+    return b.copy(
+        off = t.int("off", b.off, null),
+        levels = t.intList("levels", b.levels, null),
+        offFlag = t.int("offFlag", b.offFlag, null),
+        allFlag = t.int("allFlag", b.allFlag, null),
+        facilityOffFlag = t.int("facilityOffFlag", b.facilityOffFlag, null),
+        facilityByte = t.long("facilityByte", b.facilityByte, null),
+    )
+}
+
+/** What a spelled-out [InnateRules]'s `base` may name. */
+internal fun kitBaseInnateRules(name: String): InnateRules = when (name) {
+    else -> kitUnknown("base", name)
+}
+
 /** A [ItemFlagsBag] from a kit's table (gen3_item_flags_bag.toml), on [base] or, with none, from the table alone. */
 internal fun kitBuildItemFlagsBag(t: KitNode, base: ItemFlagsBag?): ItemFlagsBag {
     val b = base ?: ItemFlagsBag(
@@ -1013,6 +1040,7 @@ internal fun kitBuildPartyItemFns(t: KitNode, base: PartyItemFns?): PartyItemFns
         useFuncs = t.longSet("useFuncs", b.useFuncs, null),
         monFieldShift = t.int("monFieldShift", b.monFieldShift, null),
         isEggFieldOverride = t.intOrNull("isEggFieldOverride", b.isEggFieldOverride, null),
+        friendshipFieldOverride = t.intOrNull("friendshipFieldOverride", b.friendshipFieldOverride, null),
     )
 }
 
@@ -1068,6 +1096,9 @@ internal fun kitBuildPartyMonLayout(t: KitNode, base: PartyMonLayout?): PartyMon
         monomythKey = t.bool("monomythKey", b.monomythKey, null),
         packedAttacks = t.bool("packedAttacks", b.packedAttacks, null),
         pokerusByte = t.bool("pokerusByte", b.pokerusByte, null),
+        abilitySlotAt = t.int("abilitySlotAt", b.abilitySlotAt, null),
+        abilitySlotBit = t.int("abilitySlotBit", b.abilitySlotBit, null),
+        plainIvs = t.int("plainIvs", b.plainIvs, null),
     )
 }
 
@@ -1384,6 +1415,7 @@ internal fun kitBuildSpeciesInfoDex(t: KitNode, base: SpeciesInfoDex?): SpeciesI
         levelUpOff = t.int("levelUpOff", b.levelUpOff, null),
         teachableOff = t.int("teachableOff", b.teachableOff, null),
         evolutionsOff = t.int("evolutionsOff", b.evolutionsOff, null),
+        innates = t.record("innates", b.innates, true, null) { node, base, current -> kitBuildInnateRules(node, base?.let { kitBaseInnateRules(it) } ?: current) },
     )
 }
 
@@ -1477,6 +1509,7 @@ internal fun kitBuildTradeEvoFns(t: KitNode, base: TradeEvoFns?): TradeEvoFns {
 internal fun kitBaseTradeEvoFns(name: String): TradeEvoFns = when (name) {
     "TRADE_EVO_EMERALD" -> TRADE_EVO_EMERALD
     "TRADE_EVO_FIRERED_REIGNITED" -> TRADE_EVO_FIRERED_REIGNITED
+    "TRADE_EVO_FIRERED_REV0" -> TRADE_EVO_FIRERED_REV0
     "TRADE_EVO_FIRERED_REV1" -> TRADE_EVO_FIRERED_REV1
     "TRADE_EVO_LEAFGREEN_REV0" -> TRADE_EVO_LEAFGREEN_REV0
     "TRADE_EVO_LEAFGREEN_REV1" -> TRADE_EVO_LEAFGREEN_REV1
@@ -2130,6 +2163,7 @@ private fun kitRefFieldItemFnsFlash(name: String): FlashFns? = when (name) {
 private fun kitRefFieldItemFnsTradeEvo(name: String): TradeEvoFns? = when (name) {
     "TRADE_EVO_EMERALD" -> TRADE_EVO_EMERALD
     "TRADE_EVO_FIRERED_REIGNITED" -> TRADE_EVO_FIRERED_REIGNITED
+    "TRADE_EVO_FIRERED_REV0" -> TRADE_EVO_FIRERED_REV0
     "TRADE_EVO_FIRERED_REV1" -> TRADE_EVO_FIRERED_REV1
     "TRADE_EVO_LEAFGREEN_REV0" -> TRADE_EVO_LEAFGREEN_REV0
     "TRADE_EVO_LEAFGREEN_REV1" -> TRADE_EVO_LEAFGREEN_REV1
@@ -2226,6 +2260,8 @@ internal fun kitConfigField(c: NativeConfig, name: String): Any? = when (name) {
     "gMain" -> c.gMain
     "saveBlock1Ptr" -> c.saveBlock1Ptr
     "saveBlock2Ptr" -> c.saveBlock2Ptr
+    "saveCounter" -> c.saveCounter
+    "loadedSave" -> c.loadedSave
     "objectEvents" -> c.objectEvents
     "mapHeader" -> c.mapHeader
     "bagPockets" -> c.bagPockets

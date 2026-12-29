@@ -117,10 +117,11 @@ internal fun computeDsStagePlan(
     topStripHeight: Int,
     pipFramePx: Int,
     topAligned: Boolean = false,
+    touchBeside: Boolean = false,
 ): DsStagePlan {
     val stageOn = nds && !upright
     val chosen = savedLayout.forGame(followed)
-    val effectiveLayout = if (menuUp && chosen.floats) DsLayout.SIDE_BY_SIDE else chosen
+    val effectiveLayout = chosen.shown(menuUp, touchBeside)
     val fill = stageOn && aspect != GameAspect.ORIGINAL && (wideScene || aspect == GameAspect.STRETCH)
     val floats = stageOn && effectiveLayout.floats
     val pip = stageOn && effectiveLayout == DsLayout.PICTURE_IN_PICTURE
@@ -301,6 +302,7 @@ internal class IosGameScreen(
     var dsWindowManual by mutableStateOf(false)
     private var dsMenuUp by mutableStateOf(false)
     private var dsMenuApp by mutableStateOf(false)
+    private var dsBeside by mutableStateOf(false)
     private var dsWide by mutableStateOf(true)
     private var dsTouchWanted by mutableStateOf(false)
     private var dsTouchBlank by mutableStateOf(false)
@@ -325,7 +327,7 @@ internal class IosGameScreen(
     val dsFollowed: Boolean get() = romCode !in com.pokedaisy.app.companion.data.Conquest.CODES &&
         (DsLayout.followed(romCode) || com.pokedaisy.app.companion.data.originHeartGold)
     val dsChosenLayout: DsLayout get() = dsLayout.forGame(dsFollowed)
-    val dsEffectiveLayout: DsLayout get() = if (dsMenuUp && dsChosenLayout.floats) DsLayout.SIDE_BY_SIDE else dsChosenLayout
+    val dsEffectiveLayout: DsLayout get() = dsChosenLayout.shown(dsMenuUp, dsBeside)
     val dsFloats: Boolean get() = dsStageOn && dsEffectiveLayout.floats
     val dsPip: Boolean get() = dsStageOn && dsEffectiveLayout == DsLayout.PICTURE_IN_PICTURE
     private val dsEffectiveAspect: GameAspect get() =
@@ -620,16 +622,18 @@ internal class IosGameScreen(
         val wantedLive by (game?.dsTouchWanted ?: idleFalse).collectAsState()
         val menuLive by (game?.dsMenuScreen ?: idleFalse).collectAsState()
         val menuAppLive by (game?.dsMenuApp ?: idleFalse).collectAsState()
+        val besideLive by (game?.dsTouchBeside ?: idleFalse).collectAsState()
         val wideLive by (game?.dsWideScene ?: idleTrue).collectAsState()
         val blankLive by (game?.dsTouchBlank ?: idleFalse).collectAsState()
         val darkLive by (game?.dsDark ?: idleFalse).collectAsState()
         val holdingLive by (game?.dsHolding ?: idleFalse).collectAsState()
         val latched = remember { arrayOfNulls<BooleanArray>(1) }
         if (!holdingLive || latched[0] == null) {
-            latched[0] = booleanArrayOf(wantedLive, menuLive, menuAppLive, wideLive, blankLive, darkLive)
+            latched[0] = booleanArrayOf(wantedLive, menuLive, menuAppLive, wideLive, blankLive, darkLive, besideLive)
         }
         val wanted = latched[0]!![0]
         val menu = latched[0]!![1]
+        val beside = latched[0]!![6]
         val menuApp = latched[0]!![2]
         val wideScene = latched[0]!![3]
         val blank = latched[0]!![4]
@@ -719,6 +723,7 @@ internal class IosGameScreen(
                 dsTouchWanted = wanted
                 dsMenuUp = menu
                 dsMenuApp = menuApp
+                dsBeside = beside
                 dsWide = wideScene
                 dsTouchBlank = blank
                 dsDark = dark
@@ -747,7 +752,7 @@ internal class IosGameScreen(
                     state.setSide(nextSide)
                 }
                 val landscapeStage = nds && !under
-                val eff = if (menu && dsChosenLayout.floats) DsLayout.SIDE_BY_SIDE else dsChosenLayout
+                val eff = dsChosenLayout.shown(menu, beside)
                 val dsStretch = landscapeStage && eff.floats && pictureAspect == GameAspect.STRETCH
                 game?.stretch = if (nds) dsStretch else stretched || skinViewport(constraints.maxWidth, constraints.maxHeight, under) != null ||
                     (!under && !foldLayout.controlsBelowGame && !expanded && gameOverlays.key.isNotEmpty())
@@ -792,6 +797,7 @@ internal class IosGameScreen(
                             savedLayout = dsLayout,
                             followed = dsFollowed,
                             menuUp = dsMenuUp,
+                            touchBeside = dsBeside,
                             menuApp = dsMenuApp,
                             wideScene = dsWide,
                             aspect = dsEffectiveAspect,
@@ -1177,6 +1183,7 @@ private fun DsLandscapeStage(
     savedLayout: DsLayout,
     followed: Boolean,
     menuUp: Boolean,
+    touchBeside: Boolean,
     menuApp: Boolean,
     wideScene: Boolean,
     aspect: GameAspect,
@@ -1203,6 +1210,7 @@ private fun DsLandscapeStage(
             savedLayout = savedLayout,
             followed = followed,
             menuUp = menuUp,
+            touchBeside = touchBeside,
             wideScene = wideScene,
             aspect = aspect,
             width = w,

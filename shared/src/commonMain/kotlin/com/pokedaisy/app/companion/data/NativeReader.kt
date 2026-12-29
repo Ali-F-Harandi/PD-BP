@@ -198,6 +198,10 @@ data class NativeConfig(
     // Ruby/Sapphire have no gSaveBlock1Ptr/2Ptr: the blocks sit at fixed
     // addresses, and [saveBlock1Ptr]/[saveBlock2Ptr] hold those addresses.
     val staticSaveBlocks: Boolean = false,
+    // gSaveCounter, and the game's record of the save it loaded, where a state load has to bring them up to date: the C
+    // hosts' (3ds/core/pd_save_note.c; a state loaded here brings its own save back).
+    val saveCounter: Long = 0,
+    val loadedSave: Long = 0,
     // gMain.inBattle's byte (bit 1): FireRed/Emerald's struct Main has it at
     // +0x439, Ruby/Sapphire's (4 bytes more before it) at +0x43D.
     val inBattleOff: Long = 0x439,
@@ -864,6 +868,7 @@ fun readNativeTelemetry(client: MemoryReader, cfg: NativeConfig, moveWatch: Move
         battleSwitchPick = battleSwitchPick,
         pokedex = pokedex,
         progress = progress,
+        innates = Innates.read(client, cfg, progress, inBattle),
         missions = missions,
         guideTables = cfg.guideTables,
         enemyParty = enemyParty,

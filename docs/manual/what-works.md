@@ -72,7 +72,7 @@ In part:
 - **Makeover:** [RIDE ON](companion.md#ride-on).
 - **The game's screen:** [FADE WHILE WALKING](hud.md#fade-while-walking), [HUD LAYOUTS OF YOUR OWN](hud.md#your-own-layout), [SMOOTHING](screen.md#smoothing).
 - **DS and 3DS games:** [DS RESOLUTION](screen.md#ds-resolution-sharper-3d), [DS CORE](screen.md#ds-core-ds-games-on-weaker-devices), [3DS CORE](3ds-games.md#two-3ds-cores).
-- **Speed and sound:** [FF SOUNDS](fast-forward.md#music-while-fast-forwarding-ff-music).
+- **Speed and sound:** [FF SOUNDS](fast-forward.md#music-while-fast-forwarding-ff-music), [TEXT CLICK](fast-forward.md#game-volume-and-mute-sound).
 - **Saves and tools:** [VAULT](vault.md), [RANDOMIZE](library.md#randomize-a-game).
 - **Look and screens:** [FOLD LAYOUT](devices.md#folding-phones), [TOUCH CONTROLS](controls.md#touch-controls), [TOUCH SKINS](controls.md#skins).
 
@@ -130,7 +130,7 @@ In part:
 - **Makeover:** [RIDE ON](companion.md#ride-on).
 - **The game's screen:** [FADE WHILE WALKING](hud.md#fade-while-walking), [HUD LAYOUTS OF YOUR OWN](hud.md#your-own-layout), [SMOOTHING](screen.md#smoothing).
 - **DS and 3DS games:** [DS RESOLUTION](screen.md#ds-resolution-sharper-3d), [DS CPU BOOST](screen.md#ds-cpu-boost-fewer-slowdowns), [DS 60 FPS](screen.md#ds-60-fps-smoother-3d), [BATTLE ZOOM](screen.md#battle-zoom-see-more-of-the-battle).
-- **Speed and sound:** [FF SOUNDS](fast-forward.md#music-while-fast-forwarding-ff-music).
+- **Speed and sound:** [FF SOUNDS](fast-forward.md#music-while-fast-forwarding-ff-music), [TEXT CLICK](fast-forward.md#game-volume-and-mute-sound).
 - **Saves and tools:** [VAULT](vault.md), [GBA SLOT](save-trade.md#a-gba-game-in-the-dss-second-slot), [RANDOMIZE](library.md#randomize-a-game).
 - **Look and screens:** [FOLD LAYOUT](devices.md#folding-phones), [TOUCH CONTROLS](controls.md#touch-controls), [TOUCH SKINS](controls.md#skins).
 
@@ -190,7 +190,7 @@ In part:
 - **Makeover:** [RIDE ON](companion.md#ride-on).
 - **The game's screen:** [FADE WHILE WALKING](hud.md#fade-while-walking), [HUD LAYOUTS OF YOUR OWN](hud.md#your-own-layout), [SMOOTHING](screen.md#smoothing).
 - **DS and 3DS games:** [DS CORE](screen.md#ds-core-ds-games-on-weaker-devices), [3DS CORE](3ds-games.md#two-3ds-cores).
-- **Speed and sound:** [FF SOUNDS](fast-forward.md#music-while-fast-forwarding-ff-music).
+- **Speed and sound:** [FF SOUNDS](fast-forward.md#music-while-fast-forwarding-ff-music), [TEXT CLICK](fast-forward.md#game-volume-and-mute-sound).
 - **Saves and tools:** [VAULT](vault.md), [RANDOMIZE](library.md#randomize-a-game).
 - **Look and screens:** [FOLD LAYOUT](devices.md#folding-phones), [TOUCH CONTROLS](controls.md#touch-controls), [TOUCH SKINS](controls.md#skins).
 
@@ -248,7 +248,7 @@ In part:
 - **Makeover:** [RIDE ON](companion.md#ride-on).
 - **The game's screen:** [FADE WHILE WALKING](hud.md#fade-while-walking), [HUD LAYOUTS OF YOUR OWN](hud.md#your-own-layout), [SMOOTHING](screen.md#smoothing).
 - **DS and 3DS games:** [DS CORE](screen.md#ds-core-ds-games-on-weaker-devices), [3DS CORE](3ds-games.md#two-3ds-cores).
-- **Speed and sound:** [FF SOUNDS](fast-forward.md#music-while-fast-forwarding-ff-music).
+- **Speed and sound:** [FF SOUNDS](fast-forward.md#music-while-fast-forwarding-ff-music), [TEXT CLICK](fast-forward.md#game-volume-and-mute-sound).
 - **Saves and tools:** [VAULT](vault.md), [RANDOMIZE](library.md#randomize-a-game), [ADD TO STEAM](linux.md#add-a-game-to-steam).
 - **Look and screens:** [FOLD LAYOUT](devices.md#folding-phones), [TOUCH CONTROLS](controls.md#touch-controls), [TOUCH SKINS](controls.md#skins).
 
@@ -304,8 +304,8 @@ In part:
 - **Getting around:** [TEACH A TM](bag.md#teaching-a-tm-or-hm).
 - **Quality of life:** [LEVEL UP ALL](controls.md#level-up-all), [OTHER VERSION](controls.md#other-version), [MIRAGE ISLAND](controls.md#mirage-island), [SKIP NICKNAMES](controls.md#skip-nicknames), [SET CLOCK](controls.md#set-clock).
 - **The game's screen:** [FADE WHILE WALKING](hud.md#fade-while-walking), [HUD LAYOUTS OF YOUR OWN](hud.md#your-own-layout), [SMOOTHING](screen.md#smoothing).
-- **Speed and sound:** [STEADY MUSIC](fast-forward.md#music-while-fast-forwarding-ff-music), [FF SOUNDS](fast-forward.md#music-while-fast-forwarding-ff-music).
-- **Saves and tools:** [VAULT](vault.md), [RANDOMIZE](library.md#randomize-a-game), [COVERS AND GAME MEDIA](library.md#cover-art), [ADD TO STEAM](linux.md#add-a-game-to-steam), [DISCORD STATUS](discord-status.md).
+- **Speed and sound:** [STEADY MUSIC](fast-forward.md#music-while-fast-forwarding-ff-music), [FF SOUNDS](fast-forward.md#music-while-fast-forwarding-ff-music), [TEXT CLICK](fast-forward.md#game-volume-and-mute-sound).
+- **Saves and tools:** [VAULT](vault.md), [RANDOMIZE](library.md#randomize-a-game), [COVERS AND GAME MEDIA](library.md#cover-art), [ADD TO STEAM](linux.md#add-a-game-to-steam), [OPEN GAME FILES](linux.md#open-a-game-from-its-folder), [DISCORD STATUS](discord-status.md).
 - **Look and screens:** [WEB COMPANION](companion.md#the-companion-in-a-browser), [FOLD LAYOUT](devices.md#folding-phones), [TOUCH CONTROLS](controls.md#touch-controls), [TOUCH SKINS](controls.md#skins).
 
 In part:
@@ -351,8 +351,8 @@ In part:
 - **Quality of life:** [LEVEL UP ALL](controls.md#level-up-all), [MIRAGE ISLAND](controls.md#mirage-island), [SKIP NICKNAMES](controls.md#skip-nicknames), [SET CLOCK](controls.md#set-clock).
 - **Makeover:** [FOLLOWER](companion.md#follower), [RIDE ON](companion.md#ride-on), [DAY AND NIGHT](companion.md#day-and-night).
 - **The game's screen:** [FADE WHILE WALKING](hud.md#fade-while-walking), [HUD LAYOUTS OF YOUR OWN](hud.md#your-own-layout), [SHADERS](screen.md#shaders), [SMOOTHING](screen.md#smoothing), [OVERLAY](screen.md#overlay-a-frame-around-the-game).
-- **Speed and sound:** [STEADY MUSIC](fast-forward.md#music-while-fast-forwarding-ff-music), [FF SOUNDS](fast-forward.md#music-while-fast-forwarding-ff-music), [REWIND](fast-forward.md#rewind).
-- **Saves and tools:** [LOOK AT A SAVE](save-trade.md#look-at-a-save), [VAULT](vault.md), [LINK PLAY](link-play.md), [RANDOMIZE](library.md#randomize-a-game), [COVERS AND GAME MEDIA](library.md#cover-art), [ADD TO STEAM](linux.md#add-a-game-to-steam), [DISCORD STATUS](discord-status.md).
+- **Speed and sound:** [STEADY MUSIC](fast-forward.md#music-while-fast-forwarding-ff-music), [FF SOUNDS](fast-forward.md#music-while-fast-forwarding-ff-music), [TEXT CLICK](fast-forward.md#game-volume-and-mute-sound), [REWIND](fast-forward.md#rewind).
+- **Saves and tools:** [LOOK AT A SAVE](save-trade.md#look-at-a-save), [VAULT](vault.md), [LINK PLAY](link-play.md), [RANDOMIZE](library.md#randomize-a-game), [COVERS AND GAME MEDIA](library.md#cover-art), [ADD TO STEAM](linux.md#add-a-game-to-steam), [OPEN GAME FILES](linux.md#open-a-game-from-its-folder), [DISCORD STATUS](discord-status.md).
 - **Look and screens:** [RETRO OR MODERN](screen.md#view-retro-or-modern), [CUSTOMIZE](screen.md#customize-the-look-step-by-step), [MY LOOK](screen.md#my-look-your-own-backgrounds-themes-and-fonts), [WEB COMPANION](companion.md#the-companion-in-a-browser), [COMPANION VIEW](devices.md#single-screen-handhelds), [FOLD LAYOUT](devices.md#folding-phones), [TOUCH CONTROLS](controls.md#touch-controls), [TOUCH SKINS](controls.md#skins).
 
 In part:
@@ -384,8 +384,8 @@ In part:
 - **Quality of life:** [LEVEL UP ALL](controls.md#level-up-all), [MIRAGE ISLAND](controls.md#mirage-island), [SKIP NICKNAMES](controls.md#skip-nicknames), [SET CLOCK](controls.md#set-clock).
 - **Makeover:** [FOLLOWER](companion.md#follower), [RIDE ON](companion.md#ride-on), [DAY AND NIGHT](companion.md#day-and-night).
 - **The game's screen:** [LOOK AROUND](screen.md#zoom-and-looking-around), [WINGS](hud.md#wings), [FADE WHILE WALKING](hud.md#fade-while-walking), [HUD LAYOUTS OF YOUR OWN](hud.md#your-own-layout), [SHADERS](screen.md#shaders), [SMOOTHING](screen.md#smoothing), [OVERLAY](screen.md#overlay-a-frame-around-the-game).
-- **Speed and sound:** [STEADY MUSIC](fast-forward.md#music-while-fast-forwarding-ff-music), [FF SOUNDS](fast-forward.md#music-while-fast-forwarding-ff-music), [REWIND](fast-forward.md#rewind).
-- **Saves and tools:** [LOOK AT A SAVE](save-trade.md#look-at-a-save), [VAULT](vault.md), [LINK PLAY](link-play.md), [RANDOMIZE](library.md#randomize-a-game), [COVERS AND GAME MEDIA](library.md#cover-art), [ADD TO STEAM](linux.md#add-a-game-to-steam), [DISCORD STATUS](discord-status.md).
+- **Speed and sound:** [STEADY MUSIC](fast-forward.md#music-while-fast-forwarding-ff-music), [FF SOUNDS](fast-forward.md#music-while-fast-forwarding-ff-music), [TEXT CLICK](fast-forward.md#game-volume-and-mute-sound), [REWIND](fast-forward.md#rewind).
+- **Saves and tools:** [LOOK AT A SAVE](save-trade.md#look-at-a-save), [VAULT](vault.md), [LINK PLAY](link-play.md), [RANDOMIZE](library.md#randomize-a-game), [COVERS AND GAME MEDIA](library.md#cover-art), [ADD TO STEAM](linux.md#add-a-game-to-steam), [OPEN GAME FILES](linux.md#open-a-game-from-its-folder), [DISCORD STATUS](discord-status.md).
 - **Look and screens:** [RETRO OR MODERN](screen.md#view-retro-or-modern), [CUSTOMIZE](screen.md#customize-the-look-step-by-step), [MY LOOK](screen.md#my-look-your-own-backgrounds-themes-and-fonts), [TWO SCREENS](devices.md#dual-screen-handhelds), [WEB COMPANION](companion.md#the-companion-in-a-browser), [FOLD LAYOUT](devices.md#folding-phones), [TOUCH CONTROLS](controls.md#touch-controls), [TOUCH SKINS](controls.md#skins).
 
 In part:

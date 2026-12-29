@@ -40,6 +40,8 @@ The first three hold the PokeDaisy program with its three cores beside it: one f
 
 The game list opens: pick a game with the D-pad (or the arrow keys) and press A (Z on a keyboard). `--data .` tells PokeDaisy to keep `roms`, `saves`, `states` and its settings in that folder; a shortcut you make yourself should pass `--data` with the folder's full path.
 
+To open game files from your file manager with PokeDaisy, turn on `SETTINGS` > `OPEN GAME FILES` (see [Open a game from its folder](linux.md#open-a-game-from-its-folder)).
+
 ### Play in Game Mode
 
 PokeDaisy can add itself: in Desktop Mode, close Steam, start PokeDaisy and pick `SETTINGS` > `ADD TO STEAM`. A game's own menu has the row too, so [single games can sit in your Steam library](linux.md#add-a-game-to-steam) with their covers. To do it by hand instead:

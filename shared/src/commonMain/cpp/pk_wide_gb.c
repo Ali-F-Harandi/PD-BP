@@ -64,6 +64,7 @@
 #define GB_AMBROSIA_CRC 0x04E29C74u
 #define GB_AMBROSIA_V3_2_0_CRC 0x2F6B6F15u   // v3.2.0: 3.2.1's WRAM and these ROM tables (its tag's .sym, the release byte for byte)
 #define GB_AMBROSIA_V3_2_2_CRC 0xC2E055DCu   // v3.2.2: 3.2.1's WRAM and the same ROM tables at the same places
+#define GB_AMBROSIA_V3_2_2_ALT1_CRC 0x6D7B6A4Cu   // v3.2.2's release as it was replaced: the same again
 static const struct GbGame { uint32_t crc; int gen; uint32_t a[GB_CONFIG]; } GB_ROMS[] = {
     // Pokémon Yellow (USA, Europe): pret/pokeyellow's symbols (its build is the cart byte for byte).
     { 0x7D527D62u, 1, { 0xC100, 0xC200, 0xC6E8, 0xD35E, 0xD360, 0xD362, 0xD366, 0xD367, 0xD36F, 0xD52A, 0xD3AC, 0xD056,
@@ -180,6 +181,7 @@ static const struct GbGame { uint32_t crc; int gen; uint32_t a[GB_CONFIG]; } GB_
     { GB_AMBROSIA_CRC, 2, GB_AMBROSIA },
     { GB_AMBROSIA_V3_2_0_CRC, 2, GB_AMBROSIA },
     { GB_AMBROSIA_V3_2_2_CRC, 2, GB_AMBROSIA },
+    { GB_AMBROSIA_V3_2_2_ALT1_CRC, 2, GB_AMBROSIA },
 #undef GB_AMBROSIA
     // Pokémon Crystal Clear v2.6.0 and v2.5.11, each Standard Colors and Color Filter: Crystal's RAM (scripts/port_gen1.py)
     // but the tileset header (the palette map's bank at D1E4, its pointer a byte before Crystal's); the ROM tables from its
@@ -1514,7 +1516,7 @@ int pk_wide_gb_configure(uint32_t crc) {
             gbGen = GB_ROMS[i].gen;
         }
     gbPolished = false;
-    gbBlocks256 = crc == GB_AMBROSIA_CRC || crc == GB_AMBROSIA_V3_2_0_CRC || crc == GB_AMBROSIA_V3_2_2_CRC;
+    gbBlocks256 = crc == GB_AMBROSIA_CRC || crc == GB_AMBROSIA_V3_2_0_CRC || crc == GB_AMBROSIA_V3_2_2_CRC || crc == GB_AMBROSIA_V3_2_2_ALT1_CRC;
     gbDecode = NULL;
     pcWideSpriteCacheReset();
     gbAttrBlockset = 0;
@@ -1765,6 +1767,7 @@ static void gbFindBoxes(bool offField) {
     }
 }
 
+static bool gbEnding(uint32_t* out, struct PkWideView v, uint32_t alpha);
 static int gbIntroFound(void);
 static void gbIntro(int kind, uint32_t* out, struct PkWideView v, uint32_t alpha);
 
@@ -3085,6 +3088,7 @@ int pk_wide_gb_glow(struct mCore* core, const uint32_t* frame, uint32_t* out, st
         gbR = (struct GBVideoSoftwareRenderer*) gbB->video.renderer;
         gbReadRegs(frame);
         if (gbLcdc & 0x80) gbReadScreen();
+        if (gbEnding(out, v, alpha)) return 1;
         int intro = gbIntroFound();
         if (intro) {
             gbIntro(intro, out, v, alpha);
@@ -3247,6 +3251,125 @@ static void gbMagnetTrain(const uint32_t* frame, uint32_t* out, struct PkWideVie
             if (!gbOnFrame(X, Y)) row[i] = gbMtAt(X, scx, y, alpha);
         }
     }
+}
+
+// --- Gen 2's Hall of Fame and credits -----------------------------------------------------------------------------
+// The credits (engine/movie/credits.asm) are bands of a pattern four tiles wide, repeated across the screen: the dancing
+// Pokémon (rows 0-3; Gold / Silver's again in rows 14-17) and two wavy borders the LCD interrupt scrolls (row 4 and row 17,
+// Gold / Silver's 13), with the names on plain paper between them. So the strips go on with the pattern, each line at the
+// scroll it was drawn with. In the Hall of Fame (engine/events/halloffame.asm) a back picture crosses the screen from right
+// to left, then the front picture comes in from the left: one picture on an empty BG map, moved by SCX. It starts and stops
+// just past the screen's old edges, inside the strips: there it fades in, and the back picture runs on until it has left
+// the view. Both are told by what the BG map holds, so every language works.
+#define GB_END_PAPER 0x7F
+#define GB_END_FADE 32           // of 256 a frame
+#define GB_END_BACK_SCY 0xD0     // the back picture's SCY, its last SCX, its speed
+#define GB_END_BACK_STOP 0x70
+#define GB_END_BACK_STEP 4
+
+static inline const uint8_t* gbEndMap(void) { return gbVram + ((gbLcdc & 0x08) ? 0x1C00 : 0x1800); }
+
+/** Pixel (px, py) of the BG map's cell (row, col), with that cell's attributes; `tile` in its place, -1 its own. */
+static uint32_t gbEndPixel(int row, int col, int tile, int px, int py, uint32_t alpha) {
+    const uint8_t* at = gbEndMap() + row * 32 + col;
+    uint8_t attr = at[0x2000];
+    if (attr & 0x20) px = 7 - px;
+    if (attr & 0x40) py = 7 - py;
+    return gbBgColor(attr, gbTilePixel(gbBgTileBase(tile < 0 ? *at : tile, attr), px, py), alpha, false);
+}
+
+/** The credits' lower border row (17, Gold / Silver 13), 0 when this isn't the credits. */
+static int gbCreditsFound(void) {
+    const uint8_t* map = gbEndMap();
+    int low = map[17 * 32] == 0x20 ? 17 : 13;
+    for (int c = 0; c < 32; c++)
+        if (map[4 * 32 + c] != 0x24 + (c & 3) || map[low * 32 + c] != 0x20 + (c & 3)) return 0;
+    for (int r = 0; r < 4; r++)
+        for (int c = 0; c < 20; c++)
+            if (map[r * 32 + c] != r * 4 + (c & 3)) return 0;
+    return low;
+}
+
+static void gbCredits(int low, uint32_t* out, struct PkWideView v, uint32_t alpha) {
+    for (int j = 0; j < v.h; j++) {
+        int Y = v.y + j, r = Y >> 3;
+        bool pattern = r <= 4 || r >= low;
+        for (int i = 0; i < v.w; i++) {
+            int X = v.x + i;
+            if (gbOnFrame(X, Y)) continue;
+            uint32_t* o = &out[j * v.w + i];
+            if (Y < 0 || Y >= GBH) *o = gbBgColor(0, 2, alpha, false);   // the Pokémon's background
+            else if (pattern) {
+                int mx = (X + gbLineScx[Y]) & 31;
+                *o = gbEndPixel(r, mx >> 3, -1, mx & 7, Y & 7, alpha);
+            } else *o = gbEndPixel(r, 0, GB_END_PAPER, X & 7, Y & 7, alpha);
+        }
+    }
+}
+
+struct GbEndPic { int row, col, size; bool back; };   // on the BG map, in tiles
+
+/** The Hall of Fame's picture on its way: tiles down each column from $31 (the back, 6 x 6) or $00 (the front, 7 x 7; yours
+ * stands further right than a Pokémon's), and nothing else on the map. */
+static bool gbFamePic(struct GbEndPic* pic) {
+    static const struct GbEndPic PICS[] = { { 6, 6, 6, true }, { 5, 6, 7, false }, { 5, 12, 7, false } };
+    const uint8_t* map = gbEndMap();
+    if (!gbLineScx[GBH / 2]) return false;
+    for (int k = 0; k < 3; k++) {
+        const struct GbEndPic* p = &PICS[k];
+        if (gbLineScy[GBH / 2] != (p->back ? GB_END_BACK_SCY : 0)) continue;
+        bool is = true;
+        for (int r = 0; r < 18 && is; r++)
+            for (int c = 0; c < 20 && is; c++) {
+                int y = r - p->row, x = c - p->col;
+                bool in = y >= 0 && y < p->size && x >= 0 && x < p->size;
+                is = map[r * 32 + c] == (in ? (p->back ? 0x31 : 0) + x * p->size + y : GB_END_PAPER);
+            }
+        if (is) {
+            *pic = *p;
+            return true;
+        }
+    }
+    return false;
+}
+
+static void gbFame(const struct GbEndPic* pic, uint32_t* out, struct PkWideView v, uint32_t alpha) {
+    static uint32_t seen, from, moved;   // the last frame a picture was drawn on, its first, the last one it moved on
+    static int lastScx, lastRow;
+    uint32_t now = (uint32_t) gbB->video.frameCounter;
+    int scx = gbLineScx[GBH / 2], size = pic->size * 8;
+    bool hidden = gbLive(0) == gbLive(1) && gbLive(0) == gbLive(2) && gbLive(0) == gbLive(3);   // the colours come last
+    if (now - seen > 8 || lastRow != pic->row || hidden) from = moved = now;
+    if (scx != lastScx) moved = now;
+    seen = now;
+    lastScx = scx;
+    lastRow = pic->row;
+    int x0 = pic->col * 8 - scx, y0 = (uint8_t) (pic->row * 8 - gbLineScy[GBH / 2]);
+    if (pic->back) {
+        if (x0 < pic->col * 8 - GB_END_BACK_STOP) x0 += 256;   // still on its way in from the right
+        if (scx == GB_END_BACK_STOP) x0 -= GB_END_BACK_STEP * (int) (now - moved);
+    }
+    int t = now - from >= 256 / GB_END_FADE ? 256 : (int) (now - from + 1) * GB_END_FADE;
+    uint32_t paper = gbBgColor(0, 0, alpha, false);
+    for (int j = 0; j < v.h; j++)
+        for (int i = 0; i < v.w; i++) {
+            int X = v.x + i, Y = v.y + j, x = X - x0, y = Y - y0;
+            if (gbOnFrame(X, Y)) continue;
+            bool in = x >= 0 && x < size && y >= 0 && y < size && Y < GBH;
+            out[j * v.w + i] = in ? gbLerp(paper, gbEndPixel(pic->row + y / 8, pic->col + x / 8, -1, x & 7, y & 7, alpha), t) : paper;
+        }
+}
+
+/** The strips of the Hall of Fame's moving pictures and the credits; false: another screen. */
+static bool gbEnding(uint32_t* out, struct PkWideView v, uint32_t alpha) {
+    if (gbGen != 2 || !gbCgb || !(gbLcdc & 0x80) || gbLastBattle) return false;
+    if ((gbLcdc & 0x20) && gbB->memory.io[GB_REG_WY] < GBH && gbB->memory.io[GB_REG_WX] < GBW + 7) return false;
+    int low = gbCreditsFound();
+    struct GbEndPic pic;
+    if (low) gbCredits(low, out, v, alpha);
+    else if (gbFamePic(&pic)) gbFame(&pic, out, v, alpha);
+    else return false;
+    return true;
 }
 
 // --- Crystal's opening and title --------------------------------------------------------------------------------
@@ -4146,6 +4269,10 @@ int pk_wide_gb_view(struct mCore* core, const uint32_t* frame, uint32_t* out, st
     if (valid && gbEraseRows) gbEraseClosedStart(out, v);
     if (!valid && gbMtFound()) {
         gbMagnetTrain(frame, out, v, alpha);
+        gbPrev = cur;
+        return gbMix;
+    }
+    if (!valid && gbEnding(out, v, alpha)) {
         gbPrev = cur;
         return gbMix;
     }

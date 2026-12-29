@@ -1,6 +1,7 @@
 # Our changes to melonDS (third_party/melonds, pinned to upstream 1.1) live in ordered patches:
 #   1. melonds-pokedaisy.patch: EXPAND's hooks in GPU3D, the software renderer's column range, fast-forward's frame
-#      skip (GPU::SkipDraw), OpenGL ES 3.2 port, and NDS::Current as a plain static.
+#      skip (GPU::SkipDraw), OpenGL ES 3.2 port, NDS::Current as a plain static, and no 3D command lost while the FIFO is
+#      full (GPU3D::CmdStallMore).
 #   2. melonds-pokedaisy-mmap.patch: custom-deleter / MAP_PRIVATE mmap ROM backing in NDSCart::CartCommon plus
 #      unpadded ROM bounds validation (ParseROM, SetupDirectBoot, DecryptSecureArea, Checksum, wrapped zero-fill), and
 #      a 512 KB save for a Pokemon hack whose game code isn't in melonDS's list (it gave those 8 KB: no save fit).

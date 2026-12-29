@@ -189,3 +189,20 @@ default = false
 kotlin = 'Boolean'
 type = 'bool'
 default = true
+
+# The byte of a plaintext record holding the ability slot (0, 1, 2 = hidden) and the lower of its two bits; -1 = not known.
+[field.abilitySlotAt]
+kotlin = 'Int'
+type = 'int'
+default = -1
+
+[field.abilitySlotBit]
+kotlin = 'Int'
+type = 'int'
+default = 0
+
+# The IV word's place after [plainBox] in a plaintext box (SoulGold v1.2.1: 8 bytes sooner, as in its boxes).
+[field.plainIvs]
+kotlin = 'Int'
+type = 'int'
+default = 0x28

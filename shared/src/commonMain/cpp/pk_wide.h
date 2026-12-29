@@ -107,6 +107,12 @@ enum {
     PK_WIDE_TEMPLATE_KIND,     // ObjectEventTemplate's kind byte (clone or not): 2; expansion 3, its graphicsId a u16 at +1
     PK_WIDE_CAMERA_WIDE,       // 1: sFieldCameraOffset's four fields are s16 (Monomyth), 0: u8 (every other game)
     PK_WIDE_MAX_SPRITES,       // gSprites' entries and sSpriteOrder's length: 64 (MAX_SPRITES), Monomyth 80
+    PK_WIDE_MAX_OBJECTS,       // gObjectEvents' entries: 0 = 16 (OBJECT_EVENTS_COUNT), Monomyth 32
+    PK_WIDE_SB1_TEMPLATE_COUNT,// SaveBlock1's own count of its templates (Monomyth: the map's, then its neighbours' near the
+                               // border as clones); 0 = the map header's count
+    PK_WIDE_SB1_AREA_SLOTS,    // SaveBlock1: Monomyth's 40 areas of random trainers and items, 40 bytes each; 0 = none
+    PK_WIDE_PAIR_CELLS,        // Epsilon Emerald: the RAM table a map cell of elevation 14 points into, u32 each: a metatile, and
+                               // one more (bits 16-25) whose first four tiles go over the player; 0 = no such cells
     PK_WIDE_CONFIG_SIZE
 };
 

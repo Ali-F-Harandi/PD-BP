@@ -752,10 +752,10 @@ index a64c951..7d69870 100644
          }
 diff --git a/src/video_core/renderer_vulkan/pk_ahead.h b/src/video_core/renderer_vulkan/pk_ahead.h
 new file mode 100644
-index 0000000..04d82c5
+index 0000000..8ab5b83
 --- /dev/null
 +++ b/src/video_core/renderer_vulkan/pk_ahead.h
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,180 @@
 +// PokeDaisy: the pipelines a game's shader cache has built ahead, as the game starts.
 +//
 +// All of them used to be queued at once, hundreds in a second, whatever the process had left: each one costs the driver
@@ -766,6 +766,7 @@ index 0000000..04d82c5
 +
 +#pragma once
 +
++#include <algorithm>
 +#include <array>
 +#include <atomic>
 +#include <chrono>
@@ -775,12 +776,12 @@ index 0000000..04d82c5
 +#include <string>
 +#include <utility>
 +#ifdef __linux__
-+#include <algorithm>
 +#include <vector>
 +#include <fcntl.h>
 +#include <unistd.h>
 +#endif
 +
++#include "common/common_types.h"
 +#include "common/file_util.h"
 +#include "common/logging/log.h"
 +
@@ -806,8 +807,9 @@ index 0000000..04d82c5
 +/// One start's builds. Every queued build holds it; with the last one built (or dropped, the game closed) the mark goes.
 +class AheadBuilds {
 +public:
-+    /// Three quarters of Linux's 65,530: the game, its textures and the driver still need room after this.
-+    static constexpr std::size_t MAX_MAPS = 49000;
++    /// Half of Linux's 65,530. It was three quarters, and with a full shader cache every start filled up to that: what
++    /// was left ran out 5 to 40 minutes into the game (1.7.2 to 1.7.3 beta 3, Ultra Sun / Moon and X on a Thor).
++    static constexpr std::size_t MAX_MAPS = 32000;
 +    /// The starts that build nothing ahead after one that died building.
 +    static constexpr char STARTS_LEFT_OUT = 8;
 +
@@ -883,6 +885,51 @@ index 0000000..04d82c5
 +    bool after_crash{false};
 +    std::mutex mutex;
 +    std::chrono::steady_clock::time_point next_count{};
++};
++
++/// The process's memory maps while a game plays: pipelines are only ever added, and the driver's maps with them, so a long
++/// enough session ran out and closed. The oldest are freed first (PipelineCache::FreeUnusedPipelines).
++class MapWatch {
++public:
++    static constexpr u64 FRAMES_BETWEEN = 300;
++    static constexpr u64 FRAMES_KEPT = 600;
++    static constexpr std::size_t HIGH = 48000;
++    /// Freeing that gave back less than this isn't tried again until that many more are in use.
++    static constexpr std::size_t WORTH_IT = 4000;
++
++    /// One count at a time.
++    [[nodiscard]] bool Begin() {
++        return !counting.exchange(true);
++    }
++
++    void Count(std::size_t pipelines) {
++        const std::size_t now = MemoryMapCount();
++        if (now >= logged + 4000 || now + 4000 <= logged) {
++            LOG_INFO(Render_Vulkan, "Memory maps: {} ({} pipelines)", now, pipelines);
++            logged = now;
++        }
++        maps = now;
++        counting = false;
++    }
++
++    [[nodiscard]] bool RunningOut() const {
++        return maps >= limit;
++    }
++
++    void Freed(std::size_t freed, std::size_t of) {
++        const std::size_t before = maps;
++        const std::size_t now = MemoryMapCount();
++        limit = now + WORTH_IT > before ? std::max(HIGH, now + WORTH_IT) : HIGH;
++        LOG_WARNING(Render_Vulkan, "Memory maps running out: {} -> {}, {} of {} pipelines freed",
++                    before, now, freed, of);
++        maps = now;
++    }
++
++private:
++    std::atomic_bool counting{false};
++    std::atomic<std::size_t> maps{0};
++    std::size_t limit{HIGH};  // the GPU's thread only
++    std::size_t logged{0};    // the count's own thread, one at a time
 +};
 +
 +/// A pipeline's place in the queue. A build ahead may be left out (AHEAD back to NONE) until a draw asks for it.
@@ -1091,7 +1138,7 @@ index 290b187..91d5730 100644
 +
  } // namespace Vulkan
 diff --git a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
-index 20e3e66..6202c94 100644
+index 20e3e66..0e8e654 100644
 --- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
 +++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
 @@ -9,6 +9,7 @@
@@ -1102,7 +1149,7 @@ index 20e3e66..6202c94 100644
  #include "video_core/renderer_vulkan/vk_common.h"
  
  #define LAYOUT_HASH static_cast<u64>(sizeof(T)), static_cast<u64>(alignof(T))
-@@ -318,7 +319,8 @@ public:
+@@ -318,15 +319,27 @@ public:
                                Common::ThreadWorker* worker);
      ~GraphicsPipeline();
  
@@ -1112,7 +1159,10 @@ index 20e3e66..6202c94 100644
  
      bool Build(bool fail_on_compile_required = false);
  
-@@ -326,7 +328,15 @@ public:
++    /// The frame it was last asked for in (PipelineCache::TickFrame). 0: built ahead, never drawn.
++    u64 last_used{};
++
+     [[nodiscard]] vk::Pipeline Handle() const noexcept {
          return *pipeline;
      }
  
@@ -1128,7 +1178,7 @@ index 20e3e66..6202c94 100644
      const Instance& instance;
      RenderManager& renderpass_cache;
      Common::ThreadWorker* worker;
-@@ -337,7 +347,9 @@ private:
+@@ -337,7 +350,9 @@ private:
  
      PipelineInfo info;
      std::array<Shader*, 3> stages;
@@ -1280,10 +1330,16 @@ index 0e5ec6d..5c12f87 100644
          free_queue.push_back(fence);
          free_cv.notify_all();
 diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
-index 53ffcc4..4895799 100644
+index 53ffcc4..7ff9054 100644
 --- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
 +++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
-@@ -6,6 +6,7 @@
+@@ -2,10 +2,13 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the license.txt file included.
+ 
++#include <algorithm>
++#include <vector>
+ #include <boost/container/static_vector.hpp>
  
  #include "common/common_paths.h"
  #include "common/file_util.h"
@@ -1291,7 +1347,7 @@ index 53ffcc4..4895799 100644
  #include "common/logging/log.h"
  #include "common/microprofile.h"
  #include "common/scope_exit.h"
-@@ -159,6 +160,12 @@ void PipelineCache::LoadCache(const std::atomic_bool& stop_loading,
+@@ -159,6 +162,12 @@ void PipelineCache::LoadCache(const std::atomic_bool& stop_loading,
  void PipelineCache::SwitchCache(u64 title_id, const std::atomic_bool& stop_loading,
                                  const VideoCore::DiskResourceLoadCallback& callback) {
      if (GetProgramID() == title_id) {
@@ -1304,7 +1360,7 @@ index 53ffcc4..4895799 100644
          LOG_DEBUG(Render_Vulkan,
                    "Skipping pipeline cache switch - already using cache for title_id={:016X}",
                    title_id);
-@@ -187,6 +194,24 @@ void PipelineCache::SwitchCache(u64 title_id, const std::atomic_bool& stop_loadi
+@@ -187,6 +196,24 @@ void PipelineCache::SwitchCache(u64 title_id, const std::atomic_bool& stop_loadi
      SwitchDiskCache(title_id, stop_loading, callback);
  }
  
@@ -1329,7 +1385,7 @@ index 53ffcc4..4895799 100644
  void PipelineCache::LoadDriverPipelineDiskCache(
      const std::atomic_bool& stop_loading, const VideoCore::DiskResourceLoadCallback& callback) {
      vk::PipelineCacheCreateInfo cache_info{};
-@@ -232,6 +257,12 @@ void PipelineCache::LoadDriverPipelineDiskCache(
+@@ -232,6 +259,12 @@ void PipelineCache::LoadDriverPipelineDiskCache(
      const auto cache_file_path =
          fmt::format("{}{:016X}-{:X}{:X}.bin", cache_dir, program_id, vendor_id, device_id);
  
@@ -1342,7 +1398,7 @@ index 53ffcc4..4895799 100644
      std::vector<u8> cache_data;
      FileUtil::IOFile cache_file{cache_file_path, "rb"};
  
-@@ -250,7 +281,17 @@ void PipelineCache::LoadDriverPipelineDiskCache(
+@@ -250,7 +283,17 @@ void PipelineCache::LoadDriverPipelineDiskCache(
          return;
      }
  
@@ -1361,7 +1417,7 @@ index 53ffcc4..4895799 100644
          LOG_WARNING(Render_Vulkan, "Pipeline cache invalid, removing");
          cache_file.Close();
          FileUtil::Delete(cache_file_path);
-@@ -261,9 +302,11 @@ void PipelineCache::LoadDriverPipelineDiskCache(
+@@ -261,9 +304,11 @@ void PipelineCache::LoadDriverPipelineDiskCache(
      LOG_INFO(Render_Vulkan, "Loading pipeline cache for title_id={:016X} with size {} KB",
               program_id, cache_file_size / 1024);
  
@@ -1374,7 +1430,7 @@ index 53ffcc4..4895799 100644
  }
  
  void PipelineCache::SaveDriverPipelineDiskCache() {
-@@ -281,18 +324,29 @@ void PipelineCache::SaveDriverPipelineDiskCache() {
+@@ -281,18 +326,29 @@ void PipelineCache::SaveDriverPipelineDiskCache() {
      const auto cache_file_path =
          fmt::format("{}{:016X}-{:X}{:X}.bin", cache_dir, program_id, vendor_id, device_id);
  
@@ -1413,7 +1469,58 @@ index 53ffcc4..4895799 100644
  }
  
  void PipelineCache::LoadDiskCache(const std::atomic_bool& stop_loading,
-@@ -374,6 +428,10 @@ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
+@@ -363,6 +419,46 @@ void PipelineCache::SwitchDiskCache(u64 title_id, const std::atomic_bool& stop_l
+     }
+ }
+ 
++void PipelineCache::TickFrame() {
++    frame++;
++    if (frame % MapWatch::FRAMES_BETWEEN == 0 && map_watch->Begin()) {
++        std::size_t pipelines = 0;
++        for (const auto& cache : disk_caches) {
++            pipelines += cache->PipelineCount();
++        }
++        // Counting reads a few MB of text: not on this thread
++        pipeline_workers.QueueWork([watch = map_watch, pipelines] { watch->Count(pipelines); });
++    }
++    if (map_watch->RunningOut()) [[unlikely]] {
++        FreeUnusedPipelines();
++    }
++}
++
++void PipelineCache::FreeUnusedPipelines() {
++    // The workers hold pipelines by address, and the driver may still be drawing with any of them
++    pipeline_workers.WaitForRequests();
++    scheduler.Finish();
++
++    std::vector<u64> used;
++    for (const auto& cache : disk_caches) {
++        cache->AddLastUsed(used);
++    }
++    std::size_t freed = 0;
++    if (!used.empty()) {
++        // The half longest without a draw, and never one of the last few seconds: those would be built again at once
++        const auto middle = used.begin() + (used.size() - 1) / 2;
++        std::nth_element(used.begin(), middle, used.end());
++        const u64 recent = frame > MapWatch::FRAMES_KEPT ? frame - MapWatch::FRAMES_KEPT : 0;
++        const u64 until = std::min(*middle, recent);
++        for (const auto& cache : disk_caches) {
++            freed += cache->FreePipelines(until);
++        }
++        current_pipeline = nullptr;
++        scheduler.MakeDirty(StateFlags::Pipeline);
++    }
++    map_watch->Freed(freed, used.size());
++}
++
+ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
+     MICROPROFILE_SCOPE(Vulkan_Bind);
+ 
+@@ -371,9 +467,14 @@ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
+     }
+ 
+     GraphicsPipeline* const pipeline = curr_disk_cache->GetPipeline(info);
++    pipeline->last_used = frame;
      if (!pipeline->IsDone() && !pipeline->TryBuild(wait_built)) {
          return false;
      }
@@ -1424,7 +1531,7 @@ index 53ffcc4..4895799 100644
  
      const bool is_dirty = scheduler.IsStateDirty(StateFlags::Pipeline);
      const bool pipeline_dirty = (current_pipeline != pipeline) || is_dirty;
-@@ -482,8 +540,12 @@ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
+@@ -482,8 +583,12 @@ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
              if (!pipeline->IsDone()) {
                  pipeline->WaitDone();
              }
@@ -1439,10 +1546,10 @@ index 53ffcc4..4895799 100644
          cmdbuf.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *pipeline_layout, 0,
                                    descriptor_sets, offsets);
 diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.h b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
-index a943486..c2c5b27 100644
+index a943486..c114f54 100644
 --- a/src/video_core/renderer_vulkan/vk_pipeline_cache.h
 +++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
-@@ -66,6 +66,12 @@ public:
+@@ -66,6 +66,16 @@ public:
      void SwitchCache(u64 title_id, const std::atomic_bool& stop_loading = std::atomic_bool{false},
                       const VideoCore::DiskResourceLoadCallback& callback = {});
  
@@ -1452,13 +1559,28 @@ index a943486..c2c5b27 100644
 +        return bound_to_draw;
 +    }
 +
++    /// Once a frame, between two frames' draws: frees the pipelines longest without a draw when the process is running
++    /// out of memory maps (pk_ahead.h).
++    void TickFrame();
++
      /// Binds a pipeline using the provided information
      bool BindPipeline(PipelineInfo& info, bool wait_built = false);
  
-@@ -151,6 +157,7 @@ private:
+@@ -104,6 +114,8 @@ public:
+ private:
+     friend ShaderDiskCache;
+ 
++    void FreeUnusedPipelines();
++
+     /// Loads the driver pipeline cache
+     void LoadDriverPipelineDiskCache(const std::atomic_bool& stop_loading = std::atomic_bool{false},
+                                      const VideoCore::DiskResourceLoadCallback& callback = {});
+@@ -151,6 +163,9 @@ private:
      Common::ThreadWorker shader_workers;
      PipelineInfo current_info{};
      GraphicsPipeline* current_pipeline{};
++    u64 frame{1};
++    std::shared_ptr<MapWatch> map_watch{std::make_shared<MapWatch>()};
 +    bool bound_to_draw{}; // the scheduler's thread only
      std::array<DescriptorHeap, NumDescriptorHeaps> descriptor_heaps;
      std::array<vk::DescriptorSet, NumRasterizerSets> bound_descriptor_sets{};
@@ -1645,7 +1767,7 @@ index 3773d37..7d5d3b4 100644
      bool vsync_enabled{};
      bool blit_supported;
 diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.cpp b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
-index 96fe552..d2e1741 100644
+index 96fe552..e6942d1 100644
 --- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
 +++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
 @@ -12,6 +12,7 @@
@@ -1656,10 +1778,11 @@ index 96fe552..d2e1741 100644
  #include "video_core/renderer_vulkan/renderer_vulkan.h"
  #include "video_core/renderer_vulkan/vk_instance.h"
  #include "video_core/renderer_vulkan/vk_rasterizer.h"
-@@ -142,6 +143,40 @@ RasterizerVulkan::~RasterizerVulkan() = default;
+@@ -142,6 +143,41 @@ RasterizerVulkan::~RasterizerVulkan() = default;
  void RasterizerVulkan::TickFrame() {
      scheduler.WaitWorker();
      res_cache.TickFrame();
++    pipeline_cache.TickFrame();
 +    ++frame_count;
 +    if (target_use.size() > 1024) {
 +        std::erase_if(target_use,
@@ -1697,7 +1820,7 @@ index 96fe552..d2e1741 100644
  }
  
  void RasterizerVulkan::LoadDefaultDiskResources(
-@@ -467,7 +502,8 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed) {
+@@ -467,7 +503,8 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed) {
          SetupIndexArray();
      }
  
@@ -1707,7 +1830,7 @@ index 96fe552..d2e1741 100644
      if (!pipeline_cache.BindPipeline(pipeline_info, wait_built)) {
          return true;
      }
-@@ -484,6 +520,9 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed) {
+@@ -484,6 +521,9 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed) {
          std::array<vk::DeviceSize, 16> offsets;
          std::transform(params.bindings.begin(), params.bindings.end(), offsets.begin(),
                         [](u32 offset) { return static_cast<vk::DeviceSize>(offset); });
@@ -1717,7 +1840,7 @@ index 96fe552..d2e1741 100644
          cmdbuf.bindVertexBuffers(0, params.binding_count, vertex_buffers.data(), offsets.data());
          if (params.is_indexed) {
              cmdbuf.drawIndexed(params.vertex_count, 1, 0, params.vertex_offset, 0);
-@@ -541,6 +580,7 @@ void RasterizerVulkan::DrawTriangles() {
+@@ -541,6 +581,7 @@ void RasterizerVulkan::DrawTriangles() {
  bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
      MICROPROFILE_SCOPE(Vulkan_Drawing);
      SyncDrawState();
@@ -1725,7 +1848,7 @@ index 96fe552..d2e1741 100644
  
      const bool shadow_rendering = regs.framebuffer.IsShadowRendering();
      const bool has_stencil = regs.framebuffer.HasStencil();
-@@ -605,9 +645,8 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
+@@ -605,9 +646,8 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
      bool succeeded = true;
      if (accelerate) {
          succeeded = AccelerateDrawBatchInternal(is_indexed);
@@ -1737,7 +1860,7 @@ index 96fe552..d2e1741 100644
          const u32 vertex_count = static_cast<u32>(vertex_batch.size());
          const u32 vertex_size = vertex_count * sizeof(HardwareVertex);
          const auto [buffer, offset, _] = stream_buffer.Map(vertex_size, sizeof(HardwareVertex));
-@@ -617,7 +656,9 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
+@@ -617,7 +657,9 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
  
          scheduler.Record([this, offset = offset, vertex_count](vk::CommandBuffer cmdbuf) {
              cmdbuf.bindVertexBuffers(0, stream_buffer.Handle(), offset);
@@ -1748,7 +1871,7 @@ index 96fe552..d2e1741 100644
          });
      }
  
-@@ -643,14 +684,16 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer) {
+@@ -643,14 +685,16 @@ void RasterizerVulkan::SyncTextureUnits(const Framebuffer* framebuffer) {
              case TextureType::TextureCube:
              case TextureType::ShadowCube: {
                  Surface& null_surface = res_cache.GetSurface(VideoCore::NULL_SURFACE_CUBE_ID);
@@ -1816,7 +1939,7 @@ index 0fe71d8..a03516c 100644
  
  } // namespace Vulkan
 diff --git a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
-index 6922317..f97c1ea 100644
+index 6922317..817bbd0 100644
 --- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
 +++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
 @@ -63,6 +63,7 @@ void ShaderDiskCache::Init(const std::atomic_bool& stop_loading,
@@ -1836,7 +1959,36 @@ index 6922317..f97c1ea 100644
          RecreateCache(pl_cache, CacheFileType::PL_CACHE);
      }
  }
-@@ -1325,7 +1326,8 @@ bool ShaderDiskCache::InitGSCache(const std::atomic_bool& stop_loading,
+@@ -269,6 +270,28 @@ GraphicsPipeline* ShaderDiskCache::GetPipeline(const PipelineInfo& info) {
+     return it.value().get();
+ }
+ 
++void ShaderDiskCache::AddLastUsed(std::vector<u64>& frames) const {
++    for (const auto& [hash, pipeline] : graphics_pipelines) {
++        if (pipeline && pipeline->IsDone()) {
++            frames.push_back(pipeline->last_used);
++        }
++    }
++}
++
++std::size_t ShaderDiskCache::FreePipelines(u64 frame) {
++    std::size_t freed = 0;
++    for (auto it = graphics_pipelines.begin(); it != graphics_pipelines.end();) {
++        const auto& pipeline = it->second;
++        if (pipeline && pipeline->IsDone() && pipeline->last_used <= frame) {
++            it = graphics_pipelines.erase(it);
++            freed++;
++        } else {
++            ++it;
++        }
++    }
++    return freed;
++}
++
+ ShaderDiskCache::SourceFileCacheVersionHash ShaderDiskCache::GetSourceFileCacheVersionHash() {
+     SourceFileCacheVersionHash hash{};
+     const std::size_t length = std::min(std::strlen(Common::g_shader_cache_version), hash.size());
+@@ -1325,7 +1348,8 @@ bool ShaderDiskCache::InitGSCache(const std::atomic_bool& stop_loading,
  }
  
  bool ShaderDiskCache::InitPLCache(const std::atomic_bool& stop_loading,
@@ -1846,7 +1998,7 @@ index 6922317..f97c1ea 100644
  
      auto cleanup_on_error = [&]() { graphics_pipelines.clear(); };
  
-@@ -1456,7 +1458,7 @@ bool ShaderDiskCache::InitPLCache(const std::atomic_bool& stop_loading,
+@@ -1456,7 +1480,7 @@ bool ShaderDiskCache::InitPLCache(const std::atomic_bool& stop_loading,
                  parent.instance, parent.renderpass_cache, info, *parent.driver_pipeline_cache,
                  *parent.pipeline_layout, shaders, &parent.pipeline_workers);
  
@@ -1856,10 +2008,36 @@ index 6922317..f97c1ea 100644
              LOG_DEBUG(Render_Vulkan, "    built.");
  
 diff --git a/src/video_core/renderer_vulkan/vk_shader_disk_cache.h b/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
-index 77f5600..da07558 100644
+index 77f5600..2d0eae4 100644
 --- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
 +++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.h
-@@ -321,7 +321,8 @@ private:
+@@ -7,6 +7,7 @@
+ #include <mutex>
+ #include <optional>
+ #include <unordered_set>
++#include <vector>
+ #include <tsl/robin_map.h>
+ 
+ #include "common/common_types.h"
+@@ -40,6 +41,17 @@ public:
+ 
+     GraphicsPipeline* GetPipeline(const PipelineInfo& info);
+ 
++    /// Every pipeline this holds. The GPU's thread only.
++    [[nodiscard]] std::size_t PipelineCount() const {
++        return graphics_pipelines.size();
++    }
++
++    /// When each built pipeline was last asked for, added to [frames].
++    void AddLastUsed(std::vector<u64>& frames) const;
++
++    /// Drops the built pipelines last asked for in [frame] or before: how many. Nothing may still be drawing with them.
++    std::size_t FreePipelines(u64 frame);
++
+     u64 GetProgramID() const {
+         return title_id;
+     }
+@@ -321,7 +333,8 @@ private:
                       const VideoCore::DiskResourceLoadCallback& callback);
  
      bool InitPLCache(const std::atomic_bool& stop_loading,
@@ -1869,6 +2047,209 @@ index 77f5600..da07558 100644
  
      void AppendVSConfigProgram(CacheFile& file, const Pica::Shader::Generator::PicaVSConfig& config,
                                 const Pica::ShaderSetup& setup, u64 config_id, u64 program_id);
+diff --git a/src/video_core/renderer_vulkan/vk_stream_buffer.cpp b/src/video_core/renderer_vulkan/vk_stream_buffer.cpp
+index 99daad6..dbbdc33 100644
+--- a/src/video_core/renderer_vulkan/vk_stream_buffer.cpp
++++ b/src/video_core/renderer_vulkan/vk_stream_buffer.cpp
+@@ -8,6 +8,7 @@
+ 
+ #include <algorithm>
+ #include <limits>
++#include <vector>
+ #include "common/alignment.h"
+ #include "common/assert.h"
+ #include "common/literals.h"
+@@ -91,6 +92,27 @@ u32 GetMemoryType(const vk::PhysicalDeviceMemoryProperties& properties, BufferTy
+                     BufferTypeName(type));
+ }
+ 
++/// PokeDaisy: every memory type to try for a buffer, the preferred one first. An NVIDIA card on Windows can refuse
++/// any size from the device local memory the processor sees (a few hundred MB for every program at once), and the game
++/// closed there; the other types the processor can write are system memory, which there is plenty of.
++std::vector<u32> MemoryTypesToTry(const vk::PhysicalDeviceMemoryProperties& properties, u32 preferred) {
++    std::vector<u32> types{preferred};
++    using Flag = vk::MemoryPropertyFlagBits;
++    // Coherent ones before the rest, as those need no flush
++    for (const bool coherent : {true, false}) {
++        for (u32 i = 0; i < properties.memoryTypeCount; i++) {
++            const vk::MemoryPropertyFlags flags = properties.memoryTypes[i].propertyFlags;
++            const bool usable = (flags & Flag::eHostVisible) &&
++                                !(flags & (Flag::eProtected | Flag::eDeviceCoherentAMD |
++                                           Flag::eDeviceUncachedAMD | Flag::eLazilyAllocated));
++            if (i != preferred && usable && static_cast<bool>(flags & Flag::eHostCoherent) == coherent) {
++                types.push_back(i);
++            }
++        }
++    }
++    return types;
++}
++
+ constexpr u64 WATCHES_INITIAL_RESERVE = 0x4000;
+ constexpr u64 WATCHES_RESERVE_CHUNK = 0x1000;
+ 
+@@ -178,10 +200,8 @@ void StreamBuffer::CreateBuffers(u64 preferred_size) {
+     const vk::Device device = instance.GetDevice();
+     const auto memory_properties = instance.GetPhysicalDevice().getMemoryProperties();
+     const u32 preferred_type = GetMemoryType(memory_properties, type);
+-    const vk::MemoryType mem_type = memory_properties.memoryTypes[preferred_type];
+-    const u32 preferred_heap = mem_type.heapIndex;
+-    is_coherent =
+-        static_cast<bool>(mem_type.propertyFlags & vk::MemoryPropertyFlagBits::eHostCoherent);
++    const std::vector<u32> types = MemoryTypesToTry(memory_properties, preferred_type);
++    const u32 preferred_heap = memory_properties.memoryTypes[preferred_type].heapIndex;
+ 
+     // Substract from the preferred heap size some bytes to avoid getting out of memory.
+     const vk::DeviceSize heap_size = memory_properties.memoryHeaps[preferred_heap].size;
+@@ -194,74 +214,89 @@ void StreamBuffer::CreateBuffers(u64 preferred_size) {
+     const vk::DeviceSize min_buffer_size = std::min<vk::DeviceSize>(8_KiB, attempt_size);
+ 
+     while (attempt_size >= min_buffer_size) {
+-        try {
+-            // Create buffer with current attempt size
+-            buffer = device.createBuffer({
+-                .size = attempt_size,
+-                .usage = usage,
+-            });
+-
+-            const auto requirements_chain = device.getBufferMemoryRequirements2<
+-                vk::MemoryRequirements2, vk::MemoryDedicatedRequirements>({.buffer = buffer});
+-
+-            const auto& requirements = requirements_chain.get<vk::MemoryRequirements2>();
+-            const auto& dedicated_requirements =
+-                requirements_chain.get<vk::MemoryDedicatedRequirements>();
+-
+-            if (dedicated_requirements.prefersDedicatedAllocation) {
+-                vk::StructureChain<vk::MemoryAllocateInfo, vk::MemoryDedicatedAllocateInfo>
+-                    alloc_chain{};
+-
+-                auto& alloc_info = alloc_chain.get<vk::MemoryAllocateInfo>();
+-                alloc_info.allocationSize = requirements.memoryRequirements.size;
+-                alloc_info.memoryTypeIndex = preferred_type;
+-
+-                auto& dedicated_alloc_info = alloc_chain.get<vk::MemoryDedicatedAllocateInfo>();
+-                dedicated_alloc_info.buffer = buffer;
+-
+-                memory = device.allocateMemory(alloc_chain.get());
+-            } else {
+-                memory = device.allocateMemory({
+-                    .allocationSize = requirements.memoryRequirements.size,
+-                    .memoryTypeIndex = preferred_type,
++        for (const u32 type_index : types) {
++            const vk::MemoryType mem_type = memory_properties.memoryTypes[type_index];
++            try {
++                // Create buffer with current attempt size
++                buffer = device.createBuffer({
++                    .size = attempt_size,
++                    .usage = usage,
+                 });
+-            }
+-
+-            // Allocation succeeded, bind and map
+-            device.bindBufferMemory(buffer, memory, 0);
+ 
+-            mapped = reinterpret_cast<u8*>(
+-                device.mapMemory(memory, 0, requirements.memoryRequirements.size));
+-
+-            stream_buffer_size = static_cast<u64>(attempt_size);
+-
+-            LOG_INFO(Render_Vulkan, "Created {} buffer with size {} KiB (flags {})",
+-                     BufferTypeName(type), stream_buffer_size / 1024,
+-                     vk::to_string(mem_type.propertyFlags));
+-
+-            if (instance.HasDebuggingToolAttached()) {
+-                SetObjectName(device, buffer, "StreamBuffer({}): {} KiB {}", BufferTypeName(type),
+-                              stream_buffer_size / 1024, vk::to_string(mem_type.propertyFlags));
+-                SetObjectName(device, memory, "StreamBufferMemory({}): {} Kib {}",
+-                              BufferTypeName(type), stream_buffer_size / 1024,
+-                              vk::to_string(mem_type.propertyFlags));
++                const auto requirements_chain = device.getBufferMemoryRequirements2<
++                    vk::MemoryRequirements2, vk::MemoryDedicatedRequirements>({.buffer = buffer});
++
++                const auto& requirements = requirements_chain.get<vk::MemoryRequirements2>();
++                if (!(requirements.memoryRequirements.memoryTypeBits & (1u << type_index))) {
++                    device.destroyBuffer(buffer);
++                    buffer = VK_NULL_HANDLE;
++                    continue;
++                }
++                const auto& dedicated_requirements =
++                    requirements_chain.get<vk::MemoryDedicatedRequirements>();
++
++                if (dedicated_requirements.prefersDedicatedAllocation) {
++                    vk::StructureChain<vk::MemoryAllocateInfo, vk::MemoryDedicatedAllocateInfo>
++                        alloc_chain{};
++
++                    auto& alloc_info = alloc_chain.get<vk::MemoryAllocateInfo>();
++                    alloc_info.allocationSize = requirements.memoryRequirements.size;
++                    alloc_info.memoryTypeIndex = type_index;
++
++                    auto& dedicated_alloc_info = alloc_chain.get<vk::MemoryDedicatedAllocateInfo>();
++                    dedicated_alloc_info.buffer = buffer;
++
++                    memory = device.allocateMemory(alloc_chain.get());
++                } else {
++                    memory = device.allocateMemory({
++                        .allocationSize = requirements.memoryRequirements.size,
++                        .memoryTypeIndex = type_index,
++                    });
++                }
++
++                // Allocation succeeded, bind and map
++                device.bindBufferMemory(buffer, memory, 0);
++
++                mapped = reinterpret_cast<u8*>(
++                    device.mapMemory(memory, 0, requirements.memoryRequirements.size));
++
++                stream_buffer_size = static_cast<u64>(attempt_size);
++                is_coherent =
++                    static_cast<bool>(mem_type.propertyFlags & vk::MemoryPropertyFlagBits::eHostCoherent);
++
++                LOG_INFO(Render_Vulkan, "Created {} buffer with size {} KiB (flags {})",
++                         BufferTypeName(type), stream_buffer_size / 1024,
++                         vk::to_string(mem_type.propertyFlags));
++
++                if (instance.HasDebuggingToolAttached()) {
++                    SetObjectName(device, buffer, "StreamBuffer({}): {} KiB {}", BufferTypeName(type),
++                                  stream_buffer_size / 1024, vk::to_string(mem_type.propertyFlags));
++                    SetObjectName(device, memory, "StreamBufferMemory({}): {} Kib {}",
++                                  BufferTypeName(type), stream_buffer_size / 1024,
++                                  vk::to_string(mem_type.propertyFlags));
++                }
++
++                return;
++            } catch (const vk::SystemError& err) {
++                // Allocation failed, clean up and try the next type
++                LOG_WARNING(Render_Vulkan, "{} buffer: no {} KiB of {}: {}", BufferTypeName(type),
++                            attempt_size / 1024, vk::to_string(mem_type.propertyFlags), err.what());
++                if (buffer) {
++                    device.destroyBuffer(buffer);
++                    buffer = VK_NULL_HANDLE;
++                }
++                if (memory) {
++                    device.freeMemory(memory);
++                    memory = VK_NULL_HANDLE;
++                }
+             }
+-
+-            return;
+-        } catch (const vk::SystemError& err) {
+-            // Allocation failed, clean up and retry smaller
+-            if (buffer) {
+-                device.destroyBuffer(buffer);
+-                buffer = VK_NULL_HANDLE;
+-            }
+-
+-            attempt_size /= 2;
+         }
++        attempt_size /= 2;
+     }
+ 
+     UNREACHABLE_MSG("Failed to allocate {} buffer of preferred size {} KiB (flags {})",
+                     BufferTypeName(type), preferred_size / 1024,
+-                    vk::to_string(mem_type.propertyFlags));
++                    vk::to_string(memory_properties.memoryTypes[preferred_type].propertyFlags));
+ }
+ 
+ void StreamBuffer::ReserveWatches(std::vector<Watch>& watches, std::size_t grow_size) {
 diff --git a/src/video_core/renderer_vulkan/vk_swapchain.cpp b/src/video_core/renderer_vulkan/vk_swapchain.cpp
 index 14b9a57..3dbc239 100644
 --- a/src/video_core/renderer_vulkan/vk_swapchain.cpp
@@ -2085,11 +2466,88 @@ index 3487e2a..af1d050 100644
                "The size of the VSUniformData does not match the structure in the shader");
  static_assert(sizeof(VSUniformData) < 16384,
                "VSUniformData structure must be less than 16kb as per the OpenGL spec");
+diff --git a/src/video_core/shader/shader_jit.cpp b/src/video_core/shader/shader_jit.cpp
+index 69dcaba..e5ca199 100644
+--- a/src/video_core/shader/shader_jit.cpp
++++ b/src/video_core/shader/shader_jit.cpp
+@@ -3,10 +3,12 @@
+ // Refer to the license.txt file included.
+ 
+ #include "common/arch.h"
++#include <new>
+ #if CITRA_ARCH(x86_64) || CITRA_ARCH(arm64)
+ 
+ #include "common/assert.h"
+ #include "common/hash.h"
++#include "common/logging/log.h"
+ #include "common/microprofile.h"
+ #include "video_core/shader/shader.h"
+ #include "video_core/shader/shader_jit.h"
+@@ -36,7 +38,14 @@ void JitEngine::SetupBatch(ShaderSetup& setup, u32 entry_point) {
+         setup.cached_shader = iter->second.get();
+     } else {
+         auto shader = std::make_unique<JitShader>();
+-        shader->Compile(&setup.GetProgramCode(), &setup.GetSwizzleData());
++        try {
++            shader->Compile(&setup.GetProgramCode(), &setup.GetSwizzleData());
++        } catch (const std::bad_alloc&) {
++            // PokeDaisy: interpreted this time, and tried again for the next batch
++            LOG_WARNING(HW_GPU, "No memory to compile a shader: interpreted");
++            setup.cached_shader = nullptr;
++            return;
++        }
+         setup.cached_shader = shader.get();
+         cache.emplace_hint(iter, cache_key, std::move(shader));
+     }
+@@ -45,7 +54,10 @@ void JitEngine::SetupBatch(ShaderSetup& setup, u32 entry_point) {
+ MICROPROFILE_DECLARE(GPU_Shader);
+ 
+ void JitEngine::Run(const ShaderSetup& setup, ShaderUnit& state) const {
+-    ASSERT(setup.cached_shader != nullptr);
++    if (!setup.cached_shader) [[unlikely]] {
++        interpreter.Run(setup, state);
++        return;
++    }
+ 
+     MICROPROFILE_SCOPE(GPU_Shader);
+ 
+diff --git a/src/video_core/shader/shader_jit.h b/src/video_core/shader/shader_jit.h
+index 2f3e77b..167d7e5 100644
+--- a/src/video_core/shader/shader_jit.h
++++ b/src/video_core/shader/shader_jit.h
+@@ -11,6 +11,7 @@
+ #include <unordered_map>
+ #include "common/common_types.h"
+ #include "video_core/shader/shader.h"
++#include "video_core/shader/shader_interpreter.h"
+ 
+ namespace Pica::Shader {
+ 
+@@ -26,6 +27,7 @@ public:
+ 
+ private:
+     std::unordered_map<u64, std::unique_ptr<JitShader>> cache;
++    InterpreterEngine interpreter; // PokeDaisy: for a program there was no memory to compile for
+ };
+ 
+ } // namespace Pica::Shader
 diff --git a/src/video_core/shader/shader_jit_a64_compiler.cpp b/src/video_core/shader/shader_jit_a64_compiler.cpp
-index e1690a8..ea55def 100644
+index e1690a8..b69ee84 100644
 --- a/src/video_core/shader/shader_jit_a64_compiler.cpp
 +++ b/src/video_core/shader/shader_jit_a64_compiler.cpp
-@@ -675,6 +675,13 @@ void JitShader::Compile_RSQ(Instruction instr) {
+@@ -10,7 +10,11 @@
+ #include <cmath>
+ #include <cstdint>
+ #include <memory>
++#include <new>
+ #include <nihstro/shader_bytecode.h>
++#ifndef _WIN32
++#include <sys/mman.h>
++#endif
+ #include "common/aarch64/cpu_detect.h"
+ #include "common/aarch64/oaknut_abi.h"
+ #include "common/aarch64/oaknut_util.h"
+@@ -675,6 +679,13 @@ void JitShader::Compile_RSQ(Instruction instr) {
  
  void JitShader::Compile_NOP(Instruction instr) {}
  
@@ -2103,7 +2561,7 @@ index e1690a8..ea55def 100644
  void JitShader::Compile_END(Instruction instr) {
      // Save conditional code
      STRB(COND0.toW(), STATE, u32(offsetof(ShaderUnit, conditional_code[0])));
-@@ -685,7 +692,7 @@ void JitShader::Compile_END(Instruction instr) {
+@@ -685,7 +696,7 @@ void JitShader::Compile_END(Instruction instr) {
          u32(offsetof(ShaderUnit, address_registers)));
      STR(LOOPCOUNT_REG.toW(), STATE, u32(offsetof(ShaderUnit, address_registers[2])));
  
@@ -2112,7 +2570,7 @@ index e1690a8..ea55def 100644
      RET();
  }
  
-@@ -996,11 +1003,11 @@ void JitShader::Compile(const std::array<u32, MAX_PROGRAM_CODE_LENGTH>* program_
+@@ -996,11 +1007,11 @@ void JitShader::Compile(const std::array<u32, MAX_PROGRAM_CODE_LENGTH>* program_
      FindReturnOffsets();
  
      // The stack pointer is 8 modulo 16 at the entry of a procedure
@@ -2128,3 +2586,17 @@ index e1690a8..ea55def 100644
  
      MOV(UNIFORMS, ABI_PARAM1);
      MOV(STATE, ABI_PARAM2);
+@@ -1041,6 +1052,13 @@ void JitShader::Compile(const std::array<u32, MAX_PROGRAM_CODE_LENGTH>* program_
+     const size_t code_size = code_vec.size() * sizeof(u32);
+ 
+     code_mem = std::make_unique<oaknut::CodeBlock>(code_size);
++#ifndef _WIN32
++    // PokeDaisy: oaknut only looks for null, and a refused mmap is MAP_FAILED: the copy below crashed (Crashlytics)
++    if (reinterpret_cast<void*>(code_mem->ptr()) == MAP_FAILED) {
++        static_cast<void>(code_mem.release()); // its destructor would unmap that address
++        throw std::bad_alloc{};
++    }
++#endif
+     code_mem->unprotect();
+ 
+     program = reinterpret_cast<CompiledShader*>(reinterpret_cast<std::byte*>(code_mem->ptr()) +

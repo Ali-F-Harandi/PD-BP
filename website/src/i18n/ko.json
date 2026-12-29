@@ -845,6 +845,8 @@
   "TYPES": "타입",
   "SKIP NICKNAMES": "SKIP NICKNAMES",
   "The game doesn't ask for a nickname.": "게임이 닉네임을 묻지 않아요.",
+  "TEXT CLICK": "텍스트 소리",
+  "Turn off the click when you go on to the next page of a dialogue.": "대화를 다음 페이지로 넘길 때 나는 소리를 꺼요.",
   "On a New 3DS, with its C-stick.": "New 3DS의 C스틱으로 돼요.",
   "On a New 3DS.": "New 3DS에서 돼요.",
   "BPS patches only.": "BPS 패치만 돼요.",
@@ -874,5 +876,7 @@
   "SAVE GAME": "게임 저장",
   "The game's own save, from the quick menu or HOME.": "게임 자체의 저장을 퀵 메뉴나 HOME에서 해요.",
   "GBA SLOT": "GBA 슬롯",
-  "A GBA game in the DS's second slot.": "DS의 두 번째 슬롯에 GBA 게임을 넣어요."
+  "A GBA game in the DS's second slot.": "DS의 두 번째 슬롯에 GBA 게임을 넣어요.",
+  "OPEN GAME FILES": "게임 파일 열기",
+  "A game file opens in PokeDaisy straight from your file manager.": "파일 관리자에서 게임 파일을 바로 PokeDaisy로 열 수 있습니다."
 }

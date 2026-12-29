@@ -149,13 +149,15 @@ data class Gen5Battle(
     val offProcParam: Int = 0x10,
     val offProcWork: Int = 0x14,
     /** BATTLE_SETUP_PARAM: competitor (0 wild, 1 trainer, 2 the Battle Subway, ...), rule (0 single, 1 double, ...),
-     * then the parties: the player's and the foe's (the save's Party struct). */
+     * then the parties: the player's, the foe's and, in a tag battle, the partner's and the second foe's (the save's Party struct). */
     val offCompetitor: Int = 0x00,
     val offRule: Int = 0x04,
     val offPlayerParty: Int = 0x24,
     val offFoeParty: Int = 0x28,
+    val offFoeParty2: Int = 0x30,
     /** The main module's battle parties: [partyStride] bytes a client, { BTL_POKEPARAM* member[6], u32 count },
-     * member 0 (and 1 in a double) the ones out. */
+     * member 0 (and 1 in a double) the ones out. In a tag battle client 2 is the partner and 3 the second foe, and the ones out are
+     * each one's member 0 (headless on Boundless Black 2: a wild double given both parties and the setup's byte +0x22 at 2 / 3). */
     val offParties: Int = 0xCC,
     val partyStride: Int = 0x1C,
     /** The main module's second copy of the battle parties, the same lists over BTL_POKEPARAMs of their own: the battle
@@ -246,11 +248,15 @@ fun gen5BallCursor(r: MemoryReader, b: Gen5Battle): Gen4BallCursor? {
     return Gen4BallCursor(page = raw[0].toInt() and 0xFF, lastUsedItem = u16(raw, 0x0C), lastUsedPocket = pocket)
 }
 
+/** Whether [client] (2 the player's partner, 3 the second foe) has a party of its own in the battle. */
+private fun gen5ClientPlays(r: MemoryReader, b: Gen5Battle, main: Long, client: Int): Boolean =
+    u32(r.readCoreMemory(main + b.offParties + client * b.partyStride + PARTY_SIZE * 4, 4), 0) != 0L
+
 /** A plain double battle: the rule is 1 and the player and the foe have both of their side's Pokémon (in a tag battle
  * the third and fourth clients have parties of their own). [param] BATTLE_SETUP_PARAM, [main] the battle's main module. */
 internal fun gen5PlainDouble(r: MemoryReader, b: Gen5Battle, param: Long, main: Long): Boolean {
     if (!inMain(param) || !inMain(main) || u32(r.readCoreMemory(param + b.offRule, 4), 0) != 1L) return false
-    return (2..3).all { client -> u32(r.readCoreMemory(main + b.offParties + client * b.partyStride + PARTY_SIZE * 4, 4), 0) == 0L }
+    return (2..3).none { client -> gen5ClientPlays(r, b, main, client) }
 }
 
 /**
@@ -340,6 +346,13 @@ fun gen5Image(r: (Long, Int) -> ByteArray, cfg: Gen5Config): Long {
     val img = u32(r(bs + cfg.offImage, 4), 0)
     return if (img in MAIN_RAM until MAIN_RAM_END - cfg.imageSize) img else -1
 }
+
+/** A working Repel's steps alone ([Gen5Config.repelStepsOff]), as the sample reads them: for between samples. */
+fun readGen5RepelSteps(r: MemoryReader, cfg: Gen5Config): Int? = runCatching {
+    val off = cfg.repelStepsOff ?: return@runCatching null
+    val img = gen5Image({ a, n -> r.readCoreMemory(a, n) }, cfg)
+    if (img < 0) null else u8(r.readCoreMemory(img + off, 1), 0)
+}.getOrNull()
 
 /** Reads a single live Gen 5 party slot directly from main RAM (for emu-thread action validation). */
 fun readGen5LivePartySlot(read: (Long, Int) -> ByteArray, cfg: Gen5Config, slot: Int): Mon? {
@@ -478,8 +491,11 @@ private fun decodeGen5BattleMon(b: ByteArray, o: Int, maxSpecies: Int, formSpeci
 internal class Gen5BattleRead(
     val mons: List<BattleMon>, val foes: List<Mon>, val foeActive: Int, val trainer: Boolean, val doubles: Boolean,
     val own: Map<Int, BattleMon> = emptyMap(), val plainDouble: Boolean = false,
-    /** The place each of [mons] has in the party it came from (its [GEN5_POKE_ID] modulo 6), -1 where there's none. */
+    /** The place each of [mons] has in the party it came from (its [GEN5_POKE_ID] modulo 6): the player's or the first
+     * foe's. -1 where there's none, or it's a tag battle's partner or second foe. */
     val places: List<Int> = emptyList(),
+    /** The second foe's team in a tag battle. */
+    val foes2: List<Mon> = emptyList(),
 )
 
 /** [party] with the battle's own HP, max HP and level where a slot's species is the battle's (Boundless Black 2's companion
@@ -495,7 +511,7 @@ internal fun List<Mon>.withBattle(own: Map<Int, BattleMon>): List<Mon> = mapInde
 private fun sameSpecies(a: Int, b: Int) = a == b || baseSpeciesOf(a) == baseSpeciesOf(b)
 
 /** BTL_POKEPARAM's id: its place in the party it came from, plus 6 for each step to its side (the player's 0-5, the foe's
- * 12-17 in the captures). The battle's own array reorders on a switch; this doesn't. */
+ * 12-17, in a tag battle the partner's 6-11 and the second foe's 18-23). The battle's own array reorders on a switch; this doesn't. */
 internal const val GEN5_POKE_ID = 0x19
 
 /** BTL_POKEPARAM's form as it is now (a Zen Mode's too; the one it came with is +0x1B's low five bits). Headless on Boundless
@@ -540,10 +556,10 @@ internal fun readGen5Battle(r: MemoryReader, b: Gen5Battle, maxSpecies: Int, for
     val param = p(proc + b.offProcParam)
     val main = p(proc + b.offProcWork)
     if (!inMain(param) || !inMain(main)) return null
-    val head = r.readCoreMemory(param, b.offFoeParty + 4)
+    val head = r.readCoreMemory(param, b.offFoeParty2 + 4)
     val competitor = u32(head, b.offCompetitor).toInt()
     val rule = u32(head, b.offRule).toInt()
-    val parties = r.readCoreMemory(main + b.offParties, b.partyStride * 2)
+    val parties = r.readCoreMemory(main + b.offParties, b.partyStride * 4)
     fun member(client: Int, i: Int) = u32(parties, client * b.partyStride + i * 4).takeIf { inMain(it) }
     fun mon(addr: Long?) = addr?.let { decodeGen5BattleMon(r.readCoreMemory(it, GEN5_POKE_READ), 0, maxSpecies, formSpecies) } ?: EMPTY_BATTLE_MON
     val foeOut = member(1, 0)?.let { u8(r.readCoreMemory(it + GEN5_POKE_ID, 1), 0) % 6 } ?: -1
@@ -551,13 +567,18 @@ internal fun readGen5Battle(r: MemoryReader, b: Gen5Battle, maxSpecies: Int, for
     // these float the game's own touch screen in (GitHub #833). The second battler shown is a double's or triple's next one;
     // a rotation has one out at a time.
     val doubles = rule != 0
+    // In a tag battle it's the partner's or the second foe's first (Hugh's beside the player's read as the player's own second one).
     val second = rule == 1 || rule == 2
-    val mons = listOf(mon(member(0, 0)), mon(member(1, 0)), if (second) mon(member(0, 1)) else EMPTY_BATTLE_MON,
-        if (second) mon(member(1, 1)) else EMPTY_BATTLE_MON)
-    val foeParty = u32(head, b.offFoeParty)
-    val foes = if (inMain(foeParty)) {
-        val count = u32(r.readCoreMemory(foeParty + 4, 4), 0).toInt().coerceIn(0, PARTY_SIZE)
-        val raw = r.readCoreMemory(foeParty + 8, PARTY_SIZE * GEN5_MON_SIZE)
+    fun beside(client: Int): Long? = when {
+        !second -> null
+        gen5ClientPlays(r, b, main, client + 2) -> member(client + 2, 0)
+        else -> member(client, 1)
+    }
+    val out = listOf(member(0, 0), member(1, 0), beside(0), beside(1))
+    val mons = out.map { mon(it) }
+    fun team(party: Long): List<Mon> = if (inMain(party)) {
+        val count = u32(r.readCoreMemory(party + 4, 4), 0).toInt().coerceIn(0, PARTY_SIZE)
+        val raw = r.readCoreMemory(party + 8, PARTY_SIZE * GEN5_MON_SIZE)
         (0 until count).mapNotNull { decodeGen4PartyMon(raw, it * GEN5_MON_SIZE, maxSpecies, GEN5_MON_SIZE, formSpecies, nicknameTransform = Gen5Text::nickname) }
             // A foe out in another form than its party record's (it changed in the battle) is still that one.
             .toMutableList().also { list ->
@@ -568,6 +589,8 @@ internal fun readGen5Battle(r: MemoryReader, b: Gen5Battle, maxSpecies: Int, for
                 }
             }
     } else emptyList()
+    val foes = team(u32(head, b.offFoeParty))
+    val foes2 = if (second && gen5ClientPlays(r, b, main, 3)) team(u32(head, b.offFoeParty2)) else emptyList()
     val own = HashMap<Int, BattleMon>()
     for (i in 0 until PARTY_SIZE) {
         val m = member(0, i) ?: continue
@@ -577,8 +600,11 @@ internal fun readGen5Battle(r: MemoryReader, b: Gen5Battle, maxSpecies: Int, for
     }
     return Gen5BattleRead(mons, foes, foeOut.takeIf { it in foes.indices } ?: -1, competitor != 0, doubles, own,
         plainDouble = rule == 1 && gen5PlainDouble(r, b, param, main),
-        places = listOf(member(0, 0), member(1, 0), if (second) member(0, 1) else null, if (second) member(1, 1) else null)
-            .map { a -> a?.let { u8(r.readCoreMemory(it + GEN5_POKE_ID, 1), 0) % 6 } ?: -1 })
+        foes2 = foes2,
+        places = out.map { a ->
+            val id = a?.let { u8(r.readCoreMemory(it + GEN5_POKE_ID, 1), 0) } ?: -1
+            if (id in 0 until PARTY_SIZE || id in 12 until 18) id % 6 else -1
+        })
 }
 
 fun readGen5Telemetry(r: MemoryReader, cfg: Gen5Config): Telemetry {
@@ -663,7 +689,7 @@ fun readGen5Telemetry(r: MemoryReader, cfg: Gen5Config): Telemetry {
         mapSecName = cfg.placeName(zone),
         repelSteps = cfg.repelStepsOff?.let { u8(r.readCoreMemory(img + it, 1), 0) },
         enemyParty = if (battle?.trainer == true) battle.foes else emptyList(),
-        battleFoes = battle?.foes ?: emptyList(),
+        battleFoes = battle?.let { it.foes + it.foes2 } ?: emptyList(),
         isTrainerBattle = battle?.trainer,
         enemyActive = if (battle?.trainer == true) battle.foeActive else -1,
         pokedex = dex,
