@@ -410,7 +410,8 @@ class GameRuntime(
         bikeSpeed = s.bikeSpeed; surfSpeed = s.surfSpeed
     }
 
-    fun start(romPath: Path, code: String?, crc: Long, gba: Boolean = code != null, areaMapCrc: Long = crc, nds: Boolean = false) {
+    /** [nds] has no default: Android forgot it, and its DS games had no AREA map without a word. */
+    fun start(romPath: Path, code: String?, crc: Long, gba: Boolean = code != null, areaMapCrc: Long = crc, nds: Boolean) {
         if (closed.value) return
         this.gba = gba
         this.nds = nds
