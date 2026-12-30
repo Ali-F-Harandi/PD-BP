@@ -254,7 +254,7 @@ linux-x86_64:
     - *apt_base
     - apt-get install -y -qq --no-install-recommends libsdl2-dev libpng-dev zlib1g-dev binutils gcc-12 g++-12 ninja-build python3-pip >/dev/null
     - pip3 install -q "cmake>=3.25,<4" && hash -r
-    - scripts/ci/submodules.sh third_party/mgba third_party/armgba third_party/zlib third_party/rcheevos --recursive third_party/dsperate-lr third_party/azahar # the 3DS core (libretro/n3ds)
+    - scripts/ci/submodules.sh third_party/mgba third_party/armgba third_party/zlib third_party/rcheevos third_party/melonds --recursive third_party/dsperate-lr third_party/azahar # melonDS: the second DS core; Azahar: the 3DS core (libretro/n3ds)
     - scripts/ci/linux_x86_64.sh "$CI_PROJECT_DIR/linux-artifacts"
   artifacts:
     expire_in: 14 days

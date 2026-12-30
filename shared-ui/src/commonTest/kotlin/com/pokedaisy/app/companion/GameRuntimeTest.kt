@@ -67,7 +67,7 @@ class GameRuntimeTest {
             prefs.setNuzlockeRunFor(key, NuzlockeRun(mons = listOf(initial)).encode())
             val telemetry = TelemetryStore()
             withPlayback(telemetry = telemetry, prefs = prefs) { runtime, _, _ ->
-                runtime.start(filename.toPath(), null, crc, gba = false)
+                runtime.start(filename.toPath(), null, crc, gba = false, nds = game == GameKind.PLATINUM)
                 val lead = MonView(species = 25, name = "Pikachu", level = 6, hp = 10, maxHp = 10,
                     status = "", types = emptyList(), iconAsset = null, personality = initial.personality)
                 val live = SnapshotView(connected = true, game = game, party = listOf(lead))
@@ -86,7 +86,7 @@ class GameRuntimeTest {
                 val nextKey = "00000003"
                 prefs.setNuzlockeFor(nextKey, true)
                 withPlayback(prefs = prefs) { next, _, _ ->
-                    next.start("emerald.gba".toPath(), "BPEE", 3)
+                    next.start("emerald.gba".toPath(), "BPEE", 3, nds = false)
                     runtime.observeNuzlocke(live.copy(party = listOf(lead.copy(level = 8))))
                     runtime.close()
                     assertTrue(Nuzlocke.on)
@@ -149,7 +149,7 @@ class GameRuntimeTest {
         BlockedGames.enforced = true
         try {
             withPlayback(telemetry = telemetry, prefs = prefs) { runtime, _, _ ->
-                runtime.start("blocked.gba".toPath(), "BPEE", key.toLong(16))
+                runtime.start("blocked.gba".toPath(), "BPEE", key.toLong(16), nds = false)
                 telemetry.publish(SnapshotView(connected = true, game = GameKind.EMERALD))
                 assertFalse(runtime.nuzlockeSupported)
                 assertTrue(prefs.nuzlockeFor(key))
@@ -179,7 +179,7 @@ class GameRuntimeTest {
                 ByteArray(size) { i -> if (addr == main + 4) (callback shr (8 * i)).toByte() else 0 }
         }
         withPlayback(configureField = { true }) { runtime, session, _ ->
-            runtime.start("missing-diagnostic.gba".toPath(), "BPEE", 0)
+            runtime.start("missing-diagnostic.gba".toPath(), "BPEE", 0, nds = false)
             FfMenuWatch.load("BPEE", field, 0)
             FfMenuWatch.useKnownGMain(main, 0x439)
             repeat(19) { runtime.tick(reader); assertFalse(runtime.settledOnField) }
@@ -198,7 +198,7 @@ class GameRuntimeTest {
             repeat(20) { runtime.tick(reader) }
             assertTrue(runtime.settledOnField)
             runtime.quiesce(); assertFalse(runtime.settledOnField)
-            runtime.start("missing-diagnostic.gb".toPath(), null, 0)
+            runtime.start("missing-diagnostic.gb".toPath(), null, 0, nds = false)
             assertFalse(runtime.settledOnField)
         }
     }
@@ -211,7 +211,7 @@ class GameRuntimeTest {
                 ByteArray(size) { i -> if (addr == main + 4) (field shr (8 * i)).toByte() else 0 }
         }
         withPlayback { runtime, session, _ ->
-            runtime.start("missing-diagnostic.gba".toPath(), "BPEE", 0)
+            runtime.start("missing-diagnostic.gba".toPath(), "BPEE", 0, nds = false)
             FfMenuWatch.load("BPEE", field, 0)
             FfMenuWatch.useKnownGMain(main, 0x439)
             repeat(20) { runtime.tick(reader) }
@@ -230,7 +230,7 @@ class GameRuntimeTest {
 
     @Test fun unknownFieldBitsAndOtherPlatformsRetainTheirExistingFieldSignal() {
         withPlayback { runtime, session, _ ->
-            runtime.start("missing-diagnostic.gb".toPath(), null, 0)
+            runtime.start("missing-diagnostic.gb".toPath(), null, 0, nds = false)
             repeat(20) { session.observeField(true, com.pokedaisy.app.WideCamera.SCENE_FIELD, 0, false) }
             runtime.fieldChanged(0)
             assertTrue(runtime.settledOnField)
@@ -250,7 +250,7 @@ class GameRuntimeTest {
                 ByteArray(size) { i -> if (addr == main + 4) (field shr (8 * i)).toByte() else 0 }
         }
         withPlayback { runtime, _, _ ->
-            runtime.start("missing-diagnostic.gba".toPath(), "BPEE", 0)
+            runtime.start("missing-diagnostic.gba".toPath(), "BPEE", 0, nds = false)
             FfMenuWatch.load("BPEE", field, 0)
             FfMenuWatch.useKnownGMain(main, 0x439)
             repeat(20) { runtime.tick(reader, com.pokedaisy.app.WideCamera.SCENE_FIELD) }
@@ -288,7 +288,7 @@ class GameRuntimeTest {
         var ran = false
         session.post { ran = true }
         p.fieldChanged(GameField.AVATAR)
-        p.start("missing-diagnostic.gb".toPath(), null, 0)
+        p.start("missing-diagnostic.gb".toPath(), null, 0, nds = false)
         p.beforeFrame()
         assertFalse(ran); assertFalse(p.fieldReadable); assertFalse(p.fieldMovesReadable)
         session.post { ran = true }; p.close(); session.servicePosted()
@@ -296,9 +296,9 @@ class GameRuntimeTest {
     }
 
     @Test fun lateCloseCannotRemoveTheNextGamesLearnedMenuCallback() = withPlayback { first, _, _ ->
-        first.start("first-diagnostic.gb".toPath(), null, 1)
+        first.start("first-diagnostic.gb".toPath(), null, 1, nds = false)
         withPlayback { second, _, _ ->
-            second.start("second-diagnostic.gb".toPath(), null, 2)
+            second.start("second-diagnostic.gb".toPath(), null, 2, nds = false)
             val callback = FfMenuWatch.onLearned
             first.close()
             assertSame(callback, FfMenuWatch.onLearned)
@@ -315,9 +315,9 @@ class GameRuntimeTest {
         assertEquals(1, checks)
         first.close(); first.close()
         withPlayback { next, _, _ ->
-            next.start("replacement-diagnostic.gb".toPath(), null, 2)
+            next.start("replacement-diagnostic.gb".toPath(), null, 2, nds = false)
             val callback = FfMenuWatch.onLearned
-            first.start("old-diagnostic.gb".toPath(), null, 1)
+            first.start("old-diagnostic.gb".toPath(), null, 1, nds = false)
             first.startSampling(gameBoy = true, game = Dispatchers.Unconfined, current = { error("closed owner") })
             delayedBattleTrigger(); first.sample(); battle.changed()
             assertEquals(1, checks)
@@ -380,7 +380,7 @@ class GameRuntimeTest {
             override fun patch(expectAt: Long, expect: ByteArray, at: Long, value: ByteArray) = true
         }
         withPlayback(core) { runtime, session, _ ->
-            runtime.start("diagnostic.gb".toPath(), null, 3)
+            runtime.start("diagnostic.gb".toPath(), null, 3, nds = false)
             runtime.options.setReusableTms(listOf(ReusableTms.Site(0x08001000L, ByteArray(16))), true)
             runtime.options.tick()
             var ran = false
@@ -524,13 +524,13 @@ class GameRuntimeTest {
     }
     @Test fun areaMapsFollowTheSharedGameLifetimeAndNormalizedHostCrc() = withPlayback { first, _, _ ->
         try {
-            first.start("missing-diagnostic.gba".toPath(), null, 1, gba = true, areaMapCrc = 2)
+            first.start("missing-diagnostic.gba".toPath(), null, 1, gba = true, areaMapCrc = 2, nds = false)
             assertEquals(2L, activeAreaMapCrc)
             first.close()
             withPlayback { next, _, _ ->
-                next.start("replacement.gb".toPath(), null, 3, gba = false)
+                next.start("replacement.gb".toPath(), null, 3, gba = false, nds = false)
                 assertEquals(0L, activeAreaMapCrc)
-                first.start("retired.gba".toPath(), null, 1, gba = true, areaMapCrc = 2)
+                first.start("retired.gba".toPath(), null, 1, gba = true, areaMapCrc = 2, nds = false)
                 assertEquals(0L, activeAreaMapCrc)
             }
         } finally { activeAreaMapCrc = 0; AreaMaps.romChanged() }

@@ -3718,7 +3718,7 @@ class PokeDaisyActivity : Activity(), GameSettingsScope {
             restoreSpeedIndex(Prefs(this@PokeDaisyActivity).speedIndexFor(romKey))
             applyFieldPrefs(this)
         }
-        engine.playback.start(r.toOkioPath(), gameCode, crc.toLong(16), gba, tablesCrc.toLongOrNull(16) ?: 0L)
+        engine.playback.start(r.toOkioPath(), gameCode, crc.toLong(16), gba, tablesCrc.toLongOrNull(16) ?: 0L, nds = nds)
         if (nds) syncDsExpShare()
         if ((gba || gameBoy) && romBlocked == null) {
             val current = engine
